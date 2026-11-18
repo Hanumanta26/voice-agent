@@ -1,0 +1,336 @@
+# Voice Agent Platform — Plan & Roadmap
+
+_As of 2026-11-18_
+
+We build a multi-tenant platform where any business gets an AI phone agent built to its needs: sales, support,
+reminders, booking or screening. The goal is a working v1 in this new, clean repo: Next.js console, FastAPI backend,
+LiveKit voice runtime, and our own Jio SIP trunk.
+
+---
+
+## 1. Goal and scope
+
+### Who uses it
+
+- **Platform admin (us):** onboard organizations, assign phone numbers, set plans and limits, watch health and usage.
+- **Organization users (customers):** build and test agents, run campaigns, read call logs, pull results by API or webhook.
+- **Developers at the customer:** start calls and receive results through a public REST API.
+
+### v1 includes
+
+- Agent builder with two modes: free prompt, and a step-by-step flow (VoxAI's flow graph).
+- Outbound calls (single + campaigns) and inbound calls on an assigned number.
+- Test a call in the browser before going live.
+- Post-call results: transcript, recording, summary, and the fields each customer defines.
+- Webhooks, REST API with API keys, call logs, usage per minute.
+
+### v1 leaves out
+
+A visual drag-and-drop flow canvas, self-serve signup and online payments, WhatsApp/SMS channels, and our own LLM
+hosting. These go into later phases.
+
+The interview screening service (`wow-intellect-ai-services`) stays as it is. Later it can become one agent template
+on this platform.
+
+---
+
+## 2. Reference platforms
+
+We copy proven product ideas, not code. Feature notes come from memory of these products as of 2026; recheck them
+against their current docs before locking the design.
+
+| Platform | Known for | What we take |
+| --- | --- | --- |
+| Vapi | Developer-first voice agent API, bring your own STT/LLM/TTS, tools by webhook | Assistant config as one JSON object; tool calls as webhooks; server events per call |
+| Retell AI | Agent builder + conversation flow nodes, low latency, batch calls | Prompt mode and flow mode side by side; post-call analysis fields set per agent |
+| Bland AI | Outbound at scale, "pathways" graph | Branching steps with conditions; campaign dialing with concurrency limits |
+| Bolna | Open source, India focus, Indic voices | Hindi/Hinglish first; open stack we can study |
+| Synthflow | No-code builder for non-technical teams | Templates by use case (sales, booking, support); simple wizard |
+| ElevenLabs Agents | High-quality voices, knowledge base | Knowledge base upload with RAG; voice picker with preview |
+| VoxAI (office box `~/Documents/voipcall`) | Our own prototype: orgs, roles, DIDs, flow-graph API, campaigns | Flow-graph schema, three call modes (`ivr` / `ai` / `ivr_ai`), results + webhook contract, read-only DB lookup, role model |
+
+**Lessons from VoxAI to avoid:** data stored as one JSON blob, plain-text passwords, one 14k-line bot file, STT only
+after the caller stops talking, no campaign scheduler.
+
+---
+
+## 3. Tech stack
+
+One language per side: TypeScript for the console, Python for everything else.
+
+| Layer | Choice | Why |
+| --- | --- | --- |
+| Console (web) | Next.js (App Router) + TypeScript, Tailwind CSS, shadcn/ui, TanStack Query, React Hook Form + Zod | Modern React, fast admin screens, typed forms |
+| API client | Generated from FastAPI's OpenAPI (openapi-typescript) | Front and back never drift apart |
+| Backend API | FastAPI, Pydantic v2, SQLAlchemy 2 (async) + Alembic | Same skills as today's service; typed; auto docs |
+| Database | PostgreSQL 16 + pgvector | Real tables per tenant; knowledge base vectors in the same DB |
+| Queue / jobs | Redis + Arq (async workers) | Campaign dialer, retries, post-call jobs, webhook delivery |
+| Events | Kafka (already on server-2) | Call events to other systems; optional per deployment |
+| Voice runtime | LiveKit Server + LiveKit SIP + LiveKit Agents (Python) | Streaming, talk-over handling, proven in screening |
+| Telephony | Our Jio SIP trunk via the existing office gateway | Numbers we own; no per-minute carrier markup |
+| STT | faster-whisper (Hinglish model) on GPU; Deepgram as paid option | Free default, paid low-latency option per agent |
+| TTS | Sarvam (Indic voices); Cartesia / ElevenLabs as paid options | Indian voices first; premium voices per agent |
+| LLM | OpenAI / Groq / Claude via one adapter | Pick per agent on cost and latency |
+| Recording | LiveKit Egress to S3-compatible storage (MinIO) | Already built; off until a bucket is set |
+| Auth | FastAPI-issued JWT (access + refresh), argon2 password hashes, hashed API keys | No plain-text secrets; org-scoped keys |
+| Deploy | Docker Compose, GHCR images, Caddy, GitHub Actions | Same pipeline as server-2 today |
+| Observability | Structured logs, OpenTelemetry traces, per-call latency metrics | Find slow STT/LLM/TTS steps per call |
+| Tooling | uv (Python), npm (JS), Ruff, mypy, ESLint, Vitest, Pytest, Playwright | Fast, standard tools |
+
+---
+
+## 4. Architecture
+
+The FastAPI backend is the single source of truth. The agent runtime only loads an agent version and streams audio,
+so voice and business logic stay separate.
+
+```mermaid
+flowchart TD
+    console["Next.js console<br/>admins and org users"]
+    customer["Customer systems<br/>REST + API key in, signed webhooks out"]
+    api["FastAPI backend<br/>auth · orgs · agents · numbers · calls · campaigns<br/>knowledge base · webhooks · usage"]
+    data["Data<br/>Postgres + pgvector, Redis, MinIO"]
+    worker["Arq worker<br/>campaign dialer, retries<br/>post-call analysis, webhooks"]
+    livekit["LiveKit Server + SIP + Egress<br/>rooms, SIP participants, recordings"]
+    agent["Agent runtime<br/>LiveKit Agents, prompt or flow<br/>STT · LLM · TTS, tools, RAG"]
+    jio["Jio SIP trunk<br/>office gateway, our DIDs → caller's phone"]
+    providers["AI providers<br/>faster-whisper / Deepgram<br/>OpenAI / Groq, Sarvam / Cartesia"]
+
+    console --> api
+    customer <-->|REST in, webhooks out| api
+    api --> data
+    api -->|jobs| worker
+    worker -->|dial out via SIP API| livekit
+    livekit <-->|audio| agent
+    agent <-->|config, events| api
+    livekit <-->|SIP / RTP| jio
+    agent <-->|streaming| providers
+```
+
+### One outbound call, end to end
+
+1. The API (single call) or the worker (campaign) asks LiveKit SIP to dial the number from the org's DID.
+2. Jio rings the phone; when it is answered, LiveKit puts the call in a room.
+3. The agent runtime joins, loads the agent version from the API, and runs STT → LLM → TTS as a stream.
+4. Steps, tool calls and transfers are sent to the API as call events while the call runs.
+5. On hangup, the worker runs post-call analysis, stores results and the recording, and delivers the webhook.
+
+---
+
+## 5. Core concepts and data model
+
+Every row carries `org_id`, and every query is scoped by it. Agents are versioned so a live campaign never changes
+under a customer's feet.
+
+| Table | Holds | Key fields |
+| --- | --- | --- |
+| organizations | A customer company | name, plan_id, status, concurrency_limit, minutes_balance |
+| users / memberships | People and their role in an org | email, password_hash, role (OWNER, ADMIN, BUILDER, CAMPAIGN_MANAGER, DEVELOPER, VIEWER) |
+| api_keys | Keys for the public API | prefix, key_hash, scopes, last_used_at, revoked_at |
+| phone_numbers | DIDs from our trunk | e164, org_id, inbound_agent_id, status |
+| agents | An agent's identity | name, use_case, current_version_id |
+| agent_versions | Frozen config of one version | mode (prompt / flow), prompt, flow_graph JSON, call_flow (ivr / ai / ivr_ai), voice, language, stt, llm, tts, tools, kb_ids, analysis_schema |
+| knowledge_bases / kb_chunks | Uploaded docs for RAG | file, chunk text, embedding (pgvector) |
+| tools | Actions an agent can call | type (webhook, transfer, end_call, db_lookup), config, secret_ref |
+| campaigns | A batch of outbound calls | agent_version_id, from_number, schedule window, max_concurrency, retry rules |
+| contacts | Leads in a campaign | phone, name, variables JSON, status, attempts, next_attempt_at |
+| calls | One phone call | direction, from, to, agent_version_id, campaign_id, status, started_at, duration_s, cost |
+| call_events | Timeline of a call | type (ringing, answered, step, tool_call, transfer, ended), payload, at |
+| call_results | What came out of it | transcript, recording_url, summary, extracted JSON, outcome |
+| webhooks / webhook_deliveries | Where results go | url, secret, events; attempts, status_code |
+| usage_records | Billing | org_id, call_id, minutes, stt/llm/tts cost |
+
+### Flow graph format (kept from VoxAI)
+
+A list of steps. Each step has `id`, `question`, `expected_answer`, `fallback_question`, `pre_id` + `pre_tag` for
+branching, `hangup`, and `{variables}` filled per contact.
+
+```json
+{
+  "parameters": {
+    "name": "Rohit Sharma",
+    "budget": { "description": "Monthly budget", "example": "50,000" }
+  },
+  "flow": [
+    { "id": "identity", "pre_id": null, "pre_tag": ["start"],
+      "question": "Hi, am I speaking with {name}?",
+      "expected_answer": "A clear yes or no.",
+      "fallback_question": "Sorry, just to confirm - is this {name}?",
+      "hangup": false },
+    { "id": "wrong_person", "pre_id": "identity", "pre_tag": ["no"],
+      "question": "Sorry, wrong number. Goodbye.", "hangup": true },
+    { "id": "budget", "pre_id": "identity", "pre_tag": ["yes"],
+      "question": "Great. What monthly budget are you planning?", "hangup": false },
+    { "id": "closing", "pre_id": "budget", "pre_tag": ["answered"],
+      "question": "Thanks {name}, our team will call you back. Goodbye!", "hangup": true }
+  ],
+  "call_configuration": {
+    "to": "+91XXXXXXXXXX",
+    "call_flow": "ivr_ai",
+    "webhook_url": "https://customer.example.com/voice-webhook"
+  }
+}
+```
+
+Call modes:
+
+- `ivr` — no LLM; question spoken word for word, answers matched by keyword / yes-no. Fastest.
+- `ai` — LLM rewords each question naturally and reads free-form answers. Most natural, slower.
+- `ivr_ai` — default. Question spoken word for word, answers read by the LLM.
+
+Call status: `queued → ringing → in_progress → completed | call_ended | failed`. Results update after every step and
+are available by `GET /v1/calls/{id}` and by webhook.
+
+---
+
+## 6. Feature modules
+
+Nine modules make up v1. Each is one backend package and one console section.
+
+| Module | What it does in v1 |
+| --- | --- |
+| Tenancy and access | Orgs, invites, roles, login, API keys, audit log of admin actions |
+| Agent builder | Create from a template or blank; prompt mode or flow mode; voice, language and model picker; versions with publish and roll back |
+| Test console | Talk to the agent in the browser (LiveKit WebRTC) before going live; live transcript and latency |
+| Phone numbers | Admin assigns Jio DIDs to orgs; org links a number to an inbound agent |
+| Calls API | `POST /v1/calls` (prompt or flow), `GET /v1/calls/{id}`, list and cancel; idempotency keys |
+| Campaigns | CSV upload with variables; calling-hours window; concurrency limit; retries on no-answer/busy; pause and resume; DND list |
+| Post-call analysis | Transcript, recording, summary, outcome, and fields defined per agent (JSON schema) filled by the LLM |
+| Knowledge and tools | Upload PDFs/FAQs for RAG; webhook tools during the call; transfer to a human number; read-only DB lookup |
+| Webhooks, logs, usage | Signed webhooks with retries; call log with filters and playback; minutes and cost per org; simple analytics |
+
+**Agent templates at launch:** sales qualifier, appointment booking, payment reminder, feedback survey, candidate
+screening.
+
+---
+
+## 7. Repo layout
+
+One monorepo, four deployable apps, one shared Python package. Small files per feature; no file over ~500 lines.
+
+```text
+voice-agent-platform/
+  apps/
+    web/                 Next.js console (App Router)
+      app/(admin)/       platform admin pages
+      app/(org)/         agents, campaigns, calls, numbers, settings
+      components/        shadcn UI
+      lib/api/           generated API client
+    api/                 FastAPI service
+      app/core/          config, db, auth, deps, logging
+      app/modules/       tenancy, agents, calls, campaigns, numbers,
+                         knowledge, tools, webhooks, usage
+        <module>/        router.py  service.py  models.py  schemas.py
+      migrations/        Alembic
+      tests/
+    worker/              Arq jobs: dialer, retries, post-call analysis, webhooks
+    agent/               LiveKit Agents runtime
+      runtime/           session setup, agent config loader
+      modes/             prompt_mode.py, flow_mode.py (ivr / ai / ivr_ai)
+      providers/         stt/, llm/, tts/ adapters
+      tools/             webhook, transfer, end_call, db_lookup, rag
+  packages/
+    shared/              Pydantic models shared by api, worker, agent
+  infra/
+    docker-compose.yml   postgres, redis, livekit, sip, egress, minio
+    caddy/  livekit/  sip/
+  .github/workflows/     lint, test, build images to GHCR, deploy
+  docs/                  ADRs, API guide, runbooks
+  PLAN.md                this file
+```
+
+---
+
+## 8. Roadmap
+
+About 16 weeks from an empty repo to general availability, with a real phone call working by the end of Phase 1.
+Week counts are planning estimates for 2–3 developers, not commitments. A phase starts only after the gate above it
+passes.
+
+### Phase 0 · Foundation — est. 2 weeks
+
+- [x] Monorepo, CI, Docker Compose (deploy-from-main waits for the server choice)
+- [x] Postgres schema with Alembic; auth, orgs, roles, hashed API keys
+- [x] Next.js shell: login, org switcher, empty pages for each module
+- [ ] Start the Jio conversation (channel limit, commercial calling route)
+
+**Gate:** login works end to end, and a push to main deploys by itself.
+
+### Phase 1 · First real call — est. 3 weeks
+
+- [x] LiveKit SIP wired to the Jio trunk and the agent runtime (outbound; shares the screening service's
+  LiveKit Cloud project, trunk and 10 Jio channels)
+- [ ] Prompt-mode agent; browser test call; outbound and inbound on a DID
+  (done: prompt-mode agent, browser test call with Deepgram + Groq + Cartesia, outbound calls via LiveKit Cloud
+  trunk `ST_itBgqnkztmzf` → office Asterisk gateway → Jio, phone numbers per org and inbound routing DID → agent;
+  open: first real outbound test, gateway forwarding for inbound, see `docs/runbooks/inbound-calls.md`)
+- [ ] Calls table, transcript, recording (done: calls, call events, transcript, latency; open: recording, which
+  needs an internet-reachable S3-compatible bucket because LiveKit Cloud Egress cannot reach local MinIO)
+- [x] Fix the LiveKit drop ~14 s into caller silence (fixed on the office gateway: calls are bridged through a
+  ConfBridge mix so LiveKit always gets audio; confirm during the 10-call gate)
+
+**Gate:** 10 test calls in a row with no drop, replies in about 1 s.
+
+### Phase 2 · Agent builder and public API — est. 3 weeks
+
+- [ ] Agent versions, voice / language / model picker, starter templates
+- [ ] Flow mode with `ivr`, `ai` and `ivr_ai`, using the flow-graph format above
+- [ ] Public `/v1/calls` API, signed webhooks, post-call fields per agent
+
+**Gate:** an outside developer places a flow call and gets results by webhook.
+
+### Phase 3 · Campaigns and usage — est. 3 weeks
+
+- [ ] CSV upload with variables, calling-hours window, retries, DND list
+- [ ] Per-org concurrency limit, pause and resume, live progress
+- [ ] Minutes and cost per call, usage page per org
+
+**Gate:** a 500-contact campaign runs unattended; Jio and TRAI route confirmed.
+
+### Phase 4 · Knowledge and tools — est. 3 weeks
+
+- [ ] Knowledge base upload with pgvector RAG
+- [ ] Webhook tools during calls, transfer to a human, read-only DB lookup
+- [ ] Call analytics dashboard
+
+**Gate:** the first pilot customer signs off on their agent.
+
+### Phase 5 · Pilot and hardening — est. 2 weeks
+
+- [ ] Two pilot customers live on real numbers
+- [ ] Load test, alerts, backups, data retention, audit log
+- [ ] Security review before public launch
+
+**Gate:** general availability.
+
+Phases 3 and 4 can run side by side with a third developer. Phase 3's gate depends on Jio, so start that conversation
+in Phase 0.
+
+---
+
+## 9. Compliance and risks
+
+Regulation is the biggest risk for outbound sales; settle it before campaigns go to real customers.
+
+| Risk | Why it matters | Plan |
+| --- | --- | --- |
+| TRAI commercial calling rules (DLT, 140-series or approved number series, DND/NCPR, consent, calling hours) | Bulk sales calls from ordinary DIDs can get the trunk blocked and draw penalties | Talk to Jio about a commercial setup; DND scrub and consent flag per contact; calling-hours window enforced in the dialer |
+| Trunk capacity | Concurrent channel limit on our Jio trunk is unknown | Ask Jio for the limit; per-org concurrency limits; global cap in the dialer |
+| GPU capacity | Server-2 GPU is shared and filled up before (choppy calls) | Dedicated GPU box for STT, or paid STT for busy hours; load test before Phase 3 |
+| Latency | Callers hang up if replies take over ~1 s | Streaming STT, short LLM replies, streaming TTS; measure each step per call |
+| Known call drop | LiveKit drops SIP calls ~14 s into caller silence (open today) | Fix before Phase 1 exit |
+| Security and privacy | Recordings and phone numbers are personal data | Encrypted secrets, hashed keys, per-org isolation, retention setting, audit log |
+| Cost per minute | Paid STT/TTS/LLM can exceed what customers pay | Track cost per call from day one; free stack by default |
+
+---
+
+## 10. Open questions (settle before Phase 0)
+
+- [ ] Repo name, and does it live under the same GitHub org?
+- [ ] Who are the first two pilot customers, and which use case do they need (sales, support, reminders)?
+- [ ] Outbound or inbound first?
+- [ ] Jio: concurrent channel limit, and the route for commercial calling (DLT, number series)?
+- [ ] Default provider stack: free (faster-whisper + Sarvam) or paid low-latency (Deepgram + Cartesia + Groq)?
+- [ ] Where does it run: server-2, the office GPU box, or a new server?
+- [ ] Can we talk to the VoxAI developer about their Jio and voice tuning?
+- [ ] Pricing model: per minute, per plan, or both?

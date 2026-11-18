@@ -1,0 +1,8 @@
+# Example site block for the shared Caddy on the server. Domains are placeholders.
+voice.example.com {
+	reverse_proxy 127.0.0.1:3000
+}
+
+voice-api.example.com {
+	reverse_proxy 127.0.0.1:8100
+}

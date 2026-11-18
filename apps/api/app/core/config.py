@@ -1,0 +1,55 @@
+from functools import lru_cache
+
+from pydantic import Field
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    """All runtime configuration comes from environment variables (or a local .env file)."""
+
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+
+    app_name: str = "Voice Agent Platform API"
+    environment: str = "local"  # local | dev | prod
+
+    database_url: str = "postgresql+asyncpg://vap:vap@localhost:5432/vap"
+
+    jwt_secret: str = Field(default="change-me-local-only-not-for-production", min_length=32)
+    jwt_algorithm: str = "HS256"
+    access_token_minutes: int = 15
+    refresh_token_days: int = 7
+
+    # Comma-separated origins allowed to call the API from a browser.
+    cors_origins: str = "http://localhost:3000"
+
+    # LiveKit: the browser and the agent runtime both connect to livekit_url.
+    livekit_url: str = "ws://localhost:7880"
+    livekit_api_key: str = ""
+    livekit_api_secret: str = ""
+    # Name the agent runtime registers with; rooms dispatch this agent explicitly.
+    livekit_agent_name: str = "vap-agent"
+    # Shared secret the agent runtime sends in X-Agent-Secret to the /v1/internal endpoints.
+    agent_secret: str = ""
+
+    # Outbound phone calls: a LiveKit SIP outbound trunk (-> office Jio gateway) and the caller ID it may use.
+    livekit_sip_trunk_id: str = ""
+    livekit_sip_caller_number: str = ""
+    sip_ring_timeout_s: int = 40
+    sip_max_call_s: int = 1200
+
+    @property
+    def phone_calls_configured(self) -> bool:
+        return self.livekit_configured and bool(self.livekit_sip_trunk_id and self.livekit_sip_caller_number)
+
+    @property
+    def livekit_configured(self) -> bool:
+        return bool(self.livekit_api_key and self.livekit_api_secret)
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

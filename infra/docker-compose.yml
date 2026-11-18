@@ -1,0 +1,118 @@
+# Local / server stack for Phase 0.
+#   cp .env.example .env   (then edit secrets)
+#   docker compose -f infra/docker-compose.yml --env-file .env up -d --build
+# Ports bind to 127.0.0.1 only; Caddy (shared, on the server) fronts api and web.
+# LiveKit: self-hosted `livekit` service for browser-only setups, or LiveKit Cloud (needed for phone calls:
+# its SIP service dials the office Jio gateway). With Cloud, skip the livekit service and set the LIVEKIT_* URLs.
+
+name: vap
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vap}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-vap}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vap} -d ${POSTGRES_DB:-vap}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6380}:6379"
+    restart: unless-stopped
+
+  minio:
+    image: minio/minio:RELEASE.2025-04-22T22-12-26Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-vap}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set MINIO_ROOT_PASSWORD in .env}
+    volumes:
+      - miniodata:/data
+    ports:
+      - "127.0.0.1:${MINIO_PORT:-9100}:9000"
+      - "127.0.0.1:${MINIO_CONSOLE_PORT:-9101}:9001"
+    restart: unless-stopped
+
+  livekit:
+    image: livekit/livekit-server:v1.13.10
+    command: ["--config", "/etc/livekit.yaml", "--node-ip", "${LIVEKIT_NODE_IP:-127.0.0.1}"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}"
+    volumes:
+      - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      # Signalling (put Caddy in front for wss:// on a server); media on one TCP and one UDP port.
+      - "127.0.0.1:${LIVEKIT_PORT:-7880}:7880"
+      - "${LIVEKIT_MEDIA_BIND:-127.0.0.1}:7881:7881"
+      - "${LIVEKIT_MEDIA_BIND:-127.0.0.1}:7882:7882/udp"
+    restart: unless-stopped
+
+  api:
+    build: ../apps/api
+    image: ${API_IMAGE:-vap-api:local}
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vap}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vap}
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (32+ chars)}
+      CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost:3000}
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      # The URL browsers use to reach LiveKit (returned with each test-call token).
+      LIVEKIT_URL: ${LIVEKIT_PUBLIC_URL:-ws://localhost:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      AGENT_SECRET: ${AGENT_SECRET:?set AGENT_SECRET in .env}
+      LIVEKIT_SIP_TRUNK_ID: ${LIVEKIT_SIP_TRUNK_ID:-}
+      LIVEKIT_SIP_CALLER_NUMBER: ${LIVEKIT_SIP_CALLER_NUMBER:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${API_PORT:-8100}:8000"
+    restart: unless-stopped
+
+  agent:
+    build: ../apps/agent
+    image: ${AGENT_IMAGE:-vap-agent:local}
+    environment:
+      # LiveKit Cloud: set LIVEKIT_AGENT_URL to the same wss:// URL as LIVEKIT_PUBLIC_URL.
+      LIVEKIT_URL: ${LIVEKIT_AGENT_URL:-ws://livekit:7880}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      API_URL: http://api:8000
+      AGENT_SECRET: ${AGENT_SECRET}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+    depends_on:
+      - livekit
+      - api
+    restart: unless-stopped
+
+  web:
+    build: ../apps/web
+    image: ${WEB_IMAGE:-vap-web:local}
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:

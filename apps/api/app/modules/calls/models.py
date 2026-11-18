@@ -1,0 +1,78 @@
+import enum
+import uuid
+from datetime import datetime
+from typing import Any
+
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, Uuid
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.core.db import Base, IdMixin, TimestampMixin, str_enum, utcnow
+
+
+class CallDirection(enum.StrEnum):
+    WEB = "WEB"  # browser test call from the console
+    OUTBOUND = "OUTBOUND"
+    INBOUND = "INBOUND"
+
+
+class CallStatus(enum.StrEnum):
+    QUEUED = "QUEUED"
+    RINGING = "RINGING"
+    IN_PROGRESS = "IN_PROGRESS"
+    COMPLETED = "COMPLETED"
+    CALL_ENDED = "CALL_ENDED"  # ended early, e.g. the caller hung up before the agent finished
+    FAILED = "FAILED"
+
+
+FINAL_STATUSES = {CallStatus.COMPLETED, CallStatus.CALL_ENDED, CallStatus.FAILED}
+
+
+class Call(IdMixin, TimestampMixin, Base):
+    __tablename__ = "calls"
+
+    org_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("agents.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    agent_version_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("agent_versions.id", ondelete="SET NULL"), nullable=True
+    )
+    direction: Mapped[CallDirection] = mapped_column(str_enum(CallDirection))
+    status: Mapped[CallStatus] = mapped_column(str_enum(CallStatus), default=CallStatus.QUEUED, index=True)
+    room_name: Mapped[str] = mapped_column(String(120), unique=True)
+    from_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    to_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    started_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    duration_s: Mapped[float | None] = mapped_column(Float, nullable=True)
+    end_reason: Mapped[str] = mapped_column(String(80), default="")
+
+
+class CallEvent(IdMixin, Base):
+    """Timeline of a call: answered, each transcript line, tool calls, ended, errors."""
+
+    __tablename__ = "call_events"
+
+    call_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("calls.id", ondelete="CASCADE"), index=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    type: Mapped[str] = mapped_column(String(40))
+    payload: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class CallResult(IdMixin, TimestampMixin, Base):
+    """What came out of a call. Written when the call ends."""
+
+    __tablename__ = "call_results"
+
+    call_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("calls.id", ondelete="CASCADE"), unique=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    # [{"role": "agent" | "user", "text": "...", "at": "<iso>"}]
+    transcript: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
+    recording_url: Mapped[str | None] = mapped_column(String(1000), nullable=True)
+    summary: Mapped[str] = mapped_column(Text, default="")
+    extracted: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    outcome: Mapped[str] = mapped_column(String(80), default="")

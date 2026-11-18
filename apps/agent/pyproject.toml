@@ -1,0 +1,37 @@
+[project]
+name = "vap-agent"
+version = "0.1.0"
+description = "Voice Agent Platform - LiveKit Agents voice runtime"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "livekit-agents[deepgram,groq,cartesia,silero]>=1.8.12,<2",
+    "httpx>=0.28",
+    "pydantic-settings>=2.6",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC"]
+
+[tool.mypy]
+python_version = "3.12"
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

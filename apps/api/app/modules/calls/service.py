@@ -1,0 +1,294 @@
+import logging
+import uuid
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import HTTPException, status
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import get_settings
+from app.core.db import utcnow
+from app.core.livekit import dispatch_agent, ensure_livekit_configured, participant_token
+from app.modules.agents.models import Agent, AgentVersion
+from app.modules.agents.schemas import AgentVersionOut, TestCallOut
+from app.modules.agents.service import current_version
+from app.modules.calls.models import FINAL_STATUSES, Call, CallDirection, CallEvent, CallResult, CallStatus
+from app.modules.calls.schemas import (
+    AgentRuntimeConfig,
+    CallDetail,
+    CallEventIn,
+    CallEventOut,
+    CallOut,
+    CallResultOut,
+    InboundCallIn,
+    TranscriptLine,
+)
+from app.modules.numbers.service import find_by_e164
+from app.modules.tenancy.models import Organization, User
+
+logger = logging.getLogger(__name__)
+
+
+PHONE_DIRECTIONS = (CallDirection.OUTBOUND, CallDirection.INBOUND)
+LIVE_STATUSES = (CallStatus.QUEUED, CallStatus.RINGING, CallStatus.IN_PROGRESS)
+
+
+def _aware(dt: datetime) -> datetime:
+    # SQLite (tests) hands back naive datetimes; Postgres keeps the zone.
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+# --- console ------------------------------------------------------------------------------------------
+
+
+async def start_test_call(session: AsyncSession, agent: Agent, user: User) -> TestCallOut:
+    ensure_livekit_configured()
+    version = await current_version(session, agent)
+    if version is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Agent has no saved config yet")
+    call_id = uuid.uuid4()
+    call = Call(
+        id=call_id,
+        org_id=agent.org_id,
+        agent_id=agent.id,
+        agent_version_id=version.id,
+        direction=CallDirection.WEB,
+        status=CallStatus.QUEUED,
+        room_name=f"call-{call_id}",
+        started_by=user.id,
+    )
+    session.add(call)
+    await session.commit()
+    token = participant_token(
+        room=call.room_name,
+        identity=f"user-{user.id}",
+        name=user.full_name or user.email,
+        agent_metadata={"call_id": str(call.id)},
+    )
+    return TestCallOut(call_id=call.id, room_name=call.room_name, livekit_url=get_settings().livekit_url, token=token)
+
+
+async def live_phone_calls(session: AsyncSession, org_id: uuid.UUID) -> int:
+    """Phone calls of this org that hold a trunk channel now. Calls older than the max call length are
+    ignored, so a call whose agent crashed before reporting its end cannot block the org forever."""
+    settings = get_settings()
+    since = utcnow() - timedelta(seconds=settings.sip_max_call_s + settings.sip_ring_timeout_s + 60)
+    count = await session.scalar(
+        select(func.count())
+        .select_from(Call)
+        .where(
+            Call.org_id == org_id,
+            Call.direction.in_(PHONE_DIRECTIONS),
+            Call.status.in_(LIVE_STATUSES),
+            Call.created_at >= since,
+        )
+    )
+    return count or 0
+
+
+async def start_phone_call(session: AsyncSession, org: Organization, agent: Agent, user: User, to_number: str) -> Call:
+    settings = get_settings()
+    if not settings.phone_calls_configured:
+        detail = "Phone calls are not configured (set LIVEKIT_SIP_TRUNK_ID and LIVEKIT_SIP_CALLER_NUMBER)"
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail)
+    version = await current_version(session, agent)
+    if version is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Agent has no saved config yet")
+    if await live_phone_calls(session, org.id) >= org.concurrency_limit:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Your organization already has {org.concurrency_limit} phone call(s) running; wait for one to end",
+        )
+    call_id = uuid.uuid4()
+    call = Call(
+        id=call_id,
+        org_id=org.id,
+        agent_id=agent.id,
+        agent_version_id=version.id,
+        direction=CallDirection.OUTBOUND,
+        status=CallStatus.QUEUED,
+        room_name=f"call-{call_id}",
+        from_number=settings.livekit_sip_caller_number,
+        to_number=to_number,
+        started_by=user.id,
+    )
+    session.add(call)
+    await session.commit()
+    try:
+        await dispatch_agent(room=call.room_name, agent_metadata={"call_id": str(call.id)})
+    except Exception as exc:
+        logger.exception("call %s: agent dispatch failed", call.id)
+        call.status = CallStatus.FAILED
+        call.end_reason = "dispatch_failed"
+        call.ended_at = utcnow()
+        session.add(CallEvent(call_id=call.id, org_id=call.org_id, type="error", payload={"message": str(exc)}))
+        await session.commit()
+        raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not reach LiveKit to start the call") from exc
+    return call
+
+
+async def list_calls(session: AsyncSession, org_id: uuid.UUID, *, agent_id: uuid.UUID | None, limit: int) -> list[Call]:
+    q = select(Call).where(Call.org_id == org_id)
+    if agent_id:
+        q = q.where(Call.agent_id == agent_id)
+    return list(await session.scalars(q.order_by(Call.created_at.desc()).limit(limit)))
+
+
+async def get_call(session: AsyncSession, org_id: uuid.UUID, call_id: uuid.UUID) -> Call:
+    call = await session.scalar(select(Call).where(Call.id == call_id, Call.org_id == org_id))
+    if call is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Call not found")
+    return call
+
+
+async def _events(session: AsyncSession, call_id: uuid.UUID) -> list[CallEvent]:
+    return list(await session.scalars(select(CallEvent).where(CallEvent.call_id == call_id).order_by(CallEvent.at)))
+
+
+def _transcript_from_events(events: list[CallEvent]) -> list[dict[str, Any]]:
+    return [
+        {"role": e.payload.get("role"), "text": e.payload.get("text", ""), "at": _aware(e.at).isoformat()}
+        for e in events
+        if e.type == "transcript" and e.payload.get("role") in ("agent", "user") and e.payload.get("text")
+    ]
+
+
+async def call_detail(session: AsyncSession, call: Call) -> CallDetail:
+    events = await _events(session, call.id)
+    result = await session.scalar(select(CallResult).where(CallResult.call_id == call.id))
+    agent = await session.get(Agent, call.agent_id) if call.agent_id else None
+    transcript = result.transcript if result else _transcript_from_events(events)
+    return CallDetail(
+        **CallOut.model_validate(call).model_dump(),
+        agent_name=agent.name if agent else None,
+        events=[CallEventOut.model_validate(e) for e in events],
+        transcript=[TranscriptLine.model_validate(t) for t in transcript],
+        result=CallResultOut.model_validate(result) if result else None,
+    )
+
+
+async def end_from_console(session: AsyncSession, call: Call) -> Call:
+    """The console hung up. If the agent never joined, nobody else will close the call, so fail it here."""
+    if call.status == CallStatus.QUEUED:
+        call.status = CallStatus.FAILED
+        call.end_reason = "agent_did_not_join"
+        call.ended_at = utcnow()
+        session.add(CallEvent(call_id=call.id, org_id=call.org_id, type="ended", payload={"reason": call.end_reason}))
+        await session.commit()
+    return call
+
+
+# --- agent runtime (internal) -------------------------------------------------------------------------
+
+
+async def get_call_any_org(session: AsyncSession, call_id: uuid.UUID) -> Call:
+    call = await session.get(Call, call_id)
+    if call is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Call not found")
+    return call
+
+
+async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfig:
+    version = await session.get(AgentVersion, call.agent_version_id) if call.agent_version_id else None
+    if version is None or call.agent_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "The agent version for this call no longer exists")
+    v = AgentVersionOut.model_validate(version)
+    return AgentRuntimeConfig(
+        call_id=call.id,
+        org_id=call.org_id,
+        agent_id=call.agent_id,
+        agent_version_id=v.id,
+        direction=call.direction,
+        to_number=call.to_number,
+        from_number=call.from_number,
+        sip_trunk_id=get_settings().livekit_sip_trunk_id if call.direction == CallDirection.OUTBOUND else None,
+        ring_timeout_s=get_settings().sip_ring_timeout_s,
+        max_call_s=get_settings().sip_max_call_s,
+        mode=v.mode,
+        prompt=v.prompt,
+        first_message=v.first_message,
+        language=v.language,
+        stt=v.stt,
+        llm=v.llm,
+        tts=v.tts,
+    )
+
+
+async def start_inbound_call(session: AsyncSession, body: InboundCallIn) -> Call:
+    """A caller dialled one of our DIDs. Create the call for the org that owns the number, run its inbound agent."""
+    number = await find_by_e164(session, normalize_e164(body.to_number))
+    if number is None or number.org_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Number is not assigned to an organization")
+    if number.inbound_agent_id is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No agent answers this number")
+    org = await session.get(Organization, number.org_id)
+    agent = await session.get(Agent, number.inbound_agent_id)
+    if org is None or agent is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "No agent answers this number")
+    if org.status != "ACTIVE":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Organization is suspended")
+    version = await current_version(session, agent)
+    if version is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Agent has no saved config yet")
+    if await live_phone_calls(session, org.id) >= org.concurrency_limit:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Organization is at its phone call limit")
+    existing = await session.scalar(select(Call).where(Call.room_name == body.room_name))
+    if existing is not None:  # the agent retried after a timeout; reuse the call
+        return existing
+    call = Call(
+        org_id=org.id,
+        agent_id=agent.id,
+        agent_version_id=version.id,
+        direction=CallDirection.INBOUND,
+        status=CallStatus.RINGING,
+        room_name=body.room_name,
+        from_number=body.from_number or None,
+        to_number=number.e164,
+    )
+    session.add(call)
+    await session.commit()
+    return call
+
+
+def normalize_e164(raw: str) -> str:
+    """LiveKit gives the called number as the trunk sent it: '+912235346110', '912235346110' or '2235346110'."""
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if raw.strip().startswith("+"):
+        return "+" + digits
+    if len(digits) == 10:
+        return "+91" + digits
+    return "+" + digits
+
+
+async def record_event(session: AsyncSession, call: Call, event: CallEventIn) -> Call:
+    at = event.at or utcnow()
+    session.add(CallEvent(call_id=call.id, org_id=call.org_id, type=event.type, payload=event.payload, at=at))
+
+    if event.type == "ringing" and call.status == CallStatus.QUEUED:
+        call.status = CallStatus.RINGING
+    elif event.type == "answered" and call.status in (CallStatus.QUEUED, CallStatus.RINGING):
+        call.status = CallStatus.IN_PROGRESS
+        call.started_at = at
+    elif event.type in ("ended", "error") and call.status not in FINAL_STATUSES:
+        await session.flush()
+        await _finish(session, call, event, at)
+
+    await session.commit()
+    return call
+
+
+async def _finish(session: AsyncSession, call: Call, event: CallEventIn, at: datetime) -> None:
+    reason = str(event.payload.get("reason") or ("error" if event.type == "error" else "completed"))
+    if event.type == "error" or call.started_at is None:
+        call.status = CallStatus.FAILED
+    elif reason in ("user_hangup", "participant_disconnected"):
+        call.status = CallStatus.CALL_ENDED
+    else:
+        call.status = CallStatus.COMPLETED
+    call.end_reason = reason[:80]
+    call.ended_at = at
+    if call.started_at:
+        call.duration_s = round((_aware(at) - _aware(call.started_at)).total_seconds(), 1)
+    transcript = _transcript_from_events(await _events(session, call.id))
+    session.add(CallResult(call_id=call.id, org_id=call.org_id, transcript=transcript))

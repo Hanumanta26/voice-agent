@@ -1,0 +1,11 @@
+# LiveKit Server config. API keys come from the LIVEKIT_KEYS env var (see docker-compose.yml).
+port: 7880
+rtc:
+  # One TCP and one UDP port for all media, so Docker needs no large port range.
+  tcp_port: 7881
+  udp_port: 7882
+  # Local dev: browsers reach the server on the --node-ip given in docker-compose.yml (127.0.0.1).
+  # On a server, set LIVEKIT_NODE_IP to the public IP and open 7881/tcp and 7882/udp.
+  use_external_ip: false
+logging:
+  level: info
