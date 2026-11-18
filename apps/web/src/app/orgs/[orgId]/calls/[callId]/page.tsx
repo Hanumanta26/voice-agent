@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 
 import { CallStatusBadge, formatDuration } from "@/components/calls/call-status";
 import { PageHeader } from "@/components/shell/app-shell";
+import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, unwrap } from "@/lib/api/client";
 import { useOrgId } from "@/lib/hooks";
@@ -31,7 +32,8 @@ export default function CallPage() {
     queryFn: async () =>
       unwrap(await api.GET("/v1/orgs/{org_id}/calls/{call_id}", { params: { path: { org_id: orgId, call_id: callId } } })),
     // Keep the transcript fresh while the call is still running.
-    refetchInterval: (q) => (q.state.data && LIVE.has(q.state.data.status) ? 2000 : false),
+    // Keep polling until the post-call analysis is in.
+    refetchInterval: (q) => (q.state.data && (LIVE.has(q.state.data.status) || !q.state.data.analyzed_at) ? 2000 : false),
   });
 
   if (error) return <p className="text-sm text-muted-foreground">{error.message}</p>;
@@ -69,6 +71,34 @@ export default function CallPage() {
         </Card>
 
         <div className="space-y-6">
+          {call.result && call.analyzed_at && (call.result.summary || call.result.outcome) && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Results</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                {call.result.outcome && (
+                  <div>
+                    <Badge variant="outline">{call.result.outcome.replaceAll("_", " ")}</Badge>
+                  </div>
+                )}
+                {call.result.summary && <p>{call.result.summary}</p>}
+                {Object.keys(call.result.extracted).length > 0 && (
+                  <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 border-t pt-3">
+                    {Object.entries(call.result.extracted).map(([k, v]) => (
+                      <div key={k} className="contents">
+                        <dt className="font-mono text-xs text-muted-foreground">{k}</dt>
+                        <dd>{v === null ? "—" : typeof v === "boolean" ? (v ? "Yes" : "No") : String(v)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
+              </CardContent>
+            </Card>
+          )}
+          {LIVE.has(call.status) === false && !call.analyzed_at && (
+            <p className="text-sm text-muted-foreground">Analysing the call…</p>
+          )}
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Details</CardTitle>

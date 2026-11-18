@@ -2,6 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 
+import { AnalysisFieldsEditor, type AnalysisField } from "@/components/agents/analysis-fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -33,6 +34,7 @@ export function AgentForm({
   onSubmit: (values: AgentFormValues) => void;
 }) {
   const [advanced, setAdvanced] = useState(false);
+  const [fields, setFields] = useState<AnalysisField[]>(initial?.analysis_fields ?? []);
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -52,6 +54,7 @@ export function AgentForm({
           temperature: Number(text("temperature") || 0.6),
         },
         tts: { provider: "cartesia", model: text("tts_model") || "sonic-3", voice: text("voice") },
+        analysis_fields: fields,
       },
     });
   }
@@ -144,6 +147,18 @@ export function AgentForm({
                 <Input id="tts_model" name="tts_model" defaultValue={initial?.tts.model ?? "sonic-3"} />
               </div>
             </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">After the call</CardTitle>
+            <CardDescription>
+              Every call gets a summary and an outcome. Add fields to pull specific answers out of the conversation; they
+              appear on the call page, in the API and in webhooks.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <AnalysisFieldsEditor value={fields} onChange={setFields} />
           </CardContent>
         </Card>
       </fieldset>

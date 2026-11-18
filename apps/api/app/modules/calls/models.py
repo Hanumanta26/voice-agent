@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, Uuid
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, IdMixin, TimestampMixin, str_enum, utcnow
@@ -29,6 +29,7 @@ FINAL_STATUSES = {CallStatus.COMPLETED, CallStatus.CALL_ENDED, CallStatus.FAILED
 
 class Call(IdMixin, TimestampMixin, Base):
     __tablename__ = "calls"
+    __table_args__ = (UniqueConstraint("org_id", "idempotency_key", name="uq_calls_org_idempotency_key"),)
 
     org_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     agent_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -49,6 +50,16 @@ class Call(IdMixin, TimestampMixin, Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     duration_s: Mapped[float | None] = mapped_column(Float, nullable=True)
     end_reason: Mapped[str] = mapped_column(String(80), default="")
+    # Public API: {placeholders} filled into the prompt, metadata echoed back in webhooks, a per-call webhook,
+    # and the caller's Idempotency-Key so a retried request never dials twice.
+    variables: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    metadata_: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, default=dict)
+    webhook_url: Mapped[str | None] = mapped_column(String(2000), nullable=True)
+    idempotency_key: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    api_key_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
+    )
+    analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CallEvent(IdMixin, Base):

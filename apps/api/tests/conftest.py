@@ -12,6 +12,7 @@ os.environ["JWT_SECRET"] = "test-secret-that-is-at-least-32-chars-long"
 os.environ["LIVEKIT_API_KEY"] = "test-livekit-key"
 os.environ["LIVEKIT_API_SECRET"] = "test-livekit-secret-that-is-32-chars-long"
 os.environ["AGENT_SECRET"] = "test-agent-secret"
+os.environ["JOBS_ENABLED"] = "false"
 os.environ["LIVEKIT_SIP_TRUNK_ID"] = "ST_test"
 os.environ["LIVEKIT_SIP_CALLER_NUMBER"] = "+912200000000"
 
@@ -21,6 +22,7 @@ import app.modules.agents.models  # noqa: E402,F401
 import app.modules.calls.models  # noqa: E402,F401
 import app.modules.numbers.models  # noqa: E402,F401
 import app.modules.tenancy.models  # noqa: E402,F401
+import app.modules.webhooks.models  # noqa: E402,F401
 from app.core.db import Base, get_engine, get_sessionmaker  # noqa: E402
 from app.main import app  # noqa: E402
 from app.modules.tenancy.service import create_platform_admin  # noqa: E402

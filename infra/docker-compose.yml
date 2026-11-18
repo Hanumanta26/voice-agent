@@ -76,6 +76,8 @@ services:
       AGENT_SECRET: ${AGENT_SECRET:?set AGENT_SECRET in .env}
       LIVEKIT_SIP_TRUNK_ID: ${LIVEKIT_SIP_TRUNK_ID:-}
       LIVEKIT_SIP_CALLER_NUMBER: ${LIVEKIT_SIP_CALLER_NUMBER:-}
+      # Post-call analysis; the same Groq key the agent uses.
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
     depends_on:
       postgres:
         condition: service_healthy

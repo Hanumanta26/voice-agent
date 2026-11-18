@@ -47,3 +47,10 @@ async def dispatch_agent(*, room: str, agent_metadata: dict[str, Any]) -> None:
                 agent_name=settings.livekit_agent_name, room=room, metadata=json.dumps(agent_metadata)
             )
         )
+
+
+async def delete_room(room: str) -> None:
+    """End a call: removes everyone from the room, which hangs up the phone leg."""
+    settings = get_settings()
+    async with lk.LiveKitAPI(settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret) as client:
+        await client.room.delete_room(lk.DeleteRoomRequest(room=room))

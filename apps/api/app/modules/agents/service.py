@@ -51,6 +51,7 @@ async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig,
         stt=config.stt.model_dump(),
         llm=config.llm.model_dump(),
         tts=config.tts.model_dump(),
+        analysis_fields=[f.model_dump() for f in config.analysis_fields],
         created_by=actor.id,
     )
     session.add(version)

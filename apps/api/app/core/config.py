@@ -37,6 +37,14 @@ class Settings(BaseSettings):
     sip_ring_timeout_s: int = 40
     sip_max_call_s: int = 1200
 
+    # Post-call analysis (summary, outcome, per-agent fields) through Groq's OpenAI-compatible API.
+    groq_api_key: str = ""
+    analysis_model: str = "openai/gpt-oss-20b"
+    # Background jobs inside the API process: post-call analysis and webhook delivery. Off in tests.
+    jobs_enabled: bool = True
+    jobs_interval_s: float = 3.0
+    webhook_timeout_s: float = 10.0
+
     @property
     def phone_calls_configured(self) -> bool:
         return self.livekit_configured and bool(self.livekit_sip_trunk_id and self.livekit_sip_caller_number)

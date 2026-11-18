@@ -82,3 +82,10 @@ applies the migrations on a real Postgres and fails if the web client types are 
 1. Edit models → `uv run alembic revision --autogenerate -m "..."` → review the file → `uv run alembic upgrade head`.
 2. Regenerate the web client:
    `uv run python -m app.cli export-openapi > ../web/src/lib/api/openapi.json` then, in `apps/web`, `npm run gen:api`.
+
+## Docs
+
+- `PLAN.md`: roadmap
+- `docs/api.md`: public API and webhooks for customer developers
+- `docs/runbooks/inbound-calls.md`: wiring inbound calls through the office gateway
+- `docs/adr/`: architecture decisions

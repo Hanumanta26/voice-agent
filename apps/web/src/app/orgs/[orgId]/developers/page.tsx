@@ -5,6 +5,7 @@ import { Copy } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
+import { WebhooksPanel } from "@/components/developers/webhooks-panel";
 import { PageHeader } from "@/components/shell/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -68,7 +69,7 @@ export default function DevelopersPage() {
     <>
       <PageHeader
         title="Developers"
-        description="API keys let your own systems start calls and read results. Send the key in the X-API-Key header."
+        description="API keys let your own systems start calls and read results; webhooks push the results to you."
       />
 
       {newKey && (
@@ -152,14 +153,31 @@ export default function DevelopersPage() {
 
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle className="text-base">Check a key</CardTitle>
+          <CardTitle className="text-base">Place a call from your system</CardTitle>
+          <CardDescription>
+            <code>{"{placeholders}"}</code> in the agent&apos;s prompt and first message are filled from <code>variables</code>.
+            Send an <code>Idempotency-Key</code> so a retried request never dials twice. Full guide: <code>docs/api.md</code>.
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <pre className="overflow-x-auto rounded bg-muted p-3 text-xs">
-            {`curl -H "X-API-Key: <your key>" <API_URL>/v1/whoami`}
+            {`curl -X POST <API_URL>/v1/calls \\
+  -H "X-API-Key: <your key>" \\
+  -H "Idempotency-Key: lead-1042" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "agent_id": "<agent id from the agent's page URL>",
+    "to_number": "+919876543210",
+    "variables": {"name": "Rohit", "amount": "5,000"},
+    "metadata": {"lead_id": 1042}
+  }'
+
+curl -H "X-API-Key: <your key>" <API_URL>/v1/calls/<call id>`}
           </pre>
         </CardContent>
       </Card>
+
+      <WebhooksPanel orgId={orgId} />
     </>
   );
 }

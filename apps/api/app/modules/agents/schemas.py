@@ -29,6 +29,15 @@ class TtsConfig(BaseModel):
     voice: str = Field(default="f786b574-daa5-4673-aa0c-cbe3e8534c02", max_length=80, description="Cartesia voice id")
 
 
+class AnalysisField(BaseModel):
+    """One value to pull out of every call, e.g. "budget" (number) or "interested" (boolean)."""
+
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,39}$", description="snake_case key in the results")
+    description: str = Field(min_length=1, max_length=300, description="What the LLM should look for")
+    type: Literal["string", "number", "boolean", "enum"] = "string"
+    options: list[str] = Field(default_factory=list, max_length=20, description="Allowed values when type is enum")
+
+
 class AgentConfig(BaseModel):
     """Everything that changes how an agent behaves. Saving it creates a new version."""
 
@@ -39,6 +48,7 @@ class AgentConfig(BaseModel):
     stt: SttConfig = Field(default_factory=SttConfig)
     llm: LlmConfig = Field(default_factory=LlmConfig)
     tts: TtsConfig = Field(default_factory=TtsConfig)
+    analysis_fields: list[AnalysisField] = Field(default_factory=list, max_length=30)
 
 
 class AgentCreate(BaseModel):
@@ -62,6 +72,7 @@ class AgentVersionOut(ORM):
     stt: SttConfig
     llm: LlmConfig
     tts: TtsConfig
+    analysis_fields: list[AnalysisField]
     created_at: datetime
 
 

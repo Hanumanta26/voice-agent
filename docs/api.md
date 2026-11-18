@@ -1,0 +1,135 @@
+# Public API
+
+Place phone calls with your agents from your own systems and get the results back by webhook.
+
+- Base URL: your API host, e.g. `https://api.example.com`
+- Auth: an API key from **Developers** in the console, sent as `X-API-Key: vap_…`
+- Scopes: `calls:write` to place and cancel calls, `calls:read` to read them (new keys get both)
+
+## Place a call
+
+```bash
+curl -X POST $API/v1/calls \
+  -H "X-API-Key: $KEY" \
+  -H "Idempotency-Key: lead-1042" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "agent_id": "8c1f…",
+    "to_number": "+919876543210",
+    "variables": {"name": "Rohit", "amount": "5,000"},
+    "metadata": {"lead_id": 1042},
+    "webhook_url": "https://crm.example.com/voice-webhook"
+  }'
+```
+
+| Field | |
+| --- | --- |
+| `agent_id` | The agent to use. Its live version at this moment is used for the whole call. |
+| `to_number` | Indian mobile in E.164 (`+91` and 10 digits starting 6–9). |
+| `variables` | Fill `{name}`-style placeholders in the agent's prompt and first message. |
+| `metadata` | Anything you want back: returned unchanged in `GET /v1/calls/{id}` and in webhooks. |
+| `webhook_url` | Optional. Results for this call also go here, on top of your registered webhooks. |
+
+**`Idempotency-Key`** (header, optional, up to 200 characters): if a request times out, send it again with the
+same key. You get the call that was already created (HTTP 200) instead of a second call (HTTP 201).
+
+Responses: `201` created · `200` same idempotency key · `403` key lacks `calls:write` · `404` unknown agent ·
+`409` agent has no saved config · `422` invalid number or body · `429` your organization already has as many phone
+calls running as its limit allows · `502` / `503` our voice service is unavailable, retry later with the same key.
+
+## Read calls
+
+```bash
+curl -H "X-API-Key: $KEY" $API/v1/calls/<call id>
+curl -H "X-API-Key: $KEY" "$API/v1/calls?status=COMPLETED&limit=50"
+```
+
+A call:
+
+```json
+{
+  "id": "4d2e…",
+  "agent_id": "8c1f…",
+  "direction": "OUTBOUND",
+  "status": "CALL_ENDED",
+  "to_number": "+919876543210",
+  "from_number": "+912235346103",
+  "started_at": "2026-11-18T09:43:58Z",
+  "ended_at": "2026-11-18T09:44:27Z",
+  "duration_s": 29.3,
+  "end_reason": "participant_disconnected",
+  "variables": {"name": "Rohit", "amount": "5,000"},
+  "metadata": {"lead_id": 1042},
+  "transcript": [
+    {"role": "agent", "text": "Hello Rohit! …", "at": "2026-11-18T09:43:59Z"},
+    {"role": "user", "text": "I will pay on Friday.", "at": "2026-11-18T09:44:05Z"}
+  ],
+  "summary": "Rohit agreed to pay the EMI on Friday.",
+  "outcome": "goal_met",
+  "extracted": {"will_pay": true, "pay_date": "Friday"},
+  "recording_url": null,
+  "analyzed": true
+}
+```
+
+- `status`: `QUEUED` → `RINGING` → `IN_PROGRESS` → `COMPLETED` | `CALL_ENDED` (the person hung up) | `FAILED`.
+- `end_reason` for calls that never connected: `busy`, `no_answer`, `dial_failed`, `cancelled`.
+- `outcome`: one of `goal_met`, `interested`, `not_interested`, `callback_requested`, `needs_human`, `wrong_person`,
+  `no_conversation`, `other`; or `busy` / `no_answer` / `failed` / `cancelled` when there was no conversation.
+- `extracted`: the fields you set under **After the call** on the agent; `null` when the call did not say.
+- `analyzed`: `false` while the call runs and for a few seconds after it ends.
+
+## Cancel a call
+
+```bash
+curl -X POST -H "X-API-Key: $KEY" $API/v1/calls/<call id>/cancel
+```
+
+Hangs up a queued, ringing or running call (`end_reason: "cancelled"`). Calls that already ended come back unchanged.
+
+## Webhooks
+
+Add endpoints under **Developers → Webhooks**. When a call ends and its results are ready we send:
+
+```http
+POST /voice-webhook
+Content-Type: application/json
+X-VAP-Event: call.completed
+X-VAP-Delivery: 9b0c…            (same on every retry: use it to ignore duplicates)
+X-VAP-Signature: t=1763459067,v1=5f2a…
+
+{"event": "call.completed", "created_at": "…", "data": { …the call, as above… }}
+```
+
+Reply with any `2xx` within 10 seconds. Anything else is retried after 30 s, 2 min, 10 min, 1 h and 6 h, then
+marked failed. **Send test** on an endpoint sends a `ping` event so you can check your receiver.
+
+### Check the signature
+
+`v1` is HMAC-SHA256 of `"<t>.<raw request body>"` with your signing secret (`whsec_…`, under **Developers →
+Webhooks**). Compare it against the raw body exactly as received, and reject old timestamps.
+
+```python
+import hashlib, hmac, time
+
+def verify(secret: str, body: bytes, header: str, tolerance_s: int = 300) -> bool:
+    parts = dict(p.split("=", 1) for p in header.split(","))
+    t = int(parts["t"])
+    if abs(time.time() - t) > tolerance_s:
+        return False
+    expected = hmac.new(secret.encode(), f"{t}.".encode() + body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, parts.get("v1", ""))
+```
+
+```js
+const crypto = require("crypto");
+
+function verify(secret, rawBody, header, toleranceS = 300) {
+  const parts = Object.fromEntries(header.split(",").map((p) => p.split("=", 2)));
+  const t = Number(parts.t);
+  if (Math.abs(Date.now() / 1000 - t) > toleranceS) return false;
+  const expected = crypto.createHmac("sha256", secret).update(`${t}.`).update(rawBody).digest("hex");
+  return Boolean(parts.v1) && parts.v1.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(parts.v1));
+}
+```

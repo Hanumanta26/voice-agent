@@ -45,6 +45,8 @@ class AgentVersion(IdMixin, TimestampMixin, Base):
     stt: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     llm: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     tts: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # Fields the LLM fills from the transcript after each call: [{"name", "description", "type", "options"}]
+    analysis_fields: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("users.id", ondelete="SET NULL"), nullable=True
     )

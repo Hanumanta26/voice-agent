@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import AnyHttpUrl, BaseModel, Field
 
 from app.modules.agents.schemas import LlmConfig, SttConfig, TtsConfig
 from app.modules.calls.models import CallDirection, CallStatus
@@ -24,6 +24,7 @@ class CallOut(ORM):
     ended_at: datetime | None
     duration_s: float | None
     end_reason: str
+    analyzed_at: datetime | None
 
 
 class TranscriptLine(BaseModel):
@@ -101,3 +102,43 @@ class CallEventIn(BaseModel):
     type: EventType
     payload: dict[str, Any] = Field(default_factory=dict)
     at: datetime | None = None
+
+
+# --- public API (X-API-Key) ---------------------------------------------------------------------------
+
+
+class PublicCallCreate(BaseModel):
+    agent_id: uuid.UUID
+    to_number: str = Field(pattern=r"^\+91[6-9]\d{9}$", description="Indian mobile in E.164, e.g. +919876543210")
+    variables: dict[str, str | int | float | bool] = Field(
+        default_factory=dict, description="Filled into {placeholders} in the agent's prompt and first message"
+    )
+    metadata: dict[str, Any] = Field(default_factory=dict, description="Your own data; returned as-is in results")
+    webhook_url: AnyHttpUrl | None = Field(
+        default=None, description="Also send this call's results here (on top of your registered webhooks)"
+    )
+
+
+class PublicCall(BaseModel):
+    """A call as customer systems see it: in GET /v1/calls/{id} and in the call.completed webhook."""
+
+    id: uuid.UUID
+    agent_id: uuid.UUID | None
+    agent_version_id: uuid.UUID | None
+    direction: CallDirection
+    status: CallStatus
+    to_number: str | None
+    from_number: str | None
+    created_at: datetime
+    started_at: datetime | None
+    ended_at: datetime | None
+    duration_s: float | None
+    end_reason: str
+    variables: dict[str, Any]
+    metadata: dict[str, Any]
+    transcript: list[TranscriptLine]
+    summary: str
+    outcome: str
+    extracted: dict[str, Any]
+    recording_url: str | None
+    analyzed: bool = Field(description="True once summary, outcome and extracted are final")

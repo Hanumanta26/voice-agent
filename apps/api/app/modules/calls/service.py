@@ -9,10 +9,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db import utcnow
-from app.core.livekit import dispatch_agent, ensure_livekit_configured, participant_token
+from app.core.livekit import delete_room, dispatch_agent, ensure_livekit_configured, participant_token
 from app.modules.agents.models import Agent, AgentVersion
 from app.modules.agents.schemas import AgentVersionOut, TestCallOut
 from app.modules.agents.service import current_version
+from app.modules.calls.finalize import transcript_from_events
 from app.modules.calls.models import FINAL_STATUSES, Call, CallDirection, CallEvent, CallResult, CallStatus
 from app.modules.calls.schemas import (
     AgentRuntimeConfig,
@@ -87,7 +88,20 @@ async def live_phone_calls(session: AsyncSession, org_id: uuid.UUID) -> int:
     return count or 0
 
 
-async def start_phone_call(session: AsyncSession, org: Organization, agent: Agent, user: User, to_number: str) -> Call:
+async def start_phone_call(
+    session: AsyncSession,
+    org: Organization,
+    agent: Agent,
+    user: User | None,
+    to_number: str,
+    *,
+    variables: dict[str, Any] | None = None,
+    metadata: dict[str, Any] | None = None,
+    webhook_url: str | None = None,
+    idempotency_key: str | None = None,
+    api_key_id: uuid.UUID | None = None,
+) -> Call:
+    """Place an outbound call. From the console (user) or the public API (api_key_id)."""
     settings = get_settings()
     if not settings.phone_calls_configured:
         detail = "Phone calls are not configured (set LIVEKIT_SIP_TRUNK_ID and LIVEKIT_SIP_CALLER_NUMBER)"
@@ -111,7 +125,12 @@ async def start_phone_call(session: AsyncSession, org: Organization, agent: Agen
         room_name=f"call-{call_id}",
         from_number=settings.livekit_sip_caller_number,
         to_number=to_number,
-        started_by=user.id,
+        started_by=user.id if user else None,
+        variables=variables or {},
+        metadata_=metadata or {},
+        webhook_url=webhook_url,
+        idempotency_key=idempotency_key,
+        api_key_id=api_key_id,
     )
     session.add(call)
     await session.commit()
@@ -146,19 +165,11 @@ async def _events(session: AsyncSession, call_id: uuid.UUID) -> list[CallEvent]:
     return list(await session.scalars(select(CallEvent).where(CallEvent.call_id == call_id).order_by(CallEvent.at)))
 
 
-def _transcript_from_events(events: list[CallEvent]) -> list[dict[str, Any]]:
-    return [
-        {"role": e.payload.get("role"), "text": e.payload.get("text", ""), "at": _aware(e.at).isoformat()}
-        for e in events
-        if e.type == "transcript" and e.payload.get("role") in ("agent", "user") and e.payload.get("text")
-    ]
-
-
 async def call_detail(session: AsyncSession, call: Call) -> CallDetail:
     events = await _events(session, call.id)
     result = await session.scalar(select(CallResult).where(CallResult.call_id == call.id))
     agent = await session.get(Agent, call.agent_id) if call.agent_id else None
-    transcript = result.transcript if result else _transcript_from_events(events)
+    transcript = result.transcript if result else transcript_from_events(events)
     return CallDetail(
         **CallOut.model_validate(call).model_dump(),
         agent_name=agent.name if agent else None,
@@ -189,11 +200,39 @@ async def get_call_any_org(session: AsyncSession, call_id: uuid.UUID) -> Call:
     return call
 
 
+def render(text: str, variables: dict[str, Any]) -> str:
+    """Fill {name} placeholders from the call's variables. Unknown placeholders are left as they are."""
+    for key, value in variables.items():
+        text = text.replace("{" + key + "}", str(value))
+    return text
+
+
+async def cancel_call(session: AsyncSession, call: Call) -> Call:
+    """Hang up a call that is still queued, ringing or running."""
+    if call.status in FINAL_STATUSES:
+        return call
+    try:
+        await delete_room(call.room_name)
+    except Exception:
+        # The room may not exist yet (agent not dispatched) or is already gone; the call is ended either way.
+        logger.warning("call %s: deleting room %s failed", call.id, call.room_name, exc_info=True)
+    at = utcnow()
+    call.status = CallStatus.CALL_ENDED if call.started_at else CallStatus.FAILED
+    call.end_reason = "cancelled"
+    call.ended_at = at
+    if call.started_at:
+        call.duration_s = round((_aware(at) - _aware(call.started_at)).total_seconds(), 1)
+    session.add(CallEvent(call_id=call.id, org_id=call.org_id, type="ended", payload={"reason": "cancelled"}, at=at))
+    await session.commit()
+    return call
+
+
 async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfig:
     version = await session.get(AgentVersion, call.agent_version_id) if call.agent_version_id else None
     if version is None or call.agent_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "The agent version for this call no longer exists")
     v = AgentVersionOut.model_validate(version)
+    variables = call.variables or {}
     return AgentRuntimeConfig(
         call_id=call.id,
         org_id=call.org_id,
@@ -206,8 +245,8 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
         ring_timeout_s=get_settings().sip_ring_timeout_s,
         max_call_s=get_settings().sip_max_call_s,
         mode=v.mode,
-        prompt=v.prompt,
-        first_message=v.first_message,
+        prompt=render(v.prompt, variables),
+        first_message=render(v.first_message, variables),
         language=v.language,
         stt=v.stt,
         llm=v.llm,
@@ -290,5 +329,5 @@ async def _finish(session: AsyncSession, call: Call, event: CallEventIn, at: dat
     call.ended_at = at
     if call.started_at:
         call.duration_s = round((_aware(at) - _aware(call.started_at)).total_seconds(), 1)
-    transcript = _transcript_from_events(await _events(session, call.id))
+    transcript = transcript_from_events(await _events(session, call.id))
     session.add(CallResult(call_id=call.id, org_id=call.org_id, transcript=transcript))

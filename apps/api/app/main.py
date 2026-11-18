@@ -1,24 +1,40 @@
+import asyncio
+import contextlib
 import logging
+from collections.abc import AsyncIterator
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
+from app import jobs
 from app.core.config import get_settings
 from app.core.deps import SessionDep
 from app.modules.agents.router import router as agents_router
+from app.modules.calls.public import router as public_calls_router
 from app.modules.calls.router import internal_router as calls_internal_router
 from app.modules.calls.router import router as calls_router
 from app.modules.numbers.router import admin_router as numbers_admin_router
 from app.modules.numbers.router import org_router as numbers_org_router
 from app.modules.tenancy.router import auth_router, orgs_router, public_router
+from app.modules.webhooks.router import router as webhooks_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
 
+@contextlib.asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    task = asyncio.create_task(jobs.run_forever()) if get_settings().jobs_enabled else None
+    yield
+    if task:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+
+
 def create_app() -> FastAPI:
     settings = get_settings()
-    app = FastAPI(title=settings.app_name, version="0.1.0")
+    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origin_list,
@@ -47,6 +63,8 @@ def create_app() -> FastAPI:
     app.include_router(calls_internal_router)
     app.include_router(numbers_admin_router)
     app.include_router(numbers_org_router)
+    app.include_router(public_calls_router)
+    app.include_router(webhooks_router)
     return app
 
 

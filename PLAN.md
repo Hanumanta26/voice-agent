@@ -275,7 +275,9 @@ passes.
 
 - [ ] Agent versions, voice / language / model picker, starter templates
 - [ ] Flow mode with `ivr`, `ai` and `ivr_ai`, using the flow-graph format above
-- [ ] Public `/v1/calls` API, signed webhooks, post-call fields per agent
+- [x] Public `/v1/calls` API, signed webhooks, post-call fields per agent (idempotency keys, `{variables}`,
+  cancel, summary + outcome + per-agent fields via Groq, HMAC-signed `call.completed` with retries; guide in
+  `docs/api.md`. Jobs run in the API process for now and move to the Arq worker with campaigns)
 
 **Gate:** an outside developer places a flow call and gets results by webhook.
 
