@@ -158,3 +158,35 @@ async def test_calls_are_org_scoped(
     assert (await client.get(f"/v1/orgs/{other_id}/calls/{call_id}", headers=other_owner)).status_code == 404
     assert (await client.get(f"/v1/orgs/{other_id}/agents/{agent['id']}", headers=other_owner)).status_code == 404
     assert (await client.get(f"/v1/orgs/{other_id}/calls", headers=other_owner)).json() == []
+
+
+async def test_activate_old_version_rolls_back(client: AsyncClient, owner_headers: dict[str, str], org: dict) -> None:
+    agent = await _create_agent(client, owner_headers, org["id"])
+    base = f"/v1/orgs/{org['id']}/agents/{agent['id']}"
+    v1 = agent["current_version"]
+    await client.put(f"{base}/config", headers=owner_headers, json={**CONFIG, "prompt": "Be brief."})
+
+    r = await client.post(f"{base}/versions/{v1['id']}/activate", headers=owner_headers)
+    assert r.status_code == 200, r.text
+    assert r.json()["current_version"]["version"] == 1
+    missing = await client.post(f"{base}/versions/00000000-0000-0000-0000-000000000000/activate", headers=owner_headers)
+    assert missing.status_code == 404
+
+
+async def test_templates_are_valid_configs(client: AsyncClient, owner_headers: dict[str, str], org: dict) -> None:
+    r = await client.get("/v1/agent-templates", headers=owner_headers)
+    assert r.status_code == 200
+    templates = r.json()
+    assert {t["id"] for t in templates} == {
+        "sales_qualifier",
+        "appointment_booking",
+        "payment_reminder",
+        "feedback_survey",
+        "candidate_screening",
+    }
+    created = await client.post(
+        f"/v1/orgs/{org['id']}/agents",
+        headers=owner_headers,
+        json={"name": templates[0]["name"], "use_case": templates[0]["use_case"], "config": templates[0]["config"]},
+    )
+    assert created.status_code == 201, created.text

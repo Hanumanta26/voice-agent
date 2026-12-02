@@ -80,6 +80,8 @@ class AgentRuntimeConfig(BaseModel):
     max_call_s: int = 1200
     mode: str
     prompt: str
+    flow_graph: dict[str, Any] | None = None
+    call_flow: str = "ivr_ai"
     first_message: str
     language: str
     stt: SttConfig
@@ -95,7 +97,7 @@ class InboundCallIn(BaseModel):
     from_number: str = Field(default="", max_length=32, description="The caller, if the carrier sent it")
 
 
-EventType = Literal["ringing", "answered", "transcript", "ended", "error", "metrics"]
+EventType = Literal["ringing", "answered", "transcript", "step", "ended", "error", "metrics"]
 
 
 class CallEventIn(BaseModel):

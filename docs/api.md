@@ -37,6 +37,19 @@ Responses: `201` created · `200` same idempotency key · `403` key lacks `calls
 `409` agent has no saved config · `422` invalid number or body · `429` your organization already has as many phone
 calls running as its limit allows · `502` / `503` our voice service is unavailable, retry later with the same key.
 
+## Flow agents
+
+An agent in `FLOW` mode follows a fixed script instead of a free prompt. Place calls with it exactly as above:
+`{variables}` in the questions are filled from the call's `variables`.
+
+Each step has `id`, `question`, `pre_id` (the step before) and `pre_tag` (the answers of that step that lead here).
+The first step has `pre_id: null` and `pre_tag: ["start"]`. Steps with `hangup: true` end the call. A step tagged
+`default` is taken when the answer is not understood twice. Add `keywords` to a step to map words to tags in `ivr` mode.
+A tag of `answered` matches any reply to an open question.
+
+`call_flow` picks how the call runs: `ivr_ai` (default: questions word for word, AI reads answers), `ivr` (no AI,
+keyword matching, fastest) or `ai` (AI also rewords the questions). Each answered step is stored as a `step` call event.
+
 ## Read calls
 
 ```bash

@@ -11,6 +11,7 @@ from app import jobs
 from app.core.config import get_settings
 from app.core.deps import SessionDep
 from app.modules.agents.router import router as agents_router
+from app.modules.agents.router import templates_router
 from app.modules.calls.public import router as public_calls_router
 from app.modules.calls.router import internal_router as calls_internal_router
 from app.modules.calls.router import router as calls_router
@@ -59,6 +60,7 @@ def create_app() -> FastAPI:
     app.include_router(orgs_router)
     app.include_router(public_router)
     app.include_router(agents_router)
+    app.include_router(templates_router)
     app.include_router(calls_router)
     app.include_router(calls_internal_router)
     app.include_router(numbers_admin_router)

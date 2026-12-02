@@ -46,6 +46,8 @@ async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig,
         version=(last or 0) + 1,
         mode=config.mode,
         prompt=config.prompt,
+        flow_graph=config.flow_graph.model_dump() if config.flow_graph else None,
+        call_flow=config.call_flow.value,
         first_message=config.first_message,
         language=config.language,
         stt=config.stt.model_dump(),
@@ -84,6 +86,25 @@ async def save_config(session: AsyncSession, agent: Agent, config: AgentConfig, 
     audit(
         session,
         action="agent.new_version",
+        actor=actor,
+        org_id=agent.org_id,
+        target=str(agent.id),
+        details={"version": version.version},
+    )
+    await session.commit()
+    return version
+
+
+async def activate_version(session: AsyncSession, agent: Agent, version_id: uuid.UUID, actor: User) -> AgentVersion:
+    version = await session.scalar(
+        select(AgentVersion).where(AgentVersion.id == version_id, AgentVersion.agent_id == agent.id)
+    )
+    if version is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Version not found")
+    agent.current_version_id = version.id
+    audit(
+        session,
+        action="agent.activate_version",
         actor=actor,
         org_id=agent.org_id,
         target=str(agent.id),

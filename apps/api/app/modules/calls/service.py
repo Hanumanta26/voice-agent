@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import utcnow
 from app.core.livekit import delete_room, dispatch_agent, ensure_livekit_configured, participant_token
+from app.modules.agents.flow import render_graph
 from app.modules.agents.models import Agent, AgentVersion
 from app.modules.agents.schemas import AgentVersionOut, TestCallOut
 from app.modules.agents.service import current_version
@@ -246,6 +247,8 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
         max_call_s=get_settings().sip_max_call_s,
         mode=v.mode,
         prompt=render(v.prompt, variables),
+        flow_graph=render_graph(v.flow_graph.model_dump(), variables) if v.flow_graph else None,
+        call_flow=v.call_flow.value,
         first_message=render(v.first_message, variables),
         language=v.language,
         stt=v.stt,

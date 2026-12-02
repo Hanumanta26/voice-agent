@@ -1394,6 +1394,106 @@
         }
       }
     },
+    "/v1/orgs/{org_id}/agents/{agent_id}/versions/{version_id}/activate": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Activate Version",
+        "description": "Roll back (or forward) to another version. Nothing is copied: the agent just points at it again.",
+        "operationId": "activate_version_v1_orgs__org_id__agents__agent_id__versions__version_id__activate_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Agent Id"
+            }
+          },
+          {
+            "name": "version_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Version Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/agent-templates": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "List Templates",
+        "description": "Starter agents for each use case. Load one into the builder, edit it, save.",
+        "operationId": "list_templates_v1_agent_templates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AgentTemplate"
+                  },
+                  "type": "array",
+                  "title": "Response List Templates V1 Agent Templates Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/orgs/{org_id}/calls": {
       "get": {
         "tags": [
@@ -2620,16 +2720,30 @@
       "AgentConfig": {
         "properties": {
           "mode": {
-            "type": "string",
-            "const": "PROMPT",
-            "title": "Mode",
+            "$ref": "#/components/schemas/AgentMode",
             "default": "PROMPT"
           },
           "prompt": {
             "type": "string",
             "maxLength": 20000,
-            "minLength": 1,
-            "title": "Prompt"
+            "title": "Prompt",
+            "description": "Prompt mode: the whole behaviour. Flow mode: optional tone notes.",
+            "default": ""
+          },
+          "flow_graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowGraph"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Flow mode only"
+          },
+          "call_flow": {
+            "$ref": "#/components/schemas/CallFlow",
+            "default": "ivr_ai"
           },
           "first_message": {
             "type": "string",
@@ -2668,9 +2782,6 @@
           }
         },
         "type": "object",
-        "required": [
-          "prompt"
-        ],
         "title": "AgentConfig",
         "description": "Everything that changes how an agent behaves. Saving it creates a new version."
       },
@@ -2748,6 +2859,38 @@
         ],
         "title": "AgentOut"
       },
+      "AgentTemplate": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "use_case": {
+            "type": "string",
+            "title": "Use Case"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AgentConfig"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "use_case",
+          "description",
+          "config"
+        ],
+        "title": "AgentTemplate"
+      },
       "AgentUpdate": {
         "properties": {
           "name": {
@@ -2797,6 +2940,19 @@
             "type": "string",
             "title": "Prompt"
           },
+          "flow_graph": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlowGraph"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "call_flow": {
+            "$ref": "#/components/schemas/CallFlow"
+          },
           "first_message": {
             "type": "string",
             "title": "First Message"
@@ -2833,6 +2989,8 @@
           "version",
           "mode",
           "prompt",
+          "flow_graph",
+          "call_flow",
           "first_message",
           "language",
           "stt",
@@ -3346,6 +3504,15 @@
         ],
         "title": "CallEventOut"
       },
+      "CallFlow": {
+        "type": "string",
+        "enum": [
+          "ivr",
+          "ai",
+          "ivr_ai"
+        ],
+        "title": "CallFlow"
+      },
       "CallOut": {
         "properties": {
           "id": {
@@ -3752,6 +3919,97 @@
           "FAILED"
         ],
         "title": "DeliveryStatus"
+      },
+      "FlowGraph": {
+        "properties": {
+          "flow": {
+            "items": {
+              "$ref": "#/components/schemas/FlowStep"
+            },
+            "type": "array",
+            "maxItems": 60,
+            "minItems": 1,
+            "title": "Flow"
+          }
+        },
+        "type": "object",
+        "required": [
+          "flow"
+        ],
+        "title": "FlowGraph"
+      },
+      "FlowStep": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,39}$",
+            "title": "Id"
+          },
+          "pre_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pre Id",
+            "description": "The step before this one. None for the first step."
+          },
+          "pre_tag": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Pre Tag",
+            "description": "Answers of the previous step that lead here, or [\"start\"]"
+          },
+          "question": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "description": "Spoken to the caller. {variables} allowed."
+          },
+          "expected_answer": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Expected Answer",
+            "description": "What a good answer looks like",
+            "default": ""
+          },
+          "fallback_question": {
+            "type": "string",
+            "maxLength": 1000,
+            "title": "Fallback Question",
+            "description": "Asked if the answer was not understood",
+            "default": ""
+          },
+          "keywords": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object",
+            "title": "Keywords",
+            "description": "ivr mode: words that map to each answer tag, e.g. yes -> [yes, haan]"
+          },
+          "hangup": {
+            "type": "boolean",
+            "title": "Hangup",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "question"
+        ],
+        "title": "FlowStep"
       },
       "HTTPValidationError": {
         "properties": {

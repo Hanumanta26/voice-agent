@@ -10,7 +10,7 @@ from app.core.db import Base, IdMixin, TimestampMixin, str_enum
 
 class AgentMode(enum.StrEnum):
     PROMPT = "PROMPT"
-    FLOW = "FLOW"  # Phase 2
+    FLOW = "FLOW"
 
 
 class Agent(IdMixin, TimestampMixin, Base):
@@ -39,6 +39,9 @@ class AgentVersion(IdMixin, TimestampMixin, Base):
     version: Mapped[int] = mapped_column(Integer)
     mode: Mapped[AgentMode] = mapped_column(str_enum(AgentMode), default=AgentMode.PROMPT)
     prompt: Mapped[str] = mapped_column(Text, default="")
+    # Flow mode: {"flow": [steps]} (see flow.py) and how it runs: ivr / ai / ivr_ai. Unused in prompt mode.
+    flow_graph: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    call_flow: Mapped[str] = mapped_column(String(16), default="ivr_ai", server_default="ivr_ai")
     first_message: Mapped[str] = mapped_column(Text, default="")
     language: Mapped[str] = mapped_column(String(16), default="en-IN")
     # Provider settings, e.g. {"provider": "deepgram", "model": "nova-3"}. Validated by the schemas.

@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, status
 
-from app.core.deps import OrgContext, SessionDep, require_org_role
+from app.core.deps import CurrentUser, OrgContext, SessionDep, require_org_role
 from app.modules.agents import service
 from app.modules.agents.schemas import (
     AgentConfig,
@@ -13,6 +13,7 @@ from app.modules.agents.schemas import (
     AgentVersionOut,
     TestCallOut,
 )
+from app.modules.agents.templates import TEMPLATES, AgentTemplate
 from app.modules.calls import service as calls_service
 from app.modules.calls.schemas import CallOut, PhoneCallCreate
 from app.modules.tenancy.models import Role
@@ -21,6 +22,13 @@ AnyMember = Annotated[OrgContext, Depends(require_org_role())]
 Builder = Annotated[OrgContext, Depends(require_org_role(Role.OWNER, Role.ADMIN, Role.BUILDER))]
 
 router = APIRouter(prefix="/v1/orgs/{org_id}/agents", tags=["agents"])
+templates_router = APIRouter(prefix="/v1/agent-templates", tags=["agents"])
+
+
+@templates_router.get("", response_model=list[AgentTemplate])
+async def list_templates(_user: CurrentUser) -> list[AgentTemplate]:
+    """Starter agents for each use case. Load one into the builder, edit it, save."""
+    return TEMPLATES
 
 
 @router.get("", response_model=list[AgentOut])
@@ -75,3 +83,11 @@ async def start_phone_call(agent_id: uuid.UUID, body: PhoneCallCreate, ctx: Buil
     agent = await service.get_agent(session, ctx.org.id, agent_id)
     call = await calls_service.start_phone_call(session, ctx.org, agent, ctx.user, body.to_number)
     return CallOut.model_validate(call)
+
+
+@router.post("/{agent_id}/versions/{version_id}/activate", response_model=AgentOut)
+async def activate_version(agent_id: uuid.UUID, version_id: uuid.UUID, ctx: Builder, session: SessionDep) -> AgentOut:
+    """Roll back (or forward) to another version. Nothing is copied: the agent just points at it again."""
+    agent = await service.get_agent(session, ctx.org.id, agent_id)
+    await service.activate_version(session, agent, version_id, ctx.user)
+    return await service.to_out(session, agent)

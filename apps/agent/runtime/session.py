@@ -3,6 +3,7 @@ import logging
 
 from livekit import rtc
 from livekit.agents import (
+    Agent,
     AgentSession,
     CloseEvent,
     ConversationItemAddedEvent,
@@ -13,6 +14,7 @@ from livekit.agents import (
 )
 from livekit.agents.voice import room_io
 
+from modes.flow_mode import FlowAgent
 from modes.prompt_mode import PromptAgent
 from providers import build_llm, build_stt, build_tts
 from runtime.api_client import CallReporter, PlatformApi
@@ -132,6 +134,11 @@ async def run_call(ctx: JobContext) -> None:
         # Listen to the phone, not to anyone else who joins the room.
         room_options = room_io.RoomOptions(participant_identity=PHONE_IDENTITY)
 
-    await session.start(agent=PromptAgent(cfg), room=ctx.room, room_options=room_options)
+    agent: Agent
+    if cfg.mode == "FLOW" and cfg.flow_graph:
+        agent = FlowAgent(cfg, report=reporter.send, hangup=ctx.delete_room)
+    else:
+        agent = PromptAgent(cfg)
+    await session.start(agent=agent, room=ctx.room, room_options=room_options)
     reporter.send("answered", {"agent_version_id": str(cfg.agent_version_id)})
     logger.info("call %s: agent live (version %s, language %s)", call_id, cfg.agent_version_id, cfg.language)

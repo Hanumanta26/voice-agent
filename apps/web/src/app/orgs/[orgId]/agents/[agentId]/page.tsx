@@ -34,6 +34,26 @@ export default function AgentPage() {
       unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { agent_id: agentId, limit: 10 } } })),
   });
 
+  const { data: versions } = useQuery({
+    queryKey: ["agent-versions", orgId, agentId],
+    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents/{agent_id}/versions", { params: { path } })),
+  });
+
+  const activate = useMutation({
+    mutationFn: async (versionId: string) =>
+      unwrap(
+        await api.POST("/v1/orgs/{org_id}/agents/{agent_id}/versions/{version_id}/activate", {
+          params: { path: { ...path, version_id: versionId } },
+        }),
+      ),
+    onSuccess: (a) => {
+      toast.success(`Version ${a.current_version?.version} is live`);
+      qc.invalidateQueries({ queryKey: ["agent", orgId, agentId] });
+      qc.invalidateQueries({ queryKey: ["agents", orgId] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
   const save = useMutation({
     mutationFn: async ({ name, config }: AgentFormValues) => {
       if (agent && name !== agent.name) {
@@ -44,6 +64,7 @@ export default function AgentPage() {
     onSuccess: (v) => {
       toast.success(`Saved as version ${v.version}`);
       qc.invalidateQueries({ queryKey: ["agent", orgId, agentId] });
+      qc.invalidateQueries({ queryKey: ["agent-versions", orgId, agentId] });
       qc.invalidateQueries({ queryKey: ["agents", orgId] });
     },
     onError: (e) => toast.error(e.message),
@@ -92,6 +113,32 @@ export default function AgentPage() {
         <div className="space-y-6">
           {canBuild && <TestCall orgId={orgId} agentId={agent.id} disabled={!agent.current_version} />}
           {canBuild && <PhoneCall orgId={orgId} agentId={agent.id} disabled={!agent.current_version} />}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Versions</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-1 text-sm">
+              {versions?.map((v) => {
+                const live = v.id === agent.current_version?.id;
+                return (
+                  <div key={v.id} className="flex items-center justify-between rounded-md px-2 py-1">
+                    <span>
+                      v{v.version} · {v.mode === "FLOW" ? "flow" : "prompt"} · {new Date(v.created_at).toLocaleDateString()}
+                    </span>
+                    {live ? (
+                      <span className="text-xs font-medium text-green-600">Live</span>
+                    ) : (
+                      canBuild && (
+                        <Button size="sm" variant="outline" disabled={activate.isPending} onClick={() => activate.mutate(v.id)}>
+                          Make live
+                        </Button>
+                      )
+                    )}
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
           <Card>
             <CardHeader>
               <CardTitle className="text-base">Recent calls</CardTitle>

@@ -2,8 +2,9 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
+from app.modules.agents.flow import CallFlow, FlowGraph
 from app.modules.agents.models import AgentMode
 from app.modules.tenancy.schemas import ORM
 
@@ -41,14 +42,28 @@ class AnalysisField(BaseModel):
 class AgentConfig(BaseModel):
     """Everything that changes how an agent behaves. Saving it creates a new version."""
 
-    mode: Literal[AgentMode.PROMPT] = AgentMode.PROMPT
-    prompt: str = Field(min_length=1, max_length=20_000)
+    mode: AgentMode = AgentMode.PROMPT
+    prompt: str = Field(
+        default="", max_length=20_000, description="Prompt mode: the whole behaviour. Flow mode: optional tone notes."
+    )
+    flow_graph: FlowGraph | None = Field(default=None, description="Flow mode only")
+    call_flow: CallFlow = CallFlow.IVR_AI
     first_message: str = Field(default="", max_length=1_000, description="Spoken first. Empty = wait for the caller.")
     language: Language = "en-IN"
     stt: SttConfig = Field(default_factory=SttConfig)
     llm: LlmConfig = Field(default_factory=LlmConfig)
     tts: TtsConfig = Field(default_factory=TtsConfig)
     analysis_fields: list[AnalysisField] = Field(default_factory=list, max_length=30)
+
+    @model_validator(mode="after")
+    def _mode_fields(self) -> "AgentConfig":
+        if self.mode == AgentMode.PROMPT and not self.prompt.strip():
+            raise ValueError("prompt is required in prompt mode")
+        if self.mode == AgentMode.FLOW and self.flow_graph is None:
+            raise ValueError("flow_graph is required in flow mode")
+        if self.mode == AgentMode.PROMPT:
+            self.flow_graph = None
+        return self
 
 
 class AgentCreate(BaseModel):
@@ -67,6 +82,8 @@ class AgentVersionOut(ORM):
     version: int
     mode: AgentMode
     prompt: str
+    flow_graph: FlowGraph | None
+    call_flow: CallFlow
     first_message: str
     language: str
     stt: SttConfig

@@ -39,7 +39,8 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
 
 export type Agent = Schemas["AgentOut"];
 export type AgentVersion = Schemas["AgentVersionOut"];
-export type AgentConfig = Schemas["AgentConfig"];
+export type AgentTemplate = Schemas["AgentTemplate"];
+export type AgentConfig =Schemas["AgentConfig"];
 export type Call = Schemas["CallOut"];
 export type CallDetail = Schemas["CallDetail"];
 export type CallStatus = Schemas["CallStatus"];

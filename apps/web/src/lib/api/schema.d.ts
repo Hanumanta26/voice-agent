@@ -347,6 +347,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org_id}/agents/{agent_id}/versions/{version_id}/activate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Activate Version
+         * @description Roll back (or forward) to another version. Nothing is copied: the agent just points at it again.
+         */
+        post: operations["activate_version_v1_orgs__org_id__agents__agent_id__versions__version_id__activate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agent-templates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Templates
+         * @description Starter agents for each use case. Load one into the builder, edit it, save.
+         */
+        get: operations["list_templates_v1_agent_templates_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org_id}/calls": {
         parameters: {
             query?: never;
@@ -673,14 +713,18 @@ export interface components {
          * @description Everything that changes how an agent behaves. Saving it creates a new version.
          */
         AgentConfig: {
+            /** @default PROMPT */
+            mode: components["schemas"]["AgentMode"];
             /**
-             * Mode
-             * @default PROMPT
-             * @constant
+             * Prompt
+             * @description Prompt mode: the whole behaviour. Flow mode: optional tone notes.
+             * @default
              */
-            mode: "PROMPT";
-            /** Prompt */
             prompt: string;
+            /** @description Flow mode only */
+            flow_graph?: components["schemas"]["FlowGraph"] | null;
+            /** @default ivr_ai */
+            call_flow: components["schemas"]["CallFlow"];
             /**
              * First Message
              * @description Spoken first. Empty = wait for the caller.
@@ -733,6 +777,18 @@ export interface components {
             created_at: string;
             current_version: components["schemas"]["AgentVersionOut"] | null;
         };
+        /** AgentTemplate */
+        AgentTemplate: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Use Case */
+            use_case: string;
+            /** Description */
+            description: string;
+            config: components["schemas"]["AgentConfig"];
+        };
         /** AgentUpdate */
         AgentUpdate: {
             /** Name */
@@ -752,6 +808,8 @@ export interface components {
             mode: components["schemas"]["AgentMode"];
             /** Prompt */
             prompt: string;
+            flow_graph: components["schemas"]["FlowGraph"] | null;
+            call_flow: components["schemas"]["CallFlow"];
             /** First Message */
             first_message: string;
             /** Language */
@@ -956,6 +1014,11 @@ export interface components {
              */
             at: string;
         };
+        /**
+         * CallFlow
+         * @enum {string}
+         */
+        CallFlow: "ivr" | "ai" | "ivr_ai";
         /** CallOut */
         CallOut: {
             /**
@@ -1088,6 +1151,55 @@ export interface components {
          * @enum {string}
          */
         DeliveryStatus: "PENDING" | "DELIVERED" | "FAILED";
+        /** FlowGraph */
+        FlowGraph: {
+            /** Flow */
+            flow: components["schemas"]["FlowStep"][];
+        };
+        /** FlowStep */
+        FlowStep: {
+            /** Id */
+            id: string;
+            /**
+             * Pre Id
+             * @description The step before this one. None for the first step.
+             */
+            pre_id?: string | null;
+            /**
+             * Pre Tag
+             * @description Answers of the previous step that lead here, or ["start"]
+             */
+            pre_tag?: string[];
+            /**
+             * Question
+             * @description Spoken to the caller. {variables} allowed.
+             */
+            question: string;
+            /**
+             * Expected Answer
+             * @description What a good answer looks like
+             * @default
+             */
+            expected_answer: string;
+            /**
+             * Fallback Question
+             * @description Asked if the answer was not understood
+             * @default
+             */
+            fallback_question: string;
+            /**
+             * Keywords
+             * @description ivr mode: words that map to each answer tag, e.g. yes -> [yes, haan]
+             */
+            keywords?: {
+                [key: string]: string[];
+            };
+            /**
+             * Hangup
+             * @default false
+             */
+            hangup: boolean;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2395,6 +2507,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    activate_version_v1_orgs__org_id__agents__agent_id__versions__version_id__activate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+                version_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_templates_v1_agent_templates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTemplate"][];
                 };
             };
         };

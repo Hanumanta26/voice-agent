@@ -41,6 +41,8 @@ class AgentRuntimeConfig(BaseModel):
     max_call_s: int = 1200
     mode: str
     prompt: str
+    flow_graph: dict[str, Any] | None = None
+    call_flow: str = "ivr_ai"
     first_message: str
     language: str
     stt: dict[str, Any]
