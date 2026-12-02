@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 
 import { AnalysisFieldsEditor, type AnalysisField } from "@/components/agents/analysis-fields";
@@ -7,7 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { LANGUAGES, type AgentConfig, type AgentVersion } from "@/lib/api/client";
+import { LANGUAGES, api, unwrap, type AgentConfig, type AgentVersion } from "@/lib/api/client";
+import { useOrgId } from "@/lib/hooks";
 
 const fieldClass = "w-full rounded-md border bg-background px-3 py-2 text-sm";
 
@@ -34,6 +36,24 @@ const CALL_FLOWS: { value: AgentConfig["call_flow"]; label: string; help: string
   { value: "ai", label: "AI rewords and listens (most natural)", help: "The AI asks each question in its own words. Slower." },
 ];
 
+export const TOOLS_EXAMPLE = JSON.stringify(
+  [
+    {
+      type: "webhook",
+      name: "check_order",
+      description: "Look up the status of an order",
+      url: "https://your-server.example.com/orders",
+      method: "POST",
+      headers: { Authorization: "Bearer <secret>" },
+      parameters: [{ name: "order_id", description: "The order number", type: "string", required: true }],
+    },
+    { type: "transfer", name: "talk_to_human", description: "Hand the caller to a person", phone: "+919876543210" },
+    { type: "end_call", name: "end_call", description: "End the call when the conversation is finished" },
+  ],
+  null,
+  2,
+);
+
 export type AgentFormValues = { name: string; config: AgentConfig };
 
 /** Name + prompt-mode config. Saving the config creates a new agent version on the API. */
@@ -58,6 +78,14 @@ export function AgentForm({
   const [callFlow, setCallFlow] = useState<AgentConfig["call_flow"]>(initial?.call_flow ?? "ivr_ai");
   const [flowText, setFlowText] = useState(initial?.flow_graph ? JSON.stringify(initial.flow_graph, null, 2) : STARTER_FLOW);
   const [flowError, setFlowError] = useState("");
+  const orgId = useOrgId()!;
+  const { data: kbs } = useQuery({
+    queryKey: ["kbs", orgId],
+    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/knowledge-bases", { params: { path: { org_id: orgId } } })),
+  });
+  const [kbIds, setKbIds] = useState<string[]>(initial?.kb_ids ?? []);
+  const [toolsText, setToolsText] = useState(initial?.tools?.length ? JSON.stringify(initial.tools, null, 2) : "");
+  const [toolsError, setToolsError] = useState("");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,6 +98,16 @@ export function AgentForm({
         setFlowError("");
       } catch (e) {
         setFlowError(`The flow is not valid JSON: ${(e as Error).message}`);
+        return;
+      }
+    }
+    let tools: AgentConfig["tools"] = [];
+    if (toolsText.trim()) {
+      try {
+        tools = JSON.parse(toolsText);
+        setToolsError("");
+      } catch (e) {
+        setToolsError(`The tools are not valid JSON: ${(e as Error).message}`);
         return;
       }
     }
@@ -90,6 +128,8 @@ export function AgentForm({
         },
         tts: { provider: "cartesia", model: text("tts_model") || "sonic-3", voice: text("voice") },
         analysis_fields: fields,
+        kb_ids: kbIds,
+        tools,
       },
     });
   }
@@ -230,6 +270,47 @@ export function AgentForm({
                 <Label htmlFor="tts_model">Cartesia model</Label>
                 <Input id="tts_model" name="tts_model" defaultValue={initial?.tts?.model ?? "sonic-3"} />
               </div>
+            </div>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Knowledge and tools</CardTitle>
+            <CardDescription>
+              Let the agent look things up in your documents, call your systems, transfer to a person or end the call.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-1">
+              <Label>Knowledge bases</Label>
+              {kbs?.length === 0 && <p className="text-xs text-muted-foreground">Create one on the Knowledge page first.</p>}
+              {kbs?.map((kb) => (
+                <label key={kb.id} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={kbIds.includes(kb.id)}
+                    onChange={(e) => setKbIds(e.target.checked ? [...kbIds, kb.id] : kbIds.filter((id) => id !== kb.id))}
+                  />
+                  {kb.name}
+                </label>
+              ))}
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="tools">Tools (JSON list)</Label>
+              <textarea
+                id="tools"
+                rows={10}
+                spellCheck={false}
+                className={`${fieldClass} font-mono text-xs`}
+                value={toolsText}
+                placeholder={TOOLS_EXAMPLE}
+                onChange={(e) => setToolsText(e.target.value)}
+              />
+              {toolsError && <p className="text-xs text-destructive">{toolsError}</p>}
+              <p className="text-xs text-muted-foreground">
+                Types: webhook (we call your URL), transfer, end_call, db_lookup (read-only SELECT; owners and admins only).
+                Secret values are stored encrypted and shown as ******** afterwards; leave them as they are to keep them.
+              </p>
             </div>
           </CardContent>
         </Card>

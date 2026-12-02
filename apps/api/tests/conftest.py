@@ -21,6 +21,7 @@ from httpx import ASGITransport, AsyncClient  # noqa: E402
 import app.modules.agents.models  # noqa: E402,F401
 import app.modules.calls.models  # noqa: E402,F401
 import app.modules.campaigns.models  # noqa: E402,F401
+import app.modules.knowledge.models  # noqa: E402,F401
 import app.modules.numbers.models  # noqa: E402,F401
 import app.modules.tenancy.models  # noqa: E402,F401
 import app.modules.usage.models  # noqa: E402,F401

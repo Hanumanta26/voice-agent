@@ -3,13 +3,19 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from pydantic import BaseModel, Field
 
 from app.core.config import get_settings
 from app.core.deps import OrgContext, SessionDep, require_org_role
-from app.modules.calls import service
+from app.modules.calls import analytics, service, tool_runner
 from app.modules.calls.schemas import AgentRuntimeConfig, CallDetail, CallEventIn, CallOut, InboundCallIn
 
 AnyMember = Annotated[OrgContext, Depends(require_org_role())]
+
+
+class KnowledgeQuery(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+
 
 # --- console ------------------------------------------------------------------------------------------
 
@@ -25,6 +31,17 @@ async def list_calls(
 ) -> list[CallOut]:
     calls = await service.list_calls(session, ctx.org.id, agent_id=agent_id, limit=limit)
     return [CallOut.model_validate(c) for c in calls]
+
+
+@router.get("/analytics/summary", response_model=analytics.AnalyticsOut)
+async def call_analytics(
+    ctx: AnyMember,
+    session: SessionDep,
+    days: Annotated[int, Query(ge=1, le=366)] = 30,
+    agent_id: uuid.UUID | None = None,
+) -> analytics.AnalyticsOut:
+    """Phone-call volume, connect rate, outcomes and failure reasons over the last `days` days."""
+    return await analytics.analytics(session, ctx.org.id, days, agent_id)
 
 
 @router.get("/{call_id}", response_model=CallDetail)
@@ -67,6 +84,20 @@ async def inbound_call(body: InboundCallIn, session: SessionDep) -> AgentRuntime
 @internal_router.get("/{call_id}/config", response_model=AgentRuntimeConfig)
 async def runtime_config(call_id: uuid.UUID, session: SessionDep) -> AgentRuntimeConfig:
     return await service.runtime_config(session, await service.get_call_any_org(session, call_id))
+
+
+@internal_router.post("/{call_id}/knowledge/search", response_model=tool_runner.ToolResult)
+async def knowledge_search(call_id: uuid.UUID, body: KnowledgeQuery, session: SessionDep) -> tool_runner.ToolResult:
+    call = await service.get_call_any_org(session, call_id)
+    return await tool_runner.search_knowledge(session, call, body.query)
+
+
+@internal_router.post("/{call_id}/tools/{name}", response_model=tool_runner.ToolResult)
+async def run_tool(
+    call_id: uuid.UUID, name: str, body: tool_runner.ToolCallIn, session: SessionDep
+) -> tool_runner.ToolResult:
+    call = await service.get_call_any_org(session, call_id)
+    return await tool_runner.run_tool(session, call, name, body.args)
 
 
 @internal_router.post("/{call_id}/events", status_code=status.HTTP_204_NO_CONTENT)

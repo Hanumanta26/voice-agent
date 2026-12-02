@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 
@@ -21,6 +22,7 @@ from runtime.api_client import CallReporter, PlatformApi
 from runtime.config import get_settings
 from runtime.dialing import PHONE_IDENTITY, dial
 from runtime.latency import LatencyTracker
+from tools import build_tools
 
 logger = logging.getLogger("vap.agent")
 
@@ -134,11 +136,28 @@ async def run_call(ctx: JobContext) -> None:
         # Listen to the phone, not to anyone else who joins the room.
         room_options = room_io.RoomOptions(participant_identity=PHONE_IDENTITY)
 
+    async def speech_done() -> None:
+        await asyncio.sleep(0.5)
+        handle = session.current_speech
+        if handle is not None:
+            await handle.wait_for_playout()
+
+    phone_identity = PHONE_IDENTITY if cfg.direction == "OUTBOUND" else (room_options.participant_identity or "")
+    tools = build_tools(
+        cfg,
+        api,
+        ctx.api,
+        room_name=ctx.room.name,
+        phone_identity=str(phone_identity),
+        report=reporter.send,
+        hangup=ctx.delete_room,
+        speech_done=speech_done,
+    )
     agent: Agent
     if cfg.mode == "FLOW" and cfg.flow_graph:
-        agent = FlowAgent(cfg, report=reporter.send, hangup=ctx.delete_room)
+        agent = FlowAgent(cfg, report=reporter.send, hangup=ctx.delete_room, tools=tools)
     else:
-        agent = PromptAgent(cfg)
+        agent = PromptAgent(cfg, tools=tools)
     await session.start(agent=agent, room=ctx.room, room_options=room_options)
     reporter.send("answered", {"agent_version_id": str(cfg.agent_version_id)})
     logger.info("call %s: agent live (version %s, language %s)", call_id, cfg.agent_version_id, cfg.language)

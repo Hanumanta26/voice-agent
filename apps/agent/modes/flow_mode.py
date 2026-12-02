@@ -8,6 +8,7 @@ from livekit.agents import Agent, StopResponse, function_tool, llm
 from modes.flow_engine import Advance, FlowEngine
 from modes.prompt_mode import VOICE_RULES
 from runtime.config import AgentRuntimeConfig
+from tools import extra_instructions
 
 logger = logging.getLogger("vap.agent.flow")
 
@@ -30,20 +31,20 @@ def step_instructions(cfg: AgentRuntimeConfig, engine: FlowEngine) -> str:
     tags = engine.tags()
     if tags:
         lines.append("Answer tags you may use: " + ", ".join(tags) + ". Use 'default' only if none fit.")
-    return "\n\n".join(p for p in lines if p) + VOICE_RULES
+    return "\n\n".join(p for p in lines if p) + VOICE_RULES + extra_instructions(cfg)
 
 
 class FlowAgent(Agent):
     """Flow mode. ivr: no LLM, keywords pick the branch. ivr_ai: questions word for word, the LLM picks the branch.
     ai: the LLM also rewords the questions."""
 
-    def __init__(self, cfg: AgentRuntimeConfig, report: Report, hangup: Hangup) -> None:
+    def __init__(self, cfg: AgentRuntimeConfig, report: Report, hangup: Hangup, tools: list[Any] | None = None) -> None:
         self._cfg = cfg
         self._engine = FlowEngine(cfg.flow_graph or {})
         self._report = report
         self._hangup = hangup
         self._call_flow = cfg.call_flow
-        super().__init__(instructions=step_instructions(cfg, self._engine))
+        super().__init__(instructions=step_instructions(cfg, self._engine), tools=tools or [])
 
     async def on_enter(self) -> None:
         step = self._engine.current

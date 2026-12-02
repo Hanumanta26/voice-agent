@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     jobs_interval_s: float = 3.0
     webhook_timeout_s: float = 10.0
 
+    # Knowledge base embeddings: OpenAI when a key is set, otherwise a local hashed bag-of-words.
+    openai_api_key: str = ""
+    embedding_model: str = "text-embedding-3-small"
+    # Lets tools call private-network URLs. Only for local development and tests.
+    allow_private_urls: bool = False
+
     # Estimated cost per connected minute in USD, for the usage page. Provider invoices are the truth.
     cost_stt_per_min: float = 0.0043  # Deepgram nova-3 streaming
     cost_llm_per_min: float = 0.002

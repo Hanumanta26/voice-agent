@@ -1,7 +1,7 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.deps import CurrentUser, OrgContext, SessionDep, require_org_role
 from app.modules.agents import service
@@ -21,6 +21,13 @@ from app.modules.tenancy.models import Role
 AnyMember = Annotated[OrgContext, Depends(require_org_role())]
 Builder = Annotated[OrgContext, Depends(require_org_role(Role.OWNER, Role.ADMIN, Role.BUILDER))]
 
+
+def _check_db_tools(ctx: OrgContext, config: AgentConfig) -> None:
+    """Database lookups run with credentials we store, so only owners and admins may set them up."""
+    if any(t.type == "db_lookup" for t in config.tools) and ctx.role not in (Role.OWNER, Role.ADMIN):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only owners and admins can add database lookups")
+
+
 router = APIRouter(prefix="/v1/orgs/{org_id}/agents", tags=["agents"])
 templates_router = APIRouter(prefix="/v1/agent-templates", tags=["agents"])
 
@@ -38,6 +45,7 @@ async def list_agents(ctx: AnyMember, session: SessionDep) -> list[AgentOut]:
 
 @router.post("", response_model=AgentOut, status_code=status.HTTP_201_CREATED)
 async def create_agent(body: AgentCreate, ctx: Builder, session: SessionDep) -> AgentOut:
+    _check_db_tools(ctx, body.config)
     return await service.to_out(session, await service.create_agent(session, ctx.org, body, ctx.user))
 
 
@@ -60,6 +68,7 @@ async def delete_agent(agent_id: uuid.UUID, ctx: Builder, session: SessionDep) -
 @router.put("/{agent_id}/config", response_model=AgentVersionOut)
 async def save_config(agent_id: uuid.UUID, body: AgentConfig, ctx: Builder, session: SessionDep) -> AgentVersionOut:
     """Save a new config. Creates a new version and makes it the live one."""
+    _check_db_tools(ctx, body)
     agent = await service.get_agent(session, ctx.org.id, agent_id)
     return AgentVersionOut.model_validate(await service.save_config(session, agent, body, ctx.user))
 

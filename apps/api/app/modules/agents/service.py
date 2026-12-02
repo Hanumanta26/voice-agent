@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.agents.models import Agent, AgentVersion
 from app.modules.agents.schemas import AgentConfig, AgentCreate, AgentOut, AgentUpdate, AgentVersionOut
+from app.modules.agents.tools import seal
+from app.modules.knowledge.models import KnowledgeBase
 from app.modules.tenancy.models import Organization, User
 from app.modules.tenancy.service import audit
 
@@ -38,8 +40,26 @@ async def list_agents(session: AsyncSession, org_id: uuid.UUID) -> list[Agent]:
     return list(await session.scalars(select(Agent).where(Agent.org_id == org_id).order_by(Agent.created_at.desc())))
 
 
+async def _check_kbs(session: AsyncSession, org_id: uuid.UUID, kb_ids: list[uuid.UUID]) -> None:
+    if not kb_ids:
+        return
+    found = await session.scalar(
+        select(func.count())
+        .select_from(KnowledgeBase)
+        .where(KnowledgeBase.org_id == org_id, KnowledgeBase.id.in_(kb_ids))
+    )
+    if found != len(set(kb_ids)):
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown knowledge base")
+
+
 async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig, actor: User) -> AgentVersion:
+    previous = await current_version(session, agent)
     last = await session.scalar(select(func.max(AgentVersion.version)).where(AgentVersion.agent_id == agent.id))
+    sealed = seal(config.tools, previous.tools if previous else [])
+    for tool in sealed:
+        if tool["type"] == "db_lookup" and not tool["dsn"]:
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, f"Tool {tool['name']}: enter the database url")
+    await _check_kbs(session, agent.org_id, config.kb_ids)
     version = AgentVersion(
         org_id=agent.org_id,
         agent_id=agent.id,
@@ -54,6 +74,8 @@ async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig,
         llm=config.llm.model_dump(),
         tts=config.tts.model_dump(),
         analysis_fields=[f.model_dump() for f in config.analysis_fields],
+        kb_ids=[str(k) for k in config.kb_ids],
+        tools=sealed,
         created_by=actor.id,
     )
     session.add(version)

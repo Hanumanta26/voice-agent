@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from app.modules.agents.flow import CallFlow, FlowGraph
 from app.modules.agents.models import AgentMode
+from app.modules.agents.tools import ToolConfig, ToolsOutMixin, validate_tools
 from app.modules.tenancy.schemas import ORM
 
 # Languages the default stack (Deepgram nova-3 + Cartesia sonic-3) handles well.
@@ -54,6 +55,13 @@ class AgentConfig(BaseModel):
     llm: LlmConfig = Field(default_factory=LlmConfig)
     tts: TtsConfig = Field(default_factory=TtsConfig)
     analysis_fields: list[AnalysisField] = Field(default_factory=list, max_length=30)
+    kb_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10, description="Knowledge bases to search")
+    tools: list[ToolConfig] = Field(default_factory=list, max_length=12)
+
+    @model_validator(mode="after")
+    def _tools(self) -> "AgentConfig":
+        validate_tools(self.tools)
+        return self
 
     @model_validator(mode="after")
     def _mode_fields(self) -> "AgentConfig":
@@ -77,7 +85,7 @@ class AgentUpdate(BaseModel):
     use_case: str | None = Field(default=None, max_length=40)
 
 
-class AgentVersionOut(ORM):
+class AgentVersionOut(ToolsOutMixin, ORM):
     id: uuid.UUID
     version: int
     mode: AgentMode
@@ -90,6 +98,8 @@ class AgentVersionOut(ORM):
     llm: LlmConfig
     tts: TtsConfig
     analysis_fields: list[AnalysisField]
+    kb_ids: list[uuid.UUID]
+    tools: list[ToolConfig]
     created_at: datetime
 
 

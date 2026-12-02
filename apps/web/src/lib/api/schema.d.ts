@@ -404,6 +404,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org_id}/calls/analytics/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Call Analytics
+         * @description Phone-call volume, connect rate, outcomes and failure reasons over the last `days` days.
+         */
+        get: operations["call_analytics_v1_orgs__org_id__calls_analytics_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org_id}/calls/{call_id}": {
         parameters: {
             query?: never;
@@ -891,6 +911,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org_id}/knowledge-bases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Kbs */
+        get: operations["list_kbs_v1_orgs__org_id__knowledge_bases_get"];
+        put?: never;
+        /** Create Kb */
+        post: operations["create_kb_v1_orgs__org_id__knowledge_bases_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/knowledge-bases/{kb_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Kb */
+        get: operations["get_kb_v1_orgs__org_id__knowledge_bases__kb_id__get"];
+        put?: never;
+        post?: never;
+        /** Delete Kb */
+        delete: operations["delete_kb_v1_orgs__org_id__knowledge_bases__kb_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/knowledge-bases/{kb_id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Document
+         * @description Upload a PDF, .txt, .md or .csv. Uploading the same file name again replaces it.
+         */
+        post: operations["upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post"];
+        /** Remove Document */
+        delete: operations["remove_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/knowledge-bases/{kb_id}/text": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Text
+         * @description Add pasted text such as an FAQ.
+         */
+        post: operations["add_text_v1_orgs__org_id__knowledge_bases__kb_id__text_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/knowledge-bases/{kb_id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search
+         * @description Try a question against the knowledge base, the way an agent would.
+         */
+        post: operations["search_v1_orgs__org_id__knowledge_bases__kb_id__search_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -929,6 +1046,13 @@ export interface components {
             tts?: components["schemas"]["TtsConfig"];
             /** Analysis Fields */
             analysis_fields?: components["schemas"]["AnalysisField"][];
+            /**
+             * Kb Ids
+             * @description Knowledge bases to search
+             */
+            kb_ids?: string[];
+            /** Tools */
+            tools?: components["schemas"]["ToolConfig"][];
         };
         /** AgentCreate */
         AgentCreate: {
@@ -1006,6 +1130,10 @@ export interface components {
             tts: components["schemas"]["TtsConfig"];
             /** Analysis Fields */
             analysis_fields: components["schemas"]["AnalysisField"][];
+            /** Kb Ids */
+            kb_ids: string[];
+            /** Tools */
+            tools: components["schemas"]["ToolConfig"][];
             /**
              * Created At
              * Format: date-time
@@ -1038,6 +1166,54 @@ export interface components {
              * @description Allowed values when type is enum
              */
             options?: string[];
+        };
+        /** AnalyticsOut */
+        AnalyticsOut: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            totals: components["schemas"]["AnalyticsTotals"];
+            /** Outcomes */
+            outcomes: components["schemas"]["OutcomeCount"][];
+            /** By Day */
+            by_day: components["schemas"]["DayCount"][];
+            /** Failures */
+            failures: components["schemas"]["FailureCount"][];
+        };
+        /** AnalyticsTotals */
+        AnalyticsTotals: {
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /**
+             * Connected
+             * @default 0
+             */
+            connected: number;
+            /**
+             * Connect Rate
+             * @default 0
+             */
+            connect_rate: number;
+            /**
+             * Avg Duration S
+             * @default 0
+             */
+            avg_duration_s: number;
+            /**
+             * Total Minutes
+             * @default 0
+             */
+            total_minutes: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
         };
         /** ApiKeyCreate */
         ApiKeyCreate: {
@@ -1136,6 +1312,11 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** Body_upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post */
+        Body_upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post: {
+            /** File */
+            file: string;
         };
         /** CallDetail */
         CallDetail: {
@@ -1456,6 +1637,15 @@ export interface components {
          * @enum {string}
          */
         ContactStatus: "PENDING" | "CALLING" | "DONE" | "EXHAUSTED" | "DND" | "SKIPPED";
+        /** DayCount */
+        DayCount: {
+            /** Day */
+            day: string;
+            /** Calls */
+            calls: number;
+            /** Connected */
+            connected: number;
+        };
         /** DeliveryDetail */
         DeliveryDetail: {
             /**
@@ -1562,6 +1752,20 @@ export interface components {
              */
             created_at: string;
         };
+        /** DocumentOut */
+        DocumentOut: {
+            /** Source */
+            source: string;
+            /** Chunks */
+            chunks: number;
+        };
+        /** FailureCount */
+        FailureCount: {
+            /** Reason */
+            reason: string;
+            /** Count */
+            count: number;
+        };
         /** FlowGraph */
         FlowGraph: {
             /** Flow */
@@ -1616,6 +1820,15 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** Hit */
+        Hit: {
+            /** Source */
+            source: string;
+            /** Text */
+            text: string;
+            /** Score */
+            score: number;
+        };
         /** ImportResult */
         ImportResult: {
             /** Added */
@@ -1629,6 +1842,32 @@ export interface components {
              * @description Rows that could not be used, with the reason
              */
             rejected: string[];
+        };
+        /** KbCreate */
+        KbCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+        };
+        /** KbOut */
+        KbOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /** Embedding Model */
+            embedding_model: string;
+            /** Documents */
+            documents: components["schemas"]["DocumentOut"][];
         };
         /** LlmConfig */
         LlmConfig: {
@@ -1783,6 +2022,13 @@ export interface components {
             status?: components["schemas"]["OrgStatus"] | null;
             /** Concurrency Limit */
             concurrency_limit?: number | null;
+        };
+        /** OutcomeCount */
+        OutcomeCount: {
+            /** Outcome */
+            outcome: string;
+            /** Count */
+            count: number;
         };
         /** PhoneCallCreate */
         PhoneCallCreate: {
@@ -1947,6 +2193,11 @@ export interface components {
          * @enum {string}
          */
         Role: "OWNER" | "ADMIN" | "BUILDER" | "CAMPAIGN_MANAGER" | "DEVELOPER" | "VIEWER";
+        /** SearchIn */
+        SearchIn: {
+            /** Query */
+            query: string;
+        };
         /** SigningSecretOut */
         SigningSecretOut: {
             /**
@@ -1983,6 +2234,13 @@ export interface components {
             /** Token */
             token: string;
         };
+        /** TextAdd */
+        TextAdd: {
+            /** Title */
+            title: string;
+            /** Text */
+            text: string;
+        };
         /** TokenPair */
         TokenPair: {
             /** Access Token */
@@ -1994,6 +2252,59 @@ export interface components {
              * @default bearer
              */
             token_type: string;
+        };
+        /** ToolConfig */
+        ToolConfig: {
+            /**
+             * Type
+             * @enum {string}
+             */
+            type: "webhook" | "transfer" | "end_call" | "db_lookup";
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @description Tells the AI when to use this tool
+             */
+            description: string;
+            /** Parameters */
+            parameters?: components["schemas"]["ToolParam"][];
+            /** Url */
+            url?: string | null;
+            /**
+             * Method
+             * @default POST
+             * @enum {string}
+             */
+            method: "GET" | "POST";
+            /** Headers */
+            headers?: {
+                [key: string]: string;
+            };
+            /** Phone */
+            phone?: string | null;
+            /** Dsn */
+            dsn?: string | null;
+            /** Query */
+            query?: string | null;
+        };
+        /** ToolParam */
+        ToolParam: {
+            /** Name */
+            name: string;
+            /** Description */
+            description: string;
+            /**
+             * Type
+             * @default string
+             * @enum {string}
+             */
+            type: "string" | "number" | "boolean";
+            /**
+             * Required
+             * @default true
+             */
+            required: boolean;
         };
         /** TranscriptLine */
         TranscriptLine: {
@@ -3083,6 +3394,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CallOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    call_analytics_v1_orgs__org_id__calls_analytics_summary_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                agent_id?: string | null;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsOut"];
                 };
             };
             /** @description Validation Error */
@@ -4222,6 +4567,276 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_kbs_v1_orgs__org_id__knowledge_bases_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_kb_v1_orgs__org_id__knowledge_bases_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KbCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_kb_v1_orgs__org_id__knowledge_bases__kb_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_kb_v1_orgs__org_id__knowledge_bases__kb_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_delete: {
+        parameters: {
+            query: {
+                source: string;
+            };
+            header?: never;
+            path: {
+                kb_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_text_v1_orgs__org_id__knowledge_bases__kb_id__text_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TextAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KbOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_v1_orgs__org_id__knowledge_bases__kb_id__search_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kb_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Hit"][];
                 };
             };
             /** @description Validation Error */

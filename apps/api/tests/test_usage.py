@@ -51,3 +51,42 @@ async def test_finalized_call_creates_usage_once(client: AsyncClient, owner_head
     assert body["totals"]["cost_usd"] > 0
     assert body["by_agent"][0]["agent_id"] == agent["id"]
     assert len(body["by_day"]) == 1
+
+
+async def test_call_analytics_summary(client: AsyncClient, owner_headers: dict[str, str], org: dict) -> None:
+    import uuid
+
+    from app.modules.calls.models import CallResult
+
+    async with get_sessionmaker()() as session:
+        org_id = uuid.UUID(org["id"])
+        for i, (status, started, outcome, reason) in enumerate(
+            [
+                (CallStatus.COMPLETED, True, "interested", "completed"),
+                (CallStatus.COMPLETED, True, "not_interested", "completed"),
+                (CallStatus.FAILED, False, "", "busy"),
+                (CallStatus.FAILED, False, "", "no_answer"),
+            ]
+        ):
+            call = Call(
+                org_id=org_id,
+                direction=CallDirection.OUTBOUND,
+                status=status,
+                room_name=f"call-an-{i}",
+                started_at=utcnow() if started else None,
+                duration_s=60.0 if started else None,
+                end_reason=reason,
+            )
+            session.add(call)
+            await session.flush()
+            if outcome:
+                session.add(CallResult(call_id=call.id, org_id=org_id, outcome=outcome))
+        await session.commit()
+
+    r = await client.get(f"/v1/orgs/{org['id']}/calls/analytics/summary?days=7", headers=owner_headers)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["totals"]["calls"] == 4 and body["totals"]["connected"] == 2
+    assert body["totals"]["connect_rate"] == 0.5 and body["totals"]["avg_duration_s"] == 60.0
+    assert {o["outcome"]: o["count"] for o in body["outcomes"]} == {"interested": 1, "not_interested": 1}
+    assert {f["reason"] for f in body["failures"]} == {"busy", "no_answer"}

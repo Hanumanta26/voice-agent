@@ -42,6 +42,9 @@ class AgentVersion(IdMixin, TimestampMixin, Base):
     # Flow mode: {"flow": [steps]} (see flow.py) and how it runs: ivr / ai / ivr_ai. Unused in prompt mode.
     flow_graph: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
     call_flow: Mapped[str] = mapped_column(String(16), default="ivr_ai", server_default="ivr_ai")
+    # Knowledge bases the agent may search, and the tools it may call (secrets inside are encrypted).
+    kb_ids: Mapped[list[str]] = mapped_column(JSON, default=list)
+    tools: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     first_message: Mapped[str] = mapped_column(Text, default="")
     language: Mapped[str] = mapped_column(String(16), default="en-IN")
     # Provider settings, e.g. {"provider": "deepgram", "model": "nova-3"}. Validated by the schemas.

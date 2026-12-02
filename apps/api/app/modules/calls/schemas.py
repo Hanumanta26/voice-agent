@@ -5,6 +5,7 @@ from typing import Any, Literal
 from pydantic import AnyHttpUrl, BaseModel, Field
 
 from app.modules.agents.schemas import LlmConfig, SttConfig, TtsConfig
+from app.modules.agents.tools import RuntimeTool
 from app.modules.calls.models import CallDirection, CallStatus
 from app.modules.tenancy.schemas import ORM
 
@@ -82,6 +83,8 @@ class AgentRuntimeConfig(BaseModel):
     prompt: str
     flow_graph: dict[str, Any] | None = None
     call_flow: str = "ivr_ai"
+    has_knowledge: bool = False
+    tools: list[RuntimeTool] = Field(default_factory=list)
     first_message: str
     language: str
     stt: SttConfig
@@ -97,7 +100,7 @@ class InboundCallIn(BaseModel):
     from_number: str = Field(default="", max_length=32, description="The caller, if the carrier sent it")
 
 
-EventType = Literal["ringing", "answered", "transcript", "step", "ended", "error", "metrics"]
+EventType = Literal["ringing", "answered", "transcript", "step", "tool", "transfer", "ended", "error", "metrics"]
 
 
 class CallEventIn(BaseModel):

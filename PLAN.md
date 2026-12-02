@@ -293,9 +293,11 @@ passes.
 
 ### Phase 4 · Knowledge and tools — est. 3 weeks
 
-- [ ] Knowledge base upload with pgvector RAG
-- [ ] Webhook tools during calls, transfer to a human, read-only DB lookup
-- [ ] Call analytics dashboard
+- [x] Knowledge base upload with RAG (PDF/txt/md/csv, chunked, searched by the agent mid-call; vectors are JSON
+  compared in Python, not pgvector yet; OpenAI embeddings when `OPENAI_API_KEY` is set, otherwise local keyword vectors)
+- [x] Webhook tools during calls, transfer to a human, end-call, read-only DB lookup (secrets encrypted; transfer and
+  hang-up untested on a live call)
+- [x] Call analytics dashboard (connect rate, outcomes, calls per day, failure reasons)
 
 **Gate:** the first pilot customer signs off on their agent.
 

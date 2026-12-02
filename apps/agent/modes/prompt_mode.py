@@ -1,6 +1,9 @@
+from typing import Any
+
 from livekit.agents import Agent
 
 from runtime.config import AgentRuntimeConfig
+from tools import extra_instructions
 
 # Added to every prompt: the customer writes the business behaviour, we add what a phone voice needs.
 VOICE_RULES = """
@@ -15,7 +18,7 @@ OUTBOUND_GREETING = "The person you called just answered. Greet them and say in 
 
 
 def instructions_for(cfg: AgentRuntimeConfig) -> str:
-    return cfg.prompt.strip() + VOICE_RULES
+    return cfg.prompt.strip() + VOICE_RULES + extra_instructions(cfg)
 
 
 def opening(cfg: AgentRuntimeConfig) -> tuple[str, str] | None:
@@ -30,8 +33,8 @@ def opening(cfg: AgentRuntimeConfig) -> tuple[str, str] | None:
 class PromptAgent(Agent):
     """Prompt mode: the customer's prompt drives the whole conversation."""
 
-    def __init__(self, cfg: AgentRuntimeConfig) -> None:
-        super().__init__(instructions=instructions_for(cfg))
+    def __init__(self, cfg: AgentRuntimeConfig, tools: list[Any] | None = None) -> None:
+        super().__init__(instructions=instructions_for(cfg), tools=tools or [])
         self._opening = opening(cfg)
 
     async def on_enter(self) -> None:

@@ -22,6 +22,16 @@ def get_settings() -> Settings:
     return Settings()
 
 
+class ToolSpec(BaseModel):
+    """A tool the AI may call. Webhook URLs, headers and database details stay on the API."""
+
+    type: str
+    name: str
+    description: str
+    parameters: list[dict[str, Any]] = []
+    phone: str | None = None
+
+
 class AgentRuntimeConfig(BaseModel):
     """One call's agent config, from GET /v1/internal/calls/{id}/config.
 
@@ -43,6 +53,8 @@ class AgentRuntimeConfig(BaseModel):
     prompt: str
     flow_graph: dict[str, Any] | None = None
     call_flow: str = "ivr_ai"
+    has_knowledge: bool = False
+    tools: list[ToolSpec] = []
     first_message: str
     language: str
     stt: dict[str, Any]

@@ -33,6 +33,17 @@ class PlatformApi:
         r.raise_for_status()
         return AgentRuntimeConfig.model_validate(r.json())
 
+    async def search_knowledge(self, call_id: str, query: str) -> str:
+        r = await self._client.post(f"/v1/internal/calls/{call_id}/knowledge/search", json={"query": query})
+        r.raise_for_status()
+        return str(r.json()["result"])
+
+    async def run_tool(self, call_id: str, name: str, args: dict[str, Any]) -> str:
+        # Webhook tools may take a few seconds; the default 10 s client timeout covers the API's own 8 s limit.
+        r = await self._client.post(f"/v1/internal/calls/{call_id}/tools/{name}", json={"args": args})
+        r.raise_for_status()
+        return str(r.json()["result"])
+
     async def post_event(self, call_id: str, type_: str, payload: dict[str, Any], at: datetime) -> None:
         r = await self._client.post(
             f"/v1/internal/calls/{call_id}/events", json={"type": type_, "payload": payload, "at": at.isoformat()}

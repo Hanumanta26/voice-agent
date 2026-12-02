@@ -106,3 +106,36 @@ def test_opening_line() -> None:
     assert opening(_cfg(first_message="", direction="OUTBOUND")) == ("generate", OUTBOUND_GREETING)
     assert opening(_cfg(first_message="", direction="WEB")) is None
     assert opening(_cfg(first_message="", direction="INBOUND")) is None
+
+
+def test_tools_are_built_from_config() -> None:
+    from unittest.mock import MagicMock
+
+    from tools import build_tools, extra_instructions
+
+    cfg = _cfg(
+        has_knowledge=True,
+        tools=[
+            {
+                "type": "webhook",
+                "name": "check_order",
+                "description": "Look up an order",
+                "parameters": [{"name": "order_id", "description": "Order number", "type": "string", "required": True}],
+            },
+            {"type": "transfer", "name": "to_human", "description": "Hand over", "phone": "+919876543210"},
+            {"type": "end_call", "name": "hang_up", "description": "End the call"},
+        ],
+    )
+    tools = build_tools(
+        cfg,
+        MagicMock(),
+        MagicMock(),
+        room_name="r",
+        phone_identity="phone",
+        report=lambda *_: None,
+        hangup=MagicMock(),
+        speech_done=MagicMock(),
+    )
+    assert [t.info.name for t in tools] == ["search_knowledge", "check_order", "to_human", "hang_up"]
+    assert tools[1].info.raw_schema["parameters"]["required"] == ["order_id"]
+    assert "search_knowledge" in extra_instructions(cfg)

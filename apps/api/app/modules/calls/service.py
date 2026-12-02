@@ -14,6 +14,7 @@ from app.modules.agents.flow import render_graph
 from app.modules.agents.models import Agent, AgentVersion
 from app.modules.agents.schemas import AgentVersionOut, TestCallOut
 from app.modules.agents.service import current_version
+from app.modules.agents.tools import RuntimeTool
 from app.modules.calls.finalize import transcript_from_events
 from app.modules.calls.models import FINAL_STATUSES, Call, CallDirection, CallEvent, CallResult, CallStatus
 from app.modules.calls.schemas import (
@@ -253,6 +254,8 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
         prompt=render(v.prompt, variables),
         flow_graph=render_graph(v.flow_graph.model_dump(), variables) if v.flow_graph else None,
         call_flow=v.call_flow.value,
+        has_knowledge=bool(v.kb_ids),
+        tools=[RuntimeTool.model_validate(t.model_dump()) for t in v.tools],
         first_message=render(v.first_message, variables),
         language=v.language,
         stt=v.stt,
