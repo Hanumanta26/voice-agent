@@ -8,7 +8,8 @@ import app.modules.agents.models  # noqa: F401
 import app.modules.calls.models  # noqa: F401
 import app.modules.campaigns.models  # noqa: F401
 import app.modules.numbers.models  # noqa: F401
-import app.modules.tenancy.models  # noqa: F401  (registers tables on Base.metadata)
+import app.modules.tenancy.models  # noqa: F401
+import app.modules.usage.models  # noqa: F401  (registers tables on Base.metadata)
 import app.modules.webhooks.models  # noqa: F401
 from app.core.config import get_settings
 from app.core.db import Base

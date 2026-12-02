@@ -3573,6 +3573,67 @@
           }
         }
       }
+    },
+    "/v1/orgs/{org_id}/usage": {
+      "get": {
+        "tags": [
+          "usage"
+        ],
+        "summary": "Usage",
+        "description": "Minutes and estimated cost per day and per agent over the last `days` days.",
+        "operationId": "usage_v1_orgs__org_id__usage_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 366,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -6283,6 +6344,145 @@
         },
         "type": "object",
         "title": "TtsConfig"
+      },
+      "UsageAgent": {
+        "properties": {
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "minutes": {
+            "type": "number",
+            "title": "Minutes"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "calls",
+          "minutes",
+          "cost_usd"
+        ],
+        "title": "UsageAgent"
+      },
+      "UsageDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "minutes": {
+            "type": "number",
+            "title": "Minutes"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "calls",
+          "minutes",
+          "cost_usd"
+        ],
+        "title": "UsageDay"
+      },
+      "UsageOut": {
+        "properties": {
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Since"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotals"
+          },
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/UsageDay"
+            },
+            "type": "array",
+            "title": "By Day"
+          },
+          "by_agent": {
+            "items": {
+              "$ref": "#/components/schemas/UsageAgent"
+            },
+            "type": "array",
+            "title": "By Agent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "since",
+          "totals",
+          "by_day",
+          "by_agent"
+        ],
+        "title": "UsageOut"
+      },
+      "UsageTotals": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "default": 0
+          },
+          "minutes": {
+            "type": "number",
+            "title": "Minutes",
+            "default": 0
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "default": 0
+          },
+          "stt_usd": {
+            "type": "number",
+            "title": "Stt Usd",
+            "default": 0
+          },
+          "llm_usd": {
+            "type": "number",
+            "title": "Llm Usd",
+            "default": 0
+          },
+          "tts_usd": {
+            "type": "number",
+            "title": "Tts Usd",
+            "default": 0
+          },
+          "telephony_usd": {
+            "type": "number",
+            "title": "Telephony Usd",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "UsageTotals"
       },
       "ValidationError": {
         "properties": {

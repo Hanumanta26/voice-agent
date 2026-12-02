@@ -13,6 +13,7 @@ from app.modules.agents.models import AgentVersion
 from app.modules.calls import analysis
 from app.modules.calls.models import FINAL_STATUSES, Call, CallDirection, CallEvent, CallResult
 from app.modules.calls.schemas import PublicCall, TranscriptLine
+from app.modules.usage import service as usage
 from app.modules.webhooks import service as webhooks
 
 logger = logging.getLogger(__name__)
@@ -94,6 +95,7 @@ async def finalize(session: AsyncSession, call: Call) -> None:
     result = await result_for(session, call)
     await _analyse(session, call, result)
     call.analyzed_at = utcnow()
+    await usage.record_call(session, call)
     # Browser tests are for the builder, not for the customer's systems.
     if call.direction != CallDirection.WEB:
         data = public_call(call, result).model_dump(mode="json")

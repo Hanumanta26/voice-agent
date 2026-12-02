@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     jobs_interval_s: float = 3.0
     webhook_timeout_s: float = 10.0
 
+    # Estimated cost per connected minute in USD, for the usage page. Provider invoices are the truth.
+    cost_stt_per_min: float = 0.0043  # Deepgram nova-3 streaming
+    cost_llm_per_min: float = 0.002
+    cost_tts_per_min: float = 0.03
+    cost_telephony_per_min: float = 0.0  # our own Jio trunk: no per-minute carrier markup
+
     @property
     def phone_calls_configured(self) -> bool:
         return self.livekit_configured and bool(self.livekit_sip_trunk_id and self.livekit_sip_caller_number)

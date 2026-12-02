@@ -871,6 +871,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage
+         * @description Minutes and estimated cost per day and per agent over the last `days` days.
+         */
+        get: operations["usage_v1_orgs__org_id__usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2009,6 +2029,79 @@ export interface components {
              * @default f786b574-daa5-4673-aa0c-cbe3e8534c02
              */
             voice: string;
+        };
+        /** UsageAgent */
+        UsageAgent: {
+            /** Agent Id */
+            agent_id: string | null;
+            /** Calls */
+            calls: number;
+            /** Minutes */
+            minutes: number;
+            /** Cost Usd */
+            cost_usd: number;
+        };
+        /** UsageDay */
+        UsageDay: {
+            /** Day */
+            day: string;
+            /** Calls */
+            calls: number;
+            /** Minutes */
+            minutes: number;
+            /** Cost Usd */
+            cost_usd: number;
+        };
+        /** UsageOut */
+        UsageOut: {
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            totals: components["schemas"]["UsageTotals"];
+            /** By Day */
+            by_day: components["schemas"]["UsageDay"][];
+            /** By Agent */
+            by_agent: components["schemas"]["UsageAgent"][];
+        };
+        /** UsageTotals */
+        UsageTotals: {
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /**
+             * Minutes
+             * @default 0
+             */
+            minutes: number;
+            /**
+             * Cost Usd
+             * @default 0
+             */
+            cost_usd: number;
+            /**
+             * Stt Usd
+             * @default 0
+             */
+            stt_usd: number;
+            /**
+             * Llm Usd
+             * @default 0
+             */
+            llm_usd: number;
+            /**
+             * Tts Usd
+             * @default 0
+             */
+            tts_usd: number;
+            /**
+             * Telephony Usd
+             * @default 0
+             */
+            telephony_usd: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -4097,6 +4190,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_v1_orgs__org_id__usage_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"];
+                };
             };
             /** @description Validation Error */
             422: {

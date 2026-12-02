@@ -20,6 +20,7 @@ from app.modules.campaigns.router import router as campaigns_router
 from app.modules.numbers.router import admin_router as numbers_admin_router
 from app.modules.numbers.router import org_router as numbers_org_router
 from app.modules.tenancy.router import auth_router, orgs_router, public_router
+from app.modules.usage.router import router as usage_router
 from app.modules.webhooks.router import router as webhooks_router
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(webhooks_router)
     app.include_router(campaigns_router)
     app.include_router(dnd_router)
+    app.include_router(usage_router)
     return app
 
 

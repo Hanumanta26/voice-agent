@@ -284,9 +284,10 @@ passes.
 
 ### Phase 3 · Campaigns and usage — est. 3 weeks
 
-- [ ] CSV upload with variables, calling-hours window, retries, DND list
-- [ ] Per-org concurrency limit, pause and resume, live progress
-- [ ] Minutes and cost per call, usage page per org
+- [x] CSV upload with variables, calling-hours window, retries, DND list (consent flag per contact; dialer runs
+  in the API job loop, not yet in the Arq worker)
+- [x] Per-org concurrency limit, pause and resume, live progress
+- [x] Minutes and cost per call, usage page per org (cost is an estimate from per-minute rates in the settings)
 
 **Gate:** a 500-contact campaign runs unattended; Jio and TRAI route confirmed.
 

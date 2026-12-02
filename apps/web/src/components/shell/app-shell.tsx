@@ -2,6 +2,7 @@
 
 import {
   AudioLines,
+  BarChart3,
   Bot,
   Building2,
   KeyRound,
@@ -28,6 +29,7 @@ const ORG_NAV = [
   { href: "/calls", label: "Calls", icon: PhoneCall },
   { href: "/campaigns", label: "Campaigns", icon: Megaphone },
   { href: "/numbers", label: "Phone numbers", icon: Phone },
+  { href: "/usage", label: "Usage", icon: BarChart3 },
   { href: "/knowledge", label: "Knowledge", icon: Library },
   { href: "/developers", label: "Developers", icon: KeyRound },
   { href: "/team", label: "Team", icon: Users },

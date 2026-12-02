@@ -23,6 +23,7 @@ import app.modules.calls.models  # noqa: E402,F401
 import app.modules.campaigns.models  # noqa: E402,F401
 import app.modules.numbers.models  # noqa: E402,F401
 import app.modules.tenancy.models  # noqa: E402,F401
+import app.modules.usage.models  # noqa: E402,F401
 import app.modules.webhooks.models  # noqa: E402,F401
 from app.core.db import Base, get_engine, get_sessionmaker  # noqa: E402
 from app.main import app  # noqa: E402
