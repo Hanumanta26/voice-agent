@@ -217,10 +217,14 @@ voice-agent-platform/
     lib/api/             generated API client
   backend/
     api/                 FastAPI service
-      app/core/          config, db, auth, deps, logging
-      app/modules/       tenancy, agents, calls, campaigns, numbers,
-                         knowledge, tools, webhooks, usage
-        <module>/        router.py  service.py  models.py  schemas.py
+      app/api/           deps.py, v1/router.py, v1/endpoints/ (one file per resource)
+      app/core/          config (the one .env), db, security, crypto, rate limits, metrics
+      app/models/        SQLAlchemy tables
+      app/schemas/       Pydantic requests and responses
+      app/services/      business logic, LiveKit, embeddings
+      app/prompts/       LLM prompts and agent templates
+      app/utils/         helpers (URL safety)
+      app/workers/       background jobs (analysis, webhooks, dialer, retention)
       migrations/        Alembic
       tests/
     worker/              Arq jobs: dialer, retries, post-call analysis, webhooks
@@ -293,8 +297,9 @@ passes.
 
 ### Phase 4 · Knowledge and tools — est. 3 weeks
 
-- [x] Knowledge base upload with RAG (PDF/txt/md/csv, chunked, searched by the agent mid-call; vectors are JSON
-  compared in Python, not pgvector yet; OpenAI embeddings when `OPENAI_API_KEY` is set, otherwise local keyword vectors)
+- [x] Knowledge base upload with RAG (PDF/txt/md/csv, chunked, searched by the agent mid-call; vectors in pgvector
+  `vector(1024)` with an HNSW cosine index; OpenAI text-embedding-3 at 1024 dimensions when `OPENAI_API_KEY` is set,
+  otherwise local keyword vectors)
 - [x] Webhook tools during calls, transfer to a human, end-call, read-only DB lookup (secrets encrypted; transfer and
   hang-up untested on a live call)
 - [x] Call analytics dashboard (connect rate, outcomes, calls per day, failure reasons)

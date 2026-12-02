@@ -5,9 +5,9 @@ import httpx
 import pytest
 from httpx import AsyncClient
 
-from app.core.netsafe import UnsafeUrl, assert_public_url
-from app.modules.calls import tool_runner
-from app.modules.knowledge.embeddings import chunk_text, cosine, local_embed
+from app.services import tool_runner
+from app.services.embeddings import chunk_text, cosine, local_embed
+from app.utils.netsafe import UnsafeUrl, assert_public_url
 from tests.conftest import login
 
 AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
@@ -119,7 +119,7 @@ async def test_tool_secrets_are_hidden_and_survive_a_resave(
 
     from app.core import crypto
     from app.core.db import get_sessionmaker
-    from app.modules.agents.models import AgentVersion
+    from app.models.agent import AgentVersion
 
     async with get_sessionmaker()() as session:
         stored = await session.get(AgentVersion, __import__("uuid").UUID(r.json()["id"]))

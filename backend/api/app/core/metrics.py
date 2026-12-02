@@ -6,9 +6,9 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.db import utcnow
-from app.modules.calls.models import FINAL_STATUSES, Call, CallStatus
-from app.modules.campaigns.models import Campaign, CampaignStatus, Contact, ContactStatus
-from app.modules.webhooks.models import WebhookDelivery
+from app.models.call import FINAL_STATUSES, Call, CallStatus
+from app.models.campaign import Campaign, CampaignStatus, Contact, ContactStatus
+from app.models.webhook import WebhookDelivery
 
 # Set by the job loop after each successful pass, so an alert can fire when it stops.
 last_job_success: float = 0.0

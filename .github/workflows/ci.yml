@@ -35,6 +35,9 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy app
       - run: uv run pytest -q
+        env:
+          # Also runs the pgvector knowledge search test against the postgres service.
+          TEST_POSTGRES_URL: postgresql+asyncpg://vap:vap@localhost:5432/vap
       - name: Migrations apply cleanly on Postgres
         env:
           DATABASE_URL: postgresql+asyncpg://vap:vap@localhost:5432/vap

@@ -8,8 +8,8 @@ from sqlalchemy import select
 from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker, utcnow
-from app.modules.calls.models import Call, CallDirection, CallEvent, CallResult, CallStatus
-from app.modules.calls.retention import mask_phone, purge_all
+from app.models.call import Call, CallDirection, CallEvent, CallResult, CallStatus
+from app.services.call_retention import mask_phone, purge_all
 
 
 async def test_login_is_rate_limited(client: AsyncClient, org: dict) -> None:

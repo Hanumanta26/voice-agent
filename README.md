@@ -19,6 +19,11 @@ The full plan and roadmap is in [PLAN.md](PLAN.md). **Current state: Phase 5 (ha
 ```text
 backend/            Everything server-side, configured by the repo-root .env
   api/              FastAPI + SQLAlchemy 2 + Alembic
+    app/api/        deps.py, v1/router.py, v1/endpoints/
+    app/core/       config (reads the repo-root .env), db, security, rate limits, metrics
+    app/models/     SQLAlchemy tables          app/schemas/  Pydantic requests/responses
+    app/services/   business logic             app/prompts/  LLM prompts, agent templates
+    app/utils/      helpers                    app/workers/  background jobs
   agent/            LiveKit Agents voice runtime
   docs/             API guide, runbooks, security review, architecture decisions (adr/)
   scripts/          loadtest.py
@@ -67,6 +72,19 @@ cp .env.example .env.local      # API_URL=http://localhost:8100
 npm install
 npm run dev
 ```
+
+### pgvector
+
+Knowledge base vectors live in a pgvector column, so Postgres needs the `vector` extension. The Docker image
+(`pgvector/pgvector:pg16`) has it. On a Postgres installed directly, install pgvector
+(https://github.com/pgvector/pgvector#installation), then create it once in the database as a superuser:
+
+```bash
+psql -U postgres -d vap -c "CREATE EXTENSION IF NOT EXISTS vector"
+```
+
+API tests run on SQLite; `TEST_POSTGRES_URL=postgresql+asyncpg://...` also runs the pgvector search test against a
+throwaway Postgres database (its tables are dropped).
 
 Port 8100 is used for the API because 8000 is often taken by the interview service on dev machines.
 

@@ -19,17 +19,10 @@ os.environ["LIVEKIT_SIP_CALLER_NUMBER"] = "+912200000000"
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 
-import app.modules.agents.models  # noqa: E402,F401
-import app.modules.calls.models  # noqa: E402,F401
-import app.modules.campaigns.models  # noqa: E402,F401
-import app.modules.knowledge.models  # noqa: E402,F401
-import app.modules.numbers.models  # noqa: E402,F401
-import app.modules.tenancy.models  # noqa: E402,F401
-import app.modules.usage.models  # noqa: E402,F401
-import app.modules.webhooks.models  # noqa: E402,F401
+import app.models  # noqa: E402,F401
 from app.core.db import Base, get_engine, get_sessionmaker  # noqa: E402
 from app.main import app  # noqa: E402
-from app.modules.tenancy.service import create_platform_admin  # noqa: E402
+from app.services.tenancy import create_platform_admin  # noqa: E402
 
 ADMIN_EMAIL = "admin@example.com"
 ADMIN_PASSWORD = "admin-password-1"

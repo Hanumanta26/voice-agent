@@ -10,7 +10,7 @@ import json
 import sys
 
 from app.core.db import get_engine, get_sessionmaker
-from app.modules.tenancy.service import create_platform_admin
+from app.services.tenancy import create_platform_admin
 
 
 async def _create_admin(email: str, password: str, full_name: str) -> None:

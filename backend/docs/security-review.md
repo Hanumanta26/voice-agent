@@ -9,7 +9,7 @@ independent audit or a penetration test. Before general availability, have someo
 | --- | --- |
 | Unlimited login attempts | `POST /v1/auth/login`: 10 tries a minute per IP and email, 60 per IP (`app/core/ratelimit.py`) |
 | No limit on the public API | 300 requests a minute per API key |
-| Webhooks could be pointed at private addresses (SSRF: `http://169.254.169.254`, the database, Redis) | Checked when the webhook is created and again before every delivery; all resolved addresses must be public (`app/core/netsafe.py`). A failing check is not retried |
+| Webhooks could be pointed at private addresses (SSRF: `http://169.254.169.254`, the database, Redis) | Checked when the webhook is created and again before every delivery; all resolved addresses must be public (`app/utils/netsafe.py`). A failing check is not retried |
 | The API could start in `prod` with the placeholder `JWT_SECRET` or no `AGENT_SECRET` | `ENVIRONMENT=prod` now refuses to start unless `JWT_SECRET` is changed, `AGENT_SECRET` is 24+ characters and `ALLOW_PRIVATE_URLS` is false |
 | No browser hardening headers on API responses | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cache-Control: no-store` |
 | Tool secrets (webhook headers, database URLs) would have been plain JSON | Encrypted with Fernet (key derived from `JWT_SECRET`), masked in every API response, kept when a masked value is saved again |

@@ -7,10 +7,10 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.db import get_sessionmaker, utcnow
-from app.modules.calls import service as calls_service
-from app.modules.calls.models import Call, CallStatus
-from app.modules.campaigns import service as campaigns
-from app.modules.campaigns.models import Campaign, Contact, ContactStatus
+from app.models.call import Call, CallStatus
+from app.models.campaign import Campaign, Contact, ContactStatus
+from app.services import calls as calls_service
+from app.services import campaigns
 
 CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello {name}!", "language": "en-IN"}
 CSV = "\n".join(

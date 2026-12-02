@@ -45,7 +45,7 @@ class ToolSpec(BaseModel):
 class AgentRuntimeConfig(BaseModel):
     """One call's agent config, from GET /v1/internal/calls/{id}/config.
 
-    Mirrors AgentRuntimeConfig in backend/api/app/modules/calls/schemas.py. Provider blocks stay dicts here
+    Mirrors AgentRuntimeConfig in backend/api/app/schemas/call.py. Provider blocks stay dicts here
     so the API can add provider options without breaking older runtimes.
     """
 

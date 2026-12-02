@@ -7,23 +7,11 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
-from app import jobs
+from app.api.deps import SessionDep
+from app.api.v1.router import api_router
 from app.core import metrics
 from app.core.config import get_settings
-from app.core.deps import SessionDep
-from app.modules.agents.router import router as agents_router
-from app.modules.agents.router import templates_router
-from app.modules.calls.public import router as public_calls_router
-from app.modules.calls.router import internal_router as calls_internal_router
-from app.modules.calls.router import router as calls_router
-from app.modules.campaigns.router import dnd_router
-from app.modules.campaigns.router import router as campaigns_router
-from app.modules.knowledge.router import router as knowledge_router
-from app.modules.numbers.router import admin_router as numbers_admin_router
-from app.modules.numbers.router import org_router as numbers_org_router
-from app.modules.tenancy.router import auth_router, orgs_router, public_router
-from app.modules.usage.router import router as usage_router
-from app.modules.webhooks.router import router as webhooks_router
+from app.workers import jobs
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -77,21 +65,7 @@ def create_app() -> FastAPI:
             raise HTTPException(503, "database unreachable") from exc
         return {"status": "ready"}
 
-    app.include_router(auth_router)
-    app.include_router(orgs_router)
-    app.include_router(public_router)
-    app.include_router(agents_router)
-    app.include_router(templates_router)
-    app.include_router(calls_router)
-    app.include_router(calls_internal_router)
-    app.include_router(numbers_admin_router)
-    app.include_router(numbers_org_router)
-    app.include_router(public_calls_router)
-    app.include_router(webhooks_router)
-    app.include_router(campaigns_router)
-    app.include_router(dnd_router)
-    app.include_router(usage_router)
-    app.include_router(knowledge_router)
+    app.include_router(api_router)
     return app
 
 

@@ -7,9 +7,10 @@ from httpx import AsyncClient
 
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
-from app.modules.calls import analysis, finalize
-from app.modules.calls import service as calls_service
-from app.modules.webhooks import service as webhooks
+from app.services import call_analysis as analysis
+from app.services import call_finalize as finalize
+from app.services import calls as calls_service
+from app.services import webhooks
 
 AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
 MOBILE = "+919876543210"

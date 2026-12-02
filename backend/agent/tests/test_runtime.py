@@ -34,7 +34,7 @@ def test_instructions_add_voice_rules() -> None:
 
 
 def test_every_api_language_is_mapped() -> None:
-    # Keep in sync with Language in backend/api/app/modules/agents/schemas.py.
+    # Keep in sync with Language in backend/api/app/schemas/agent.py.
     assert set(LANGUAGES) == {"en-IN", "en-US", "hi", "multi"}
 
 

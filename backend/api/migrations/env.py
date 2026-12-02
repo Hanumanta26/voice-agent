@@ -1,17 +1,11 @@
 import asyncio
 
 from alembic import context
+from pgvector.sqlalchemy import Vector
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import create_async_engine
 
-import app.modules.agents.models  # noqa: F401
-import app.modules.calls.models  # noqa: F401
-import app.modules.campaigns.models  # noqa: F401
-import app.modules.knowledge.models  # noqa: F401
-import app.modules.numbers.models  # noqa: F401
-import app.modules.tenancy.models  # noqa: F401
-import app.modules.usage.models  # noqa: F401  (registers tables on Base.metadata)
-import app.modules.webhooks.models  # noqa: F401
+import app.models  # noqa: F401  (registers every table on Base.metadata)
 from app.core.config import get_settings
 from app.core.db import Base
 
@@ -25,6 +19,8 @@ def run_migrations_offline() -> None:
 
 
 def _run(connection: Connection) -> None:
+    # Let `alembic check` reflect pgvector columns instead of treating them as an unknown type.
+    connection.dialect.ischema_names["vector"] = Vector
     context.configure(
         connection=connection,
         target_metadata=target_metadata,

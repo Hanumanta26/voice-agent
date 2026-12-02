@@ -2,10 +2,10 @@ from httpx import AsyncClient
 from sqlalchemy import select
 
 from app.core.db import get_sessionmaker, utcnow
-from app.modules.calls.finalize import finalize
-from app.modules.calls.models import Call, CallDirection, CallStatus
-from app.modules.usage.models import UsageRecord
-from app.modules.usage.service import billable_minutes
+from app.models.call import Call, CallDirection, CallStatus
+from app.models.usage import UsageRecord
+from app.services.call_finalize import finalize
+from app.services.usage import billable_minutes
 
 CONFIG = {"prompt": "You help.", "language": "en-IN"}
 
@@ -56,7 +56,7 @@ async def test_finalized_call_creates_usage_once(client: AsyncClient, owner_head
 async def test_call_analytics_summary(client: AsyncClient, owner_headers: dict[str, str], org: dict) -> None:
     import uuid
 
-    from app.modules.calls.models import CallResult
+    from app.models.call import CallResult
 
     async with get_sessionmaker()() as session:
         org_id = uuid.UUID(org["id"])

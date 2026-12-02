@@ -4,7 +4,7 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.config import get_settings
-from app.modules.calls import service as calls_service
+from app.services import calls as calls_service
 
 AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
 CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello!", "language": "en-IN"}

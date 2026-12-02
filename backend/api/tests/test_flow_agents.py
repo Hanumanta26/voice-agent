@@ -1,6 +1,6 @@
 from httpx import AsyncClient
 
-from app.modules.agents.flow import FlowGraph, render_graph, variables_used
+from app.schemas.agent_flow import FlowGraph, render_graph, variables_used
 
 GRAPH = {
     "flow": [
