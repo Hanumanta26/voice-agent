@@ -59,6 +59,9 @@ class Call(IdMixin, TimestampMixin, Base):
     api_key_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("api_keys.id", ondelete="SET NULL"), nullable=True
     )
+    # Set when a campaign placed the call.
+    campaign_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
+    contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

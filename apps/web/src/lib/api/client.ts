@@ -52,3 +52,6 @@ export const LANGUAGES: { value: AgentConfig["language"]; label: string }[] = [
   { value: "hi", label: "Hindi" },
   { value: "multi", label: "Hinglish (mixed Hindi + English)" },
 ];
+
+export type Campaign = Schemas["CampaignOut"];
+export type Contact = Schemas["ContactOut"];

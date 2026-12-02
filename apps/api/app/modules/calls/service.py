@@ -101,6 +101,8 @@ async def start_phone_call(
     webhook_url: str | None = None,
     idempotency_key: str | None = None,
     api_key_id: uuid.UUID | None = None,
+    campaign_id: uuid.UUID | None = None,
+    contact_id: uuid.UUID | None = None,
 ) -> Call:
     """Place an outbound call. From the console (user) or the public API (api_key_id)."""
     settings = get_settings()
@@ -132,6 +134,8 @@ async def start_phone_call(
         webhook_url=webhook_url,
         idempotency_key=idempotency_key,
         api_key_id=api_key_id,
+        campaign_id=campaign_id,
+        contact_id=contact_id,
     )
     session.add(call)
     await session.commit()

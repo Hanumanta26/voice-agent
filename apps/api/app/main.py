@@ -15,6 +15,8 @@ from app.modules.agents.router import templates_router
 from app.modules.calls.public import router as public_calls_router
 from app.modules.calls.router import internal_router as calls_internal_router
 from app.modules.calls.router import router as calls_router
+from app.modules.campaigns.router import dnd_router
+from app.modules.campaigns.router import router as campaigns_router
 from app.modules.numbers.router import admin_router as numbers_admin_router
 from app.modules.numbers.router import org_router as numbers_org_router
 from app.modules.tenancy.router import auth_router, orgs_router, public_router
@@ -67,6 +69,8 @@ def create_app() -> FastAPI:
     app.include_router(numbers_org_router)
     app.include_router(public_calls_router)
     app.include_router(webhooks_router)
+    app.include_router(campaigns_router)
+    app.include_router(dnd_router)
     return app
 
 

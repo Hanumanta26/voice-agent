@@ -10,12 +10,15 @@ import logging
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.modules.calls.finalize import finalize_due
+from app.modules.campaigns import service as campaigns
 from app.modules.webhooks.service import deliver_due
 
 logger = logging.getLogger(__name__)
 
 
 async def run_once() -> tuple[int, int]:
+    async with get_sessionmaker()() as session:
+        await campaigns.tick(session)
     async with get_sessionmaker()() as session:
         finalized = await finalize_due(session)
     async with get_sessionmaker()() as session:
