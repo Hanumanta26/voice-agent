@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/api
+        working-directory: backend/api
     services:
       postgres:
         image: pgvector/pgvector:pg16
@@ -48,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/agent
+        working-directory: backend/agent
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
@@ -64,14 +64,14 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/web
+        working-directory: frontend
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: apps/web/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
@@ -88,10 +88,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - working-directory: apps/api
+      - working-directory: backend/api
         run: |
           uv sync --frozen
-          uv run python -m app.cli export-openapi > ../web/src/lib/api/openapi.json
-      - working-directory: apps/web
+          uv run python -m app.cli export-openapi > ../../frontend/src/lib/api/openapi.json
+      - working-directory: frontend
         run: npx --yes openapi-typescript@7.13.0 src/lib/api/openapi.json -o src/lib/api/schema.d.ts
-      - run: git diff --exit-code -- apps/web/src/lib/api
+      - run: git diff --exit-code -- frontend/src/lib/api

@@ -3,7 +3,7 @@
 #
 #   infra/backup/backup.sh                 # dump to $BACKUP_DIR, prune old dumps
 #
-# Run it from cron on the server (see docs/runbooks/backup-restore.md). It talks to the compose "postgres" service,
+# Run it from cron on the server (see backend/docs/runbooks/backup-restore.md). It talks to the compose "postgres" service,
 # so it needs no database password on the command line. If BACKUP_S3_URI is set the dump is also copied there
 # with the AWS CLI (works with MinIO / any S3-compatible bucket through BACKUP_S3_ENDPOINT).
 set -euo pipefail

@@ -3,33 +3,33 @@
 Multi-tenant platform for AI phone agents (sales, support, reminders, booking, screening).
 Next.js console + FastAPI backend + LiveKit voice runtime + our Jio SIP trunk.
 
-The full plan and roadmap is in [PLAN.md](PLAN.md). **Current state: Phase 0 (Foundation).**
+The full plan and roadmap is in [PLAN.md](PLAN.md). **Current state: Phase 5 (hardening) done.**
 
-## What works in Phase 0
+## What works
 
-- Login with JWT in httpOnly cookies, token refresh, logout.
-- Platform admin creates organizations and names their owner; can suspend and reactivate an org.
-- Six org roles (OWNER, ADMIN, BUILDER, CAMPAIGN_MANAGER, DEVELOPER, VIEWER); owners and admins manage members.
-- API keys per org (shown once, stored hashed, revocable), checked by `GET /v1/whoami` with `X-API-Key`.
-- Audit log of admin actions.
-- Console shell with an org switcher; pages for later phases show what is coming.
+- **Foundation:** JWT login, organizations, six org roles, API keys, audit log, org switcher.
+- **Calls:** browser test calls and real outbound/inbound phone calls through LiveKit and the Jio SIP trunk.
+- **Agents:** prompt and flow modes, templates, versions with rollback, tools, knowledge base (RAG).
+- **Campaigns:** CSV contacts, calling hours, retries, DND, pause/resume, dialer.
+- **After the call:** post-call analysis, call analytics, signed webhooks, public calls API, usage page.
+- **Hardening:** rate limits, SSRF guard, data retention, metrics, backups, load test, security review.
 
 ## Layout
 
 ```text
-apps/api      FastAPI + SQLAlchemy 2 + Alembic         (working)
-apps/web      Next.js 16 console                        (working)
-apps/worker   Arq background jobs                       (Phase 1+)
-apps/agent    LiveKit Agents voice runtime              (browser test calls)
-packages/shared  Pydantic models shared by services     (Phase 1+)
-infra/        docker-compose.yml, Caddy example
-docs/adr/     Architecture decisions
+backend/            Everything server-side, configured by the repo-root .env
+  api/              FastAPI + SQLAlchemy 2 + Alembic
+  agent/            LiveKit Agents voice runtime
+  docs/             API guide, runbooks, security review, architecture decisions (adr/)
+  scripts/          loadtest.py
+frontend/           Next.js 16 console, configured by frontend/.env.local
+infra/              docker-compose.yml, Caddy example
 ```
 
 ## Run with Docker
 
 ```bash
-cp .env.example .env            # set POSTGRES_PASSWORD, MINIO_ROOT_PASSWORD, JWT_SECRET (32+ chars)
+cp .env.example .env            # set POSTGRES_PASSWORD, JWT_SECRET, LIVEKIT_*, AGENT_SECRET and provider keys
 docker compose -f infra/docker-compose.yml --env-file .env up -d --build
 docker compose -f infra/docker-compose.yml --env-file .env exec api \
   python -m app.cli create-admin --email you@company.com --password 'a-long-password'
@@ -42,10 +42,14 @@ Open http://localhost:3000 and sign in. API docs: http://localhost:8100/docs.
 Needs Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 24, and Postgres
 (the compose `postgres` service is enough: `docker compose -f infra/docker-compose.yml --env-file .env up -d postgres`).
 
+Configuration is two files: the repo-root `.env` for the whole backend (compose, API and agent all
+read it) and `frontend/.env.local` for the console.
+
 ```bash
+cp .env.example .env            # repo root: secrets, provider keys; DATABASE_URL must match POSTGRES_*
+
 # API  (http://localhost:8100)
-cd apps/api
-cp .env.example .env            # DATABASE_URL, JWT_SECRET
+cd backend/api
 uv sync
 uv run alembic upgrade head
 uv run python -m app.cli create-admin --email you@company.com --password 'a-long-password'
@@ -53,13 +57,12 @@ uv run uvicorn app.main:app --reload --port 8100
 
 # Voice: LiveKit server (ws://localhost:7880) + agent runtime
 docker compose -f infra/docker-compose.yml --env-file .env up -d livekit
-cd apps/agent
-cp .env.example .env            # LiveKit keys, AGENT_SECRET, DEEPGRAM / GROQ / CARTESIA keys
+cd backend/agent
 uv sync
 uv run python -m livekit.agents start main.py --log-format colored
 
 # Web  (http://localhost:3000)
-cd apps/web
+cd frontend
 cp .env.example .env.local      # API_URL=http://localhost:8100
 npm install
 npm run dev
@@ -70,8 +73,8 @@ Port 8100 is used for the API because 8000 is often taken by the interview servi
 ## Checks
 
 ```bash
-cd apps/api && uv run ruff check . && uv run mypy app && uv run pytest -q
-cd apps/web && npm run lint && npm run typecheck && npm run build
+cd backend/api && uv run ruff check . && uv run mypy app && uv run pytest -q
+cd frontend && npm run lint && npm run typecheck && npm run build
 ```
 
 API tests use a temporary SQLite file, so they need no database. CI (`.github/workflows/ci.yml`) also
@@ -81,11 +84,11 @@ applies the migrations on a real Postgres and fails if the web client types are 
 
 1. Edit models → `uv run alembic revision --autogenerate -m "..."` → review the file → `uv run alembic upgrade head`.
 2. Regenerate the web client:
-   `uv run python -m app.cli export-openapi > ../web/src/lib/api/openapi.json` then, in `apps/web`, `npm run gen:api`.
+   `uv run python -m app.cli export-openapi > ../../frontend/src/lib/api/openapi.json` then, in `frontend`, `npm run gen:api`.
 
 ## Docs
 
 - `PLAN.md`: roadmap
-- `docs/api.md`: public API and webhooks for customer developers
-- `docs/runbooks/inbound-calls.md`: wiring inbound calls through the office gateway
-- `docs/adr/`: architecture decisions
+- `backend/docs/api.md`: public API and webhooks for customer developers
+- `backend/docs/runbooks/inbound-calls.md`: wiring inbound calls through the office gateway
+- `backend/docs/adr/`: architecture decisions

@@ -1,0 +1,141 @@
+import json
+import uuid
+
+import httpx
+import pytest
+
+from modes.prompt_mode import VOICE_RULES, instructions_for
+from providers import LANGUAGES, build_llm, build_stt, build_tts
+from runtime.api_client import CallReporter, PlatformApi
+from runtime.config import AgentRuntimeConfig, Settings
+from runtime.latency import LatencyTracker
+
+
+def _cfg(**over: object) -> AgentRuntimeConfig:
+    base: dict[str, object] = {
+        "call_id": uuid.uuid4(),
+        "org_id": uuid.uuid4(),
+        "agent_id": uuid.uuid4(),
+        "agent_version_id": uuid.uuid4(),
+        "direction": "WEB",
+        "mode": "PROMPT",
+        "prompt": "  You sell loans.  ",
+        "first_message": "Hello!",
+        "language": "hi",
+        "stt": {"provider": "deepgram", "model": "nova-3"},
+        "llm": {"provider": "groq", "model": "openai/gpt-oss-20b", "temperature": 0.5},
+        "tts": {"provider": "cartesia", "model": "sonic-3", "voice": "voice-123"},
+    }
+    return AgentRuntimeConfig.model_validate({**base, **over})
+
+
+def test_instructions_add_voice_rules() -> None:
+    assert instructions_for(_cfg()) == "You sell loans." + VOICE_RULES
+
+
+def test_every_api_language_is_mapped() -> None:
+    # Keep in sync with Language in backend/api/app/modules/agents/schemas.py.
+    assert set(LANGUAGES) == {"en-IN", "en-US", "hi", "multi"}
+
+
+def test_providers_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("DEEPGRAM_API_KEY", "GROQ_API_KEY", "CARTESIA_API_KEY"):
+        monkeypatch.setenv(key, "test")
+    cfg = _cfg()
+    assert build_stt(cfg) is not None
+    assert build_llm(cfg) is not None
+    assert build_tts(cfg) is not None
+
+
+async def test_reporter_sends_events_in_order() -> None:
+    seen: list[tuple[str, str, dict]] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.headers["X-Agent-Secret"] == "s3cret"
+        seen.append((request.url.path, *(lambda b: (b["type"], b["payload"]))(json.loads(request.content))))
+        return httpx.Response(204)
+
+    settings = Settings(api_url="http://api", agent_secret="s3cret")
+    client = httpx.AsyncClient(
+        base_url="http://api", headers={"X-Agent-Secret": "s3cret"}, transport=httpx.MockTransport(handler)
+    )
+    reporter = CallReporter(PlatformApi(settings, client), "c1")
+    reporter.send("answered")
+    reporter.send("transcript", {"role": "agent", "text": "Hi"})
+    reporter.send("ended", {"reason": "participant_disconnected"})
+    await reporter.aclose()
+
+    assert [s[1] for s in seen] == ["answered", "transcript", "ended"]
+    assert seen[0][0] == "/v1/internal/calls/c1/events"
+    assert seen[1][2] == {"role": "agent", "text": "Hi"}
+
+
+def test_latency_summary_empty() -> None:
+    assert LatencyTracker().summary()["avg_reply_ms"] is None
+
+
+@pytest.mark.parametrize(
+    ("code", "reason"),
+    [
+        ("486", "busy"),
+        ("603", "busy"),
+        ("408", "no_answer"),
+        ("480", "no_answer"),
+        ("503", "dial_failed"),
+        (None, "dial_failed"),
+    ],
+)
+def test_sip_codes_map_to_outcomes(code: str | None, reason: str) -> None:
+    from runtime.dialing import classify
+
+    assert classify(code) == reason
+
+
+async def test_dial_without_number_fails_fast() -> None:
+    from runtime.dialing import dial
+
+    failure = await dial(None, _cfg(direction="OUTBOUND"))  # type: ignore[arg-type]
+    assert failure is not None and failure.reason == "dial_failed"
+
+
+def test_opening_line() -> None:
+    from modes.prompt_mode import OUTBOUND_GREETING, opening
+
+    assert opening(_cfg(first_message=" Hi there ")) == ("say", "Hi there")
+    # Placed calls must never open in silence: the person who answers waits for the caller.
+    assert opening(_cfg(first_message="", direction="OUTBOUND")) == ("generate", OUTBOUND_GREETING)
+    assert opening(_cfg(first_message="", direction="WEB")) is None
+    assert opening(_cfg(first_message="", direction="INBOUND")) is None
+
+
+def test_tools_are_built_from_config() -> None:
+    from unittest.mock import MagicMock
+
+    from tools import build_tools, extra_instructions
+
+    cfg = _cfg(
+        has_knowledge=True,
+        tools=[
+            {
+                "type": "webhook",
+                "name": "check_order",
+                "description": "Look up an order",
+                "parameters": [{"name": "order_id", "description": "Order number", "type": "string", "required": True}],
+            },
+            {"type": "transfer", "name": "to_human", "description": "Hand over", "phone": "+919876543210"},
+            {"type": "end_call", "name": "hang_up", "description": "End the call"},
+        ],
+    )
+    tools = build_tools(
+        cfg,
+        MagicMock(),
+        MagicMock(),
+        room_name="r",
+        phone_identity="phone",
+        report=lambda *_: None,
+        hangup=MagicMock(),
+        speech_done=MagicMock(),
+    )
+    assert [t.info.name for t in tools] == ["search_knowledge", "check_order", "to_human", "hang_up"]
+    assert tools[1].info.raw_schema["parameters"]["required"] == ["order_id"]
+    assert "search_knowledge" in extra_instructions(cfg)

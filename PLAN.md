@@ -206,16 +206,16 @@ screening.
 
 ## 7. Repo layout
 
-One monorepo, four deployable apps, one shared Python package. Small files per feature; no file over ~500 lines.
+One monorepo: a backend folder (three deployable services and one shared Python package) and a frontend folder. Small files per feature; no file over ~500 lines.
 
 ```text
 voice-agent-platform/
-  apps/
-    web/                 Next.js console (App Router)
-      app/(admin)/       platform admin pages
-      app/(org)/         agents, campaigns, calls, numbers, settings
-      components/        shadcn UI
-      lib/api/           generated API client
+  frontend/              Next.js console (App Router)
+    app/(admin)/         platform admin pages
+    app/(org)/           agents, campaigns, calls, numbers, settings
+    components/          shadcn UI
+    lib/api/             generated API client
+  backend/
     api/                 FastAPI service
       app/core/          config, db, auth, deps, logging
       app/modules/       tenancy, agents, calls, campaigns, numbers,
@@ -229,13 +229,13 @@ voice-agent-platform/
       modes/             prompt_mode.py, flow_mode.py (ivr / ai / ivr_ai)
       providers/         stt/, llm/, tts/ adapters
       tools/             webhook, transfer, end_call, db_lookup, rag
-  packages/
     shared/              Pydantic models shared by api, worker, agent
+    docs/                ADRs, API guide, runbooks
+    scripts/             load test
   infra/
     docker-compose.yml   postgres, redis, livekit, sip, egress, minio
     caddy/  livekit/  sip/
   .github/workflows/     lint, test, build images to GHCR, deploy
-  docs/                  ADRs, API guide, runbooks
   PLAN.md                this file
 ```
 
@@ -263,7 +263,7 @@ passes.
 - [ ] Prompt-mode agent; browser test call; outbound and inbound on a DID
   (done: prompt-mode agent, browser test call with Deepgram + Groq + Cartesia, outbound calls via LiveKit Cloud
   trunk `ST_itBgqnkztmzf` → office Asterisk gateway → Jio, phone numbers per org and inbound routing DID → agent;
-  open: first real outbound test, gateway forwarding for inbound, see `docs/runbooks/inbound-calls.md`)
+  open: first real outbound test, gateway forwarding for inbound, see `backend/docs/runbooks/inbound-calls.md`)
 - [ ] Calls table, transcript, recording (done: calls, call events, transcript, latency; open: recording, which
   needs an internet-reachable S3-compatible bucket because LiveKit Cloud Egress cannot reach local MinIO)
 - [x] Fix the LiveKit drop ~14 s into caller silence (fixed on the office gateway: calls are bridged through a
@@ -278,7 +278,7 @@ passes.
   open: try it on a real call, the visual canvas stays out of v1)
 - [x] Public `/v1/calls` API, signed webhooks, post-call fields per agent (idempotency keys, `{variables}`,
   cancel, summary + outcome + per-agent fields via Groq, HMAC-signed `call.completed` with retries; guide in
-  `docs/api.md`. Jobs run in the API process for now and move to the Arq worker with campaigns)
+  `backend/docs/api.md`. Jobs run in the API process for now and move to the Arq worker with campaigns)
 
 **Gate:** an outside developer places a flow call and gets results by webhook.
 
@@ -305,8 +305,8 @@ passes.
 
 - [ ] Two pilot customers live on real numbers (needs people and a Jio route, not code)
 - [x] Load test script, alert rules, backup/restore scripts, data retention, audit log (built; **not yet run** against
-  a real server: see `docs/runbooks/`)
-- [ ] Security review before public launch (self-review done in `docs/security-review.md`, with fixes; an
+  a real server: see `backend/docs/runbooks/`)
+- [ ] Security review before public launch (self-review done in `backend/docs/security-review.md`, with fixes; an
   independent test and dependency scan are still open)
 
 **Gate:** general availability.

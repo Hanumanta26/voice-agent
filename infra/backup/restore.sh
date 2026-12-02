@@ -27,4 +27,4 @@ if psql_exec -d postgres -Atc "select 1 from pg_database where datname = '$targe
 fi
 psql_exec -d postgres -c "create database \"$target\""
 gunzip -c "$dump" | psql_exec -d "$target" -v ON_ERROR_STOP=1 -q
-echo "restored into database $target. Check it, then see docs/runbooks/backup-restore.md to switch over."
+echo "restored into database $target. Check it, then see backend/docs/runbooks/backup-restore.md to switch over."
