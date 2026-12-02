@@ -14,9 +14,7 @@ def _repo_env_file() -> Path | None:
 class Settings(BaseSettings):
     """Runtime configuration: environment variables, then the repo-root .env (local runs only)."""
 
-    model_config = SettingsConfigDict(
-        env_file=_repo_env_file(), env_file_encoding="utf-8", extra="ignore"
-    )
+    model_config = SettingsConfigDict(env_file=_repo_env_file(), env_file_encoding="utf-8", extra="ignore")
 
     app_name: str = "Voice Agent Platform API"
     environment: str = "local"  # local | dev | prod
