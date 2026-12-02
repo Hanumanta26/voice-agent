@@ -65,6 +65,11 @@ class OrgUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=200)
     status: OrgStatus | None = None
     concurrency_limit: int | None = Field(default=None, ge=1, le=500)
+    retention_days: int | None = Field(default=None, ge=0, le=3650)
+
+
+class RetentionUpdate(BaseModel):
+    retention_days: int = Field(ge=0, le=3650, description="0 keeps call content until you delete it")
 
 
 class OrgOut(ORM):
@@ -73,6 +78,7 @@ class OrgOut(ORM):
     slug: str
     status: OrgStatus
     concurrency_limit: int
+    retention_days: int = 0
     created_at: datetime
 
 

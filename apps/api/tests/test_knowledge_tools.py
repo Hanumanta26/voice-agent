@@ -188,7 +188,10 @@ async def test_webhook_tool_calls_the_customer_url_with_secret_header(
     assert unknown.status_code == 404
 
 
-async def test_private_urls_are_blocked() -> None:
+async def test_private_urls_are_blocked(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app.core.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "allow_private_urls", False)
     for url in ("http://127.0.0.1/x", "http://localhost/x", "http://169.254.169.254/latest", "ftp://example.com"):
         with pytest.raises(UnsafeUrl):
             await assert_public_url(url)

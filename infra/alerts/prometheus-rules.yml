@@ -1,0 +1,58 @@
+# Prometheus alert rules for the voice agent platform. Scrape the API's /metrics (send the bearer token if
+# METRICS_TOKEN is set) and load this file under `rule_files:`. Thresholds are starting points: tune them
+# after the load test and the first pilot week.
+groups:
+  - name: vap
+    rules:
+      - alert: ApiDown
+        expr: up{job="vap-api"} == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "The API is not answering /metrics"
+
+      - alert: BackgroundJobsStalled
+        expr: vap_jobs_seconds_since_success > 120
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "The job loop has not finished a pass for {{ $value }}s"
+          description: "Post-call analysis, webhook delivery and the campaign dialler all run in it. Check the API logs."
+
+      - alert: CallsStuckQueued
+        expr: vap_calls_stuck_queued > 0
+        for: 5m
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $value }} call(s) queued for over 5 minutes"
+          description: "The voice agent did not join the room. Is the agent worker running and registered with LiveKit?"
+
+      - alert: CallsNotFinalized
+        expr: vap_calls_unfinalized > 3
+        for: 10m
+        labels: { severity: warn }
+        annotations:
+          summary: "{{ $value }} ended call(s) are not analysed"
+          description: "Check GROQ_API_KEY, the Groq status page and the API logs. Webhooks wait for analysis."
+
+      - alert: WebhooksFailingForGood
+        expr: increase(vap_webhooks_failed[1h]) > 0
+        labels: { severity: warn }
+        annotations:
+          summary: "Webhook deliveries gave up after all retries"
+          description: "A customer endpoint is down or rejecting calls. See webhook deliveries in the console."
+
+      - alert: WebhookBacklog
+        expr: vap_webhooks_pending > 200
+        for: 15m
+        labels: { severity: warn }
+        annotations:
+          summary: "{{ $value }} webhook deliveries are waiting"
+
+      - alert: CampaignStuck
+        expr: vap_campaigns_running > 0 and vap_contacts_pending > 0 and sum(vap_calls_live) == 0
+        for: 30m
+        labels: { severity: warn }
+        annotations:
+          summary: "A campaign is running with contacts waiting but no calls are live"
+          description: "Outside the calling-hours window this is normal. Otherwise check the SIP trunk and the org call limit."

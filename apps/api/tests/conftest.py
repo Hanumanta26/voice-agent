@@ -13,6 +13,7 @@ os.environ["LIVEKIT_API_KEY"] = "test-livekit-key"
 os.environ["LIVEKIT_API_SECRET"] = "test-livekit-secret-that-is-32-chars-long"
 os.environ["AGENT_SECRET"] = "test-agent-secret"
 os.environ["JOBS_ENABLED"] = "false"
+os.environ["ALLOW_PRIVATE_URLS"] = "true"
 os.environ["LIVEKIT_SIP_TRUNK_ID"] = "ST_test"
 os.environ["LIVEKIT_SIP_CALLER_NUMBER"] = "+912200000000"
 
@@ -36,6 +37,9 @@ ADMIN_PASSWORD = "admin-password-1"
 
 @pytest.fixture(autouse=True)
 async def fresh_db() -> AsyncIterator[None]:
+    from app.core import ratelimit
+
+    ratelimit.reset()
     engine = get_engine()
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)

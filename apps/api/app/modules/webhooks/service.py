@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.db import utcnow
+from app.core.netsafe import UnsafeUrl, assert_public_url
 from app.modules.tenancy.models import Organization, User
 from app.modules.tenancy.service import audit
 from app.modules.webhooks.models import DeliveryStatus, Webhook, WebhookDelivery
@@ -76,6 +77,10 @@ async def list_webhooks(session: AsyncSession, org_id: uuid.UUID) -> list[Webhoo
 
 
 async def create_webhook(session: AsyncSession, org: Organization, body: WebhookCreate, actor: User) -> Webhook:
+    try:
+        await assert_public_url(str(body.url))
+    except UnsafeUrl as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
     hook = Webhook(org_id=org.id, url=str(body.url), description=body.description, events=list(body.events))
     session.add(hook)
     audit(session, action="webhook.create", actor=actor, org_id=org.id, target=str(body.url))
@@ -169,6 +174,12 @@ async def attempt(session: AsyncSession, delivery: WebhookDelivery, client: http
         "X-VAP-Signature": sign(secret, body, int(time.time())),
     }
     delivery.attempts += 1
+    try:
+        await assert_public_url(delivery.url)
+    except UnsafeUrl as exc:
+        delivery.status = DeliveryStatus.FAILED  # retrying will not make a private address public
+        delivery.last_error = str(exc)[:500]
+        return
     try:
         r = await client.post(delivery.url, content=body, headers=headers)
         delivery.last_status_code = r.status_code

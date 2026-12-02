@@ -1,8 +1,9 @@
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 
+from app.core import ratelimit
 from app.core.deps import (
     ApiKeyContext,
     CurrentUser,
@@ -32,6 +33,7 @@ from app.modules.tenancy.schemas import (
     OrgRef,
     OrgUpdate,
     RefreshRequest,
+    RetentionUpdate,
     TokenPair,
 )
 
@@ -49,7 +51,10 @@ def _tokens(user: User) -> TokenPair:
 
 
 @auth_router.post("/login", response_model=TokenPair)
-async def login(body: LoginRequest, session: SessionDep) -> TokenPair:
+async def login(body: LoginRequest, request: Request, session: SessionDep) -> TokenPair:
+    ip = ratelimit.client_ip(request)
+    ratelimit.check(f"login-ip:{ip}", limit=60, window_s=60)
+    ratelimit.check(f"login:{ip}:{body.email.lower()}", limit=10, window_s=60)
     user = await service.authenticate(session, body.email, body.password)
     if user is None:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
@@ -103,6 +108,14 @@ async def update_org(org_id: uuid.UUID, body: OrgUpdate, session: SessionDep, ad
     if org is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Organization not found")
     return OrgOut.model_validate(await service.update_org(session, org, body, admin))
+
+
+@orgs_router.put("/{org_id}/retention", response_model=OrgOut)
+async def set_retention(body: RetentionUpdate, ctx: MemberManager, session: SessionDep) -> OrgOut:
+    """How long call content is kept. After this many days transcripts, recordings and full numbers are erased."""
+    return OrgOut.model_validate(
+        await service.update_org(session, ctx.org, OrgUpdate(retention_days=body.retention_days), ctx.user)
+    )
 
 
 # --- members ------------------------------------------------------------------------------------------

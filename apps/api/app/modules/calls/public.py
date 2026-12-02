@@ -1,12 +1,14 @@
 """Public calls API for customer systems. Auth: X-API-Key (scopes calls:write / calls:read)."""
 
+import hashlib
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
+from app.core import ratelimit
 from app.core.deps import ApiKeyContext, SessionDep, require_api_key
 from app.modules.agents import service as agents_service
 from app.modules.calls import service
@@ -14,7 +16,16 @@ from app.modules.calls.finalize import public_call
 from app.modules.calls.models import Call, CallResult, CallStatus
 from app.modules.calls.schemas import PublicCall, PublicCallCreate
 
-router = APIRouter(prefix="/v1/calls", tags=["public api"])
+
+def _rate_limit(request: Request) -> None:
+    """300 requests a minute per API key. A key is identified by a hash of its header, never stored."""
+    key = hashlib.sha256(
+        request.headers.get("authorization", request.headers.get("x-api-key", "")).encode()
+    ).hexdigest()
+    ratelimit.check(f"api:{key}", limit=300, window_s=60)
+
+
+router = APIRouter(prefix="/v1/calls", tags=["public api"], dependencies=[Depends(_rate_limit)])
 
 ApiKey = Annotated[ApiKeyContext, Depends(require_api_key)]
 

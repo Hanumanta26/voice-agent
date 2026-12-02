@@ -62,6 +62,8 @@ class Call(IdMixin, TimestampMixin, Base):
     # Set when a campaign placed the call.
     campaign_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
     contact_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
+    # Set when the retention job erased this call's personal content.
+    purged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     analyzed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 

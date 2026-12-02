@@ -303,9 +303,11 @@ passes.
 
 ### Phase 5 · Pilot and hardening — est. 2 weeks
 
-- [ ] Two pilot customers live on real numbers
-- [ ] Load test, alerts, backups, data retention, audit log
-- [ ] Security review before public launch
+- [ ] Two pilot customers live on real numbers (needs people and a Jio route, not code)
+- [x] Load test script, alert rules, backup/restore scripts, data retention, audit log (built; **not yet run** against
+  a real server: see `docs/runbooks/`)
+- [ ] Security review before public launch (self-review done in `docs/security-review.md`, with fixes; an
+  independent test and dependency scan are still open)
 
 **Gate:** general availability.
 

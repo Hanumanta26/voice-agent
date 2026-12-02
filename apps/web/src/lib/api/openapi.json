@@ -341,6 +341,65 @@
         }
       }
     },
+    "/v1/orgs/{org_id}/retention": {
+      "put": {
+        "tags": [
+          "organizations"
+        ],
+        "summary": "Set Retention",
+        "description": "How long call content is kept. After this many days transcripts, recordings and full numbers are erased.",
+        "operationId": "set_retention_v1_orgs__org_id__retention_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RetentionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org_id}/members": {
       "get": {
         "tags": [
@@ -6534,6 +6593,11 @@
             "type": "integer",
             "title": "Concurrency Limit"
           },
+          "retention_days": {
+            "type": "integer",
+            "title": "Retention Days",
+            "default": 0
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -6620,6 +6684,19 @@
               }
             ],
             "title": "Concurrency Limit"
+          },
+          "retention_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 3650.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retention Days"
           }
         },
         "type": "object",
@@ -7050,6 +7127,22 @@
           "refresh_token"
         ],
         "title": "RefreshRequest"
+      },
+      "RetentionUpdate": {
+        "properties": {
+          "retention_days": {
+            "type": "integer",
+            "maximum": 3650.0,
+            "minimum": 0.0,
+            "title": "Retention Days",
+            "description": "0 keeps call content until you delete it"
+          }
+        },
+        "type": "object",
+        "required": [
+          "retention_days"
+        ],
+        "title": "RetentionUpdate"
       },
       "Role": {
         "type": "string",

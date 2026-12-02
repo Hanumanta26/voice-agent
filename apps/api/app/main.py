@@ -1,13 +1,14 @@
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import text
 
 from app import jobs
+from app.core import metrics
 from app.core.config import get_settings
 from app.core.deps import SessionDep
 from app.modules.agents.router import router as agents_router
@@ -48,9 +49,25 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next: Callable[[Request], Awaitable[Response]]) -> Response:
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Referrer-Policy", "no-referrer")
+        response.headers.setdefault("Cache-Control", "no-store")
+        return response
+
     @app.get("/healthz", tags=["health"])
     async def healthz() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/metrics", tags=["health"], include_in_schema=False)
+    async def metrics_endpoint(request: Request, session: SessionDep) -> Response:
+        token = settings.metrics_token
+        if token and request.headers.get("authorization") != f"Bearer {token}":
+            raise HTTPException(401, "metrics token required")
+        return Response(await metrics.render(session), media_type="text/plain; version=0.0.4")
 
     @app.get("/readyz", tags=["health"])
     async def readyz(session: SessionDep) -> dict[str, str]:

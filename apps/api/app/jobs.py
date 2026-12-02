@@ -6,9 +6,12 @@ Campaign dialling (Phase 3) moves this into the Arq worker.
 
 import asyncio
 import logging
+import time
 
+from app.core import metrics
 from app.core.config import get_settings
 from app.core.db import get_sessionmaker
+from app.modules.calls import retention
 from app.modules.calls.finalize import finalize_due
 from app.modules.campaigns import service as campaigns
 from app.modules.webhooks.service import deliver_due
@@ -16,7 +19,16 @@ from app.modules.webhooks.service import deliver_due
 logger = logging.getLogger(__name__)
 
 
+RETENTION_EVERY_S = 3600.0
+_last_retention = 0.0
+
+
 async def run_once() -> tuple[int, int]:
+    global _last_retention
+    if time.monotonic() - _last_retention >= RETENTION_EVERY_S:
+        _last_retention = time.monotonic()
+        async with get_sessionmaker()() as session:
+            await retention.purge_all(session)
     async with get_sessionmaker()() as session:
         await campaigns.tick(session)
     async with get_sessionmaker()() as session:
@@ -32,6 +44,7 @@ async def run_forever() -> None:
     while True:
         try:
             finalized, delivered = await run_once()
+            metrics.last_job_success = time.time()
             if finalized or delivered:
                 logger.info("jobs: finalized %d call(s), sent %d webhook(s)", finalized, delivered)
         except asyncio.CancelledError:

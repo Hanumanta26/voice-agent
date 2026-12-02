@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -48,6 +48,8 @@ class Settings(BaseSettings):
     # Knowledge base embeddings: OpenAI when a key is set, otherwise a local hashed bag-of-words.
     openai_api_key: str = ""
     embedding_model: str = "text-embedding-3-small"
+    # If set, GET /metrics needs `Authorization: Bearer <token>`. Empty = open (keep it off the public internet).
+    metrics_token: str = ""
     # Lets tools call private-network URLs. Only for local development and tests.
     allow_private_urls: bool = False
 
@@ -56,6 +58,22 @@ class Settings(BaseSettings):
     cost_llm_per_min: float = 0.002
     cost_tts_per_min: float = 0.03
     cost_telephony_per_min: float = 0.0  # our own Jio trunk: no per-minute carrier markup
+
+    @model_validator(mode="after")
+    def _production_safety(self) -> "Settings":
+        """In prod, refuse to start with the placeholder secret, a missing agent secret or open private-URL tools."""
+        if self.environment != "prod":
+            return self
+        problems = []
+        if self.jwt_secret.startswith("change-me"):
+            problems.append("JWT_SECRET is still the placeholder")
+        if len(self.agent_secret) < 24:
+            problems.append("AGENT_SECRET must be set to at least 24 characters")
+        if self.allow_private_urls:
+            problems.append("ALLOW_PRIVATE_URLS must be false")
+        if problems:
+            raise ValueError("unsafe production settings: " + "; ".join(problems))
+        return self
 
     @property
     def phone_calls_configured(self) -> bool:
