@@ -1,28 +1,38 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, ArrowRight, Headphones, PhoneOutgoing, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { AgentForm, type AgentFormValues } from "@/components/agents/agent-form";
 import { PhoneCall } from "@/components/agents/phone-call";
 import { TestCall } from "@/components/agents/test-call";
 import { CallStatusBadge, formatDuration } from "@/components/calls/call-status";
-import { PageHeader } from "@/components/shell/app-shell";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, unwrap } from "@/lib/api/client";
+import { useConfirm } from "@/components/ui/confirm";
+import { Segmented } from "@/components/ui/segmented";
+import { Skeleton } from "@/components/ui/skeleton";
+import { LANGUAGES, api, unwrap } from "@/lib/api/client";
+import { timeAgo } from "@/lib/format";
 import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
+import { cn } from "@/lib/utils";
 
 export default function AgentPage() {
   const orgId = useOrgId()!;
   const { agentId } = useParams<{ agentId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
+  const confirm = useConfirm();
   const role = useMyRole(orgId);
   const canBuild = canBuildAgents(role);
   const path = { org_id: orgId, agent_id: agentId };
+  const [tryWith, setTryWith] = useState<"browser" | "phone">("browser");
 
   const { data: agent, error } = useQuery({
     queryKey: ["agent", orgId, agentId],
@@ -31,9 +41,8 @@ export default function AgentPage() {
   const { data: calls } = useQuery({
     queryKey: ["calls", orgId, { agentId }],
     queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { agent_id: agentId, limit: 10 } } })),
+      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { agent_id: agentId, limit: 8 } } })),
   });
-
   const { data: versions } = useQuery({
     queryKey: ["agent-versions", orgId, agentId],
     queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents/{agent_id}/versions", { params: { path } })),
@@ -62,7 +71,7 @@ export default function AgentPage() {
       return unwrap(await api.PUT("/v1/orgs/{org_id}/agents/{agent_id}/config", { params: { path }, body: config }));
     },
     onSuccess: (v) => {
-      toast.success(`Saved as version ${v.version}`);
+      toast.success(`Saved as version ${v.version}. It is live now.`);
       qc.invalidateQueries({ queryKey: ["agent", orgId, agentId] });
       qc.invalidateQueries({ queryKey: ["agent-versions", orgId, agentId] });
       qc.invalidateQueries({ queryKey: ["agents", orgId] });
@@ -80,86 +89,187 @@ export default function AgentPage() {
     onError: (e) => toast.error(e.message),
   });
 
-  if (error) return <p className="text-sm text-muted-foreground">{error.message}</p>;
-  if (!agent) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  const back = (
+    <Link
+      href={`/orgs/${orgId}/agents`}
+      className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+    >
+      <ArrowLeft className="size-4" /> All agents
+    </Link>
+  );
+
+  if (error) {
+    return (
+      <>
+        {back}
+        <Alert variant="destructive">
+          <AlertTitle>Could not load this agent</AlertTitle>
+          <AlertDescription>{error.message}</AlertDescription>
+        </Alert>
+      </>
+    );
+  }
+  if (!agent) {
+    return (
+      <>
+        {back}
+        <Skeleton className="mb-8 h-10 w-64" />
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+          <Skeleton className="h-[480px] rounded-xl" />
+          <Skeleton className="h-64 rounded-xl" />
+        </div>
+      </>
+    );
+  }
+
+  const v = agent.current_version;
+  const nextVersion = Math.max(0, ...(versions?.map((x) => x.version) ?? [v?.version ?? 0])) + 1;
 
   return (
     <>
-      <PageHeader
-        title={agent.name}
-        description={agent.current_version ? `Live version: v${agent.current_version.version}` : "No config saved yet"}
-        action={
-          canBuild && (
-            <Button
-              variant="outline"
-              disabled={remove.isPending}
-              onClick={() => window.confirm(`Delete "${agent.name}"? Past calls are kept.`) && remove.mutate()}
-            >
-              Delete
-            </Button>
-          )
-        }
-      />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      {back}
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="font-heading text-3xl font-extrabold tracking-tight">{agent.name}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            {v ? (
+              <>
+                <Badge className="bg-success/12 text-success">v{v.version} live</Badge>
+                <Badge variant="secondary">{v.mode === "FLOW" ? "Step-by-step flow" : "Free prompt"}</Badge>
+                <Badge variant="secondary">{LANGUAGES.find((l) => l.value === v.language)?.label ?? v.language}</Badge>
+                {v.kb_ids.length > 0 && <Badge variant="secondary">{v.kb_ids.length} knowledge</Badge>}
+                {v.tools.length > 0 && <Badge variant="secondary">{v.tools.length} tools</Badge>}
+              </>
+            ) : (
+              <Badge variant="outline">Not saved yet</Badge>
+            )}
+          </div>
+        </div>
+        {canBuild && (
+          <Button
+            variant="outline"
+            disabled={remove.isPending}
+            onClick={async () =>
+              (await confirm({
+                title: `Delete "${agent.name}"?`,
+                description: "The agent stops taking calls. Its past calls and their transcripts are kept.",
+                action: "Delete agent",
+              })) && remove.mutate()
+            }
+          >
+            <Trash2 /> Delete
+          </Button>
+        )}
+      </div>
+
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <AgentForm
-          key={agent.current_version?.id}
+          key={v?.id}
           initialName={agent.name}
-          initial={agent.current_version}
+          initial={v}
           submitLabel="Save new version"
+          saveHint={canBuild ? `Saving creates version ${nextVersion} and makes it live.` : undefined}
           pending={save.isPending}
           readOnly={!canBuild}
-          onSubmit={(v) => save.mutate(v)}
+          onSubmit={(values) => save.mutate(values)}
         />
-        <div className="space-y-6">
-          {canBuild && <TestCall orgId={orgId} agentId={agent.id} disabled={!agent.current_version} />}
-          {canBuild && <PhoneCall orgId={orgId} agentId={agent.id} disabled={!agent.current_version} />}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Versions</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-1 text-sm">
-              {versions?.map((v) => {
-                const live = v.id === agent.current_version?.id;
+
+        <div className="space-y-4 lg:sticky lg:top-20">
+          {canBuild ? (
+            <>
+              <Segmented
+                label="Try the agent"
+                value={tryWith}
+                onChange={setTryWith}
+                className="w-full [&>button]:flex-1 [&>button]:justify-center"
+                options={[
+                  { value: "browser", label: <><Headphones className="size-4" /> In the browser</> },
+                  { value: "phone", label: <><PhoneOutgoing className="size-4" /> On a phone</> },
+                ]}
+              />
+              {/* Both stay mounted, so switching does not drop a call in progress. */}
+              <div className={cn(tryWith !== "browser" && "hidden")}>
+                <TestCall orgId={orgId} agentId={agent.id} disabled={!v} />
+              </div>
+              <div className={cn(tryWith !== "phone" && "hidden")}>
+                <PhoneCall orgId={orgId} agentId={agent.id} disabled={!v} />
+              </div>
+            </>
+          ) : (
+            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+              Your role can view this agent but not change or test it.
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-heading text-base">Versions</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ol className="divide-y text-sm">
+              {versions?.map((ver) => {
+                const live = ver.id === v?.id;
                 return (
-                  <div key={v.id} className="flex items-center justify-between rounded-md px-2 py-1">
-                    <span>
-                      v{v.version} · {v.mode === "FLOW" ? "flow" : "prompt"} · {new Date(v.created_at).toLocaleDateString()}
+                  <li key={ver.id} className="flex min-h-11 items-center justify-between gap-3 py-2">
+                    <span className="flex min-w-0 items-center gap-3">
+                      <span
+                        className={cn(
+                          "grid size-8 shrink-0 place-items-center rounded-lg font-heading text-xs font-bold",
+                          live ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground",
+                        )}
+                      >
+                        v{ver.version}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate">{ver.mode === "FLOW" ? "Step-by-step flow" : "Free prompt"}</span>
+                        <span className="block text-xs text-muted-foreground">{timeAgo(ver.created_at)}</span>
+                      </span>
                     </span>
                     {live ? (
-                      <span className="text-xs font-medium text-green-600">Live</span>
+                      <Badge className="bg-success/12 text-success">Live</Badge>
                     ) : (
                       canBuild && (
-                        <Button size="sm" variant="outline" disabled={activate.isPending} onClick={() => activate.mutate(v.id)}>
+                        <Button size="sm" variant="outline" disabled={activate.isPending} onClick={() => activate.mutate(ver.id)}>
                           Make live
                         </Button>
                       )
                     )}
-                  </div>
+                  </li>
                 );
               })}
-            </CardContent>
-          </Card>
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">Recent calls</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2 text-sm">
-              {calls?.length === 0 && <p className="text-muted-foreground">No calls yet.</p>}
+            </ol>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardHeader className="flex flex-row items-center justify-between">
+            <CardTitle className="font-heading text-base">Recent calls</CardTitle>
+            <Link href={`/orgs/${orgId}/calls`} className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+              All calls <ArrowRight className="size-3.5" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {calls?.length === 0 && <p className="text-sm text-muted-foreground">No calls yet. Start a test call above.</p>}
+            <ul className="divide-y text-sm">
               {calls?.map((c) => (
-                <Link
-                  key={c.id}
-                  href={`/orgs/${orgId}/calls/${c.id}`}
-                  className="flex items-center justify-between rounded-md px-2 py-1 hover:bg-muted"
-                >
-                  <span>{new Date(c.created_at).toLocaleString()}</span>
-                  <span className="flex items-center gap-2">
-                    {formatDuration(c.duration_s)} <CallStatusBadge status={c.status} />
-                  </span>
-                </Link>
+                <li key={c.id}>
+                  <Link
+                    href={`/orgs/${orgId}/calls/${c.id}`}
+                    className="flex min-h-11 items-center justify-between gap-3 py-2 hover:text-primary"
+                  >
+                    <span className="text-muted-foreground">{timeAgo(c.created_at)}</span>
+                    <span className="flex items-center gap-3">
+                      <span className="tabular-nums">{formatDuration(c.duration_s)}</span>
+                      <CallStatusBadge status={c.status} />
+                    </span>
+                  </Link>
+                </li>
               ))}
-            </CardContent>
-          </Card>
-        </div>
+            </ul>
+          </CardContent>
+        </Card>
       </div>
     </>
   );

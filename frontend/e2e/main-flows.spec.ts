@@ -1,0 +1,135 @@
+import { expect, test } from "@playwright/test";
+
+import { AGENT_ID, agent, CALL_ID, mockApi, ORG_ID, signIn, version } from "./mock-api";
+
+test.describe("login", () => {
+  test("signs in and lands on the organization dashboard", async ({ page }) => {
+    await page.route("**/api/auth/login", (route) =>
+      route.fulfill({
+        json: { ok: true },
+        headers: { "set-cookie": "vap_refresh=e2e; Path=/; HttpOnly; SameSite=Lax" },
+      }),
+    );
+    await mockApi(page);
+
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("owner@example.com");
+    await page.getByLabel("Password", { exact: true }).fill("correct horse battery");
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(page).toHaveURL(new RegExp(`/orgs/${ORG_ID}$`));
+    await expect(page.getByRole("heading", { level: 1, name: "Acme Homes" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Agents" })).toBeVisible();
+  });
+
+  test("shows the API's message when the password is wrong", async ({ page }) => {
+    await page.route("**/api/auth/login", (route) =>
+      route.fulfill({ status: 401, json: { detail: "Wrong email or password" } }),
+    );
+    await page.goto("/login");
+    await page.getByLabel("Email").fill("owner@example.com");
+    await page.getByLabel("Password", { exact: true }).fill("nope-nope");
+    await page.getByRole("button", { name: "Sign in" }).click();
+
+    await expect(page.getByRole("alert").filter({ hasText: "Wrong email or password" })).toBeVisible();
+    await expect(page).toHaveURL(/\/login$/);
+  });
+});
+
+test("creates an agent from a template", async ({ page, context }) => {
+  await signIn(context);
+  const created = agent({ name: "Clinic booking", use_case: "appointment_booking" });
+  const seen = await mockApi(page, {
+    "GET /v1/orgs/:id/agents": [],
+    "POST /v1/orgs/:id/agents": created,
+    "GET /v1/orgs/:id/agents/:id": created,
+  });
+
+  await page.goto(`/orgs/${ORG_ID}/agents/new`);
+  await page.getByRole("radio", { name: /Appointment booking/ }).click();
+  const name = page.getByLabel("Name");
+  await expect(name).toHaveValue("Appointment booking");
+  await name.fill("Clinic booking");
+
+  // Values typed on one tab survive switching to another.
+  await page.getByRole("tab", { name: "Voice" }).click();
+  await page.getByLabel("Language").selectOption("hi");
+  await page.getByRole("tab", { name: "Prompt" }).click();
+  await expect(page.getByLabel("Prompt")).toHaveValue(/book appointments/);
+
+  await page.getByRole("button", { name: "Create agent" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/orgs/${ORG_ID}/agents/${AGENT_ID}$`));
+  const post = seen.find((r) => r.method === "POST" && r.path === `/v1/orgs/${ORG_ID}/agents`);
+  expect(post?.body).toMatchObject({
+    name: "Clinic booking",
+    use_case: "appointment_booking",
+    config: { mode: "PROMPT", language: "hi", first_message: "Hi! Shall we find you a time?" },
+  });
+});
+
+test("a required field on a hidden tab brings its tab back", async ({ page, context }) => {
+  await signIn(context);
+  await mockApi(page);
+  await page.goto(`/orgs/${ORG_ID}/agents/new`);
+  await page.getByLabel("Prompt").fill("");
+  await page.getByRole("tab", { name: "Voice" }).click();
+  await page.getByLabel("Name").fill("Anything");
+  await page.getByRole("button", { name: "Create agent" }).click();
+  await expect(page.getByLabel("Prompt")).toBeVisible();
+});
+
+test("starts a browser test call; when it drops, the call is ended and logged", async ({ page, context }) => {
+  await signIn(context);
+  const seen = await mockApi(page, {
+    "GET /v1/orgs/:id/agents/:id": agent({ current_version: version({ version: 3 }) }),
+    // An address nothing listens on: the room fails to connect, which ends the call the same way a hang-up does.
+    "POST /v1/orgs/:id/agents/:id/test-call": {
+      call_id: CALL_ID,
+      room_name: "test-room",
+      livekit_url: "ws://127.0.0.1:9",
+      token: "e2e-token",
+    },
+    "POST /v1/orgs/:id/calls/:id/hangup": { ok: true },
+  });
+
+  await page.goto(`/orgs/${ORG_ID}/agents/${AGENT_ID}`);
+  await expect(page.getByText("v3 live")).toBeVisible();
+  await page.getByRole("button", { name: "Start test call" }).click();
+
+  const started = seen.find((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/test-call`));
+  expect(started).toBeTruthy();
+
+  // The room cannot connect, so the call drops on its own; the page must still end it on the API and link to its log.
+  await expect(page.getByRole("link", { name: "Open the transcript and summary" })).toHaveAttribute(
+    "href",
+    `/orgs/${ORG_ID}/calls/${CALL_ID}`,
+    { timeout: 20_000 },
+  );
+  await expect.poll(() => seen.some((r) => r.method === "POST" && r.path.endsWith(`/calls/${CALL_ID}/hangup`))).toBe(true);
+});
+
+test("Ctrl+K jumps to a page", async ({ page, context }) => {
+  await signIn(context);
+  await mockApi(page);
+  await page.goto(`/orgs/${ORG_ID}`);
+  await expect(page.getByRole("heading", { level: 1, name: "Acme Homes" })).toBeVisible();
+
+  await page.keyboard.press("Control+k");
+  const search = page.getByRole("combobox", { name: "Search pages, agents and actions" });
+  await expect(search).toBeFocused();
+  await search.fill("knowl");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/orgs/${ORG_ID}/knowledge$`));
+  await expect(page.getByRole("heading", { level: 1, name: "Knowledge" })).toBeVisible();
+});
+
+test("the mobile menu opens and navigates @mobile", async ({ page, context }) => {
+  await signIn(context);
+  await mockApi(page);
+  await page.goto(`/orgs/${ORG_ID}`);
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("dialog").getByRole("link", { name: "Calls" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orgs/${ORG_ID}/calls$`));
+  await expect(page.getByRole("dialog")).toBeHidden();
+});

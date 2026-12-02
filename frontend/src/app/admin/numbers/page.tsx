@@ -8,16 +8,17 @@ import { toast } from "sonner";
 import { PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { selectClass } from "@/components/ui/fields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useConfirm } from "@/components/ui/confirm";
 import { api, unwrap } from "@/lib/api/client";
 import { useMe } from "@/lib/hooks";
 
-const selectClass = "h-9 rounded-md border bg-background px-2 text-sm";
-
 /** Platform admin: the pool of Jio DIDs and which organization each one belongs to. */
 export default function AdminNumbersPage() {
+  const confirm = useConfirm();
   const { data: me } = useMe();
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: ["admin-numbers"] });
@@ -91,11 +92,11 @@ export default function AdminNumbersPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="overflow-hidden p-0">
         <Table>
           <TableHeader>
-            <TableRow>
-              <TableHead>Number</TableHead>
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              <TableHead className="pl-4">Number</TableHead>
               <TableHead>Label</TableHead>
               <TableHead>Organization</TableHead>
               <TableHead className="w-12" />
@@ -104,19 +105,19 @@ export default function AdminNumbersPage() {
           <TableBody>
             {numbers?.length === 0 && (
               <TableRow>
-                <TableCell colSpan={4} className="text-muted-foreground">
-                  No numbers yet.
+                <TableCell colSpan={4} className="py-8 text-center text-sm text-muted-foreground">
+                  No numbers yet. Add the first one above.
                 </TableCell>
               </TableRow>
             )}
             {numbers?.map((n) => (
               <TableRow key={n.id}>
-                <TableCell className="font-mono">{n.e164}</TableCell>
+                <TableCell className="pl-4 font-mono">{n.e164}</TableCell>
                 <TableCell>{n.label || "—"}</TableCell>
                 <TableCell>
                   <select
                     aria-label={`Organization for ${n.e164}`}
-                    className={selectClass}
+                    className={`${selectClass} w-auto`}
                     value={n.org_id ?? ""}
                     onChange={(e) => assign.mutate({ id: n.id, org_id: e.target.value || null })}
                   >
@@ -133,7 +134,10 @@ export default function AdminNumbersPage() {
                     size="icon"
                     variant="ghost"
                     aria-label={`Delete ${n.e164}`}
-                    onClick={() => window.confirm(`Delete ${n.e164}?`) && remove.mutate(n.id)}
+                    onClick={async () =>
+                      (await confirm({ title: `Delete ${n.e164}?`, description: "The number stops answering and is removed from its organization.", action: "Delete number" })) &&
+                      remove.mutate(n.id)
+                    }
                   >
                     <Trash2 className="size-4" />
                   </Button>

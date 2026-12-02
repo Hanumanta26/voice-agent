@@ -1,17 +1,20 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useState, type FormEvent } from "react";
+import { Bot, Check, Library, ListChecks, Loader2, MessageSquareText, Mic2, Workflow } from "lucide-react";
+import Link from "next/link";
+import { useState, type FormEvent, type ReactNode } from "react";
 
 import { AnalysisFieldsEditor, type AnalysisField } from "@/components/agents/analysis-fields";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
+import { codeAreaClass, selectClass, textareaClass } from "@/components/ui/fields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Segmented } from "@/components/ui/segmented";
 import { LANGUAGES, api, unwrap, type AgentConfig, type AgentVersion } from "@/lib/api/client";
 import { useOrgId } from "@/lib/hooks";
-
-const fieldClass = "w-full rounded-md border bg-background px-3 py-2 text-sm";
+import { cn } from "@/lib/utils";
 
 export const STARTER_PROMPT = `You are Priya, a friendly assistant for <company>.
 Your goal: <what the call should achieve>.
@@ -56,13 +59,30 @@ export const TOOLS_EXAMPLE = JSON.stringify(
 
 export type AgentFormValues = { name: string; config: AgentConfig };
 
-/** Name + prompt-mode config. Saving the config creates a new agent version on the API. */
+type Tab = "prompt" | "voice" | "knowledge" | "analysis";
+const TABS: { value: Tab; label: string; icon: typeof Bot }[] = [
+  { value: "prompt", label: "Prompt", icon: MessageSquareText },
+  { value: "voice", label: "Voice", icon: Mic2 },
+  { value: "knowledge", label: "Knowledge and tools", icon: Library },
+  { value: "analysis", label: "After the call", icon: ListChecks },
+];
+
+const MODES = [
+  { value: "PROMPT" as const, title: "Free prompt", text: "Describe the goal; the agent holds a natural conversation.", icon: Bot },
+  { value: "FLOW" as const, title: "Step-by-step flow", text: "Fixed questions in order, branching on the answers.", icon: Workflow },
+];
+
+/**
+ * Name plus the agent's config, in tabs. Every tab stays mounted (only hidden), so values typed in one tab survive
+ * switching to another, and the form reads them all on submit. Saving the config creates a new agent version.
+ */
 export function AgentForm({
   initialName,
   initial,
   submitLabel,
   pending,
   readOnly,
+  saveHint,
   onSubmit,
 }: {
   initialName: string;
@@ -70,8 +90,10 @@ export function AgentForm({
   submitLabel: string;
   pending?: boolean;
   readOnly?: boolean;
+  saveHint?: ReactNode;
   onSubmit: (values: AgentFormValues) => void;
 }) {
+  const [tab, setTab] = useState<Tab>("prompt");
   const [advanced, setAdvanced] = useState(false);
   const [fields, setFields] = useState<AnalysisField[]>(initial?.analysis_fields ?? []);
   const [mode, setMode] = useState<"PROMPT" | "FLOW">(initial?.mode ?? "PROMPT");
@@ -98,6 +120,7 @@ export function AgentForm({
         setFlowError("");
       } catch (e) {
         setFlowError(`The flow is not valid JSON: ${(e as Error).message}`);
+        setTab("prompt");
         return;
       }
     }
@@ -108,6 +131,7 @@ export function AgentForm({
         setToolsError("");
       } catch (e) {
         setToolsError(`The tools are not valid JSON: ${(e as Error).message}`);
+        setTab("knowledge");
         return;
       }
     }
@@ -134,81 +158,129 @@ export function AgentForm({
     });
   }
 
+  // A required field on a hidden tab cannot be focused: open its tab so the browser can point at it.
+  function showInvalid(event: FormEvent<HTMLFormElement>) {
+    const el = event.target as HTMLInputElement;
+    const panel = el.closest<HTMLElement>("[data-tab]")?.dataset.tab as Tab | undefined;
+    if (panel && panel !== tab) {
+      setTab(panel);
+      setTimeout(() => el.reportValidity(), 0);
+    }
+  }
+
+  const badges: Partial<Record<Tab, ReactNode>> = {
+    knowledge: kbIds.length > 0 || toolsText.trim() ? <Dot /> : null,
+    analysis: fields.length > 0 ? <span className="text-xs text-muted-foreground tabular-nums">{fields.length}</span> : null,
+  };
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
-      <fieldset disabled={readOnly || pending} className="space-y-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Behaviour</CardTitle>
-            <CardDescription>What the agent is for and how it should talk. Saving creates a new version.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1">
-              <Label htmlFor="name">Name</Label>
-              <Input id="name" name="name" required maxLength={120} defaultValue={initialName} />
-            </div>
-            <div className="space-y-1">
-              <Label>Mode</Label>
-              <div className="flex gap-2">
-                {(["PROMPT", "FLOW"] as const).map((m) => (
-                  <Button key={m} type="button" size="sm" variant={mode === m ? "default" : "outline"} onClick={() => setMode(m)}>
-                    {m === "PROMPT" ? "Free prompt" : "Step-by-step flow"}
-                  </Button>
-                ))}
-              </div>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="prompt">{mode === "FLOW" ? "Tone and background (optional)" : "Prompt"}</Label>
-              <textarea
-                id="prompt"
-                name="prompt"
-                required={mode === "PROMPT"}
-                maxLength={20000}
-                rows={mode === "FLOW" ? 3 : 10}
-                className={fieldClass}
-                defaultValue={initial?.prompt ?? (mode === "FLOW" ? "" : STARTER_PROMPT)}
-              />
-            </div>
-            {mode === "FLOW" && (
+    <form onSubmit={handleSubmit} onInvalidCapture={showInvalid}>
+      <fieldset disabled={readOnly || pending} className="space-y-5">
+        <div className="space-y-1.5">
+          <Label htmlFor="name">Name</Label>
+          <Input id="name" name="name" required maxLength={120} defaultValue={initialName} className="h-10 text-base" />
+        </div>
+
+        <Segmented
+          label="Agent settings"
+          value={tab}
+          onChange={setTab}
+          className="w-full sm:w-auto"
+          options={TABS.map(({ value, label, icon: Icon }) => ({
+            value,
+            label: (
               <>
-                <div className="space-y-1">
-                  <Label htmlFor="call_flow">How the call runs</Label>
-                  <select
-                    id="call_flow"
-                    className={`${fieldClass} h-9 py-0`}
-                    value={callFlow}
-                    onChange={(e) => setCallFlow(e.target.value as AgentConfig["call_flow"])}
-                  >
-                    {CALL_FLOWS.map((c) => (
-                      <option key={c.value} value={c.value}>
-                        {c.label}
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-xs text-muted-foreground">{CALL_FLOWS.find((c) => c.value === callFlow)?.help}</p>
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="flow">Flow (JSON)</Label>
-                  <textarea
-                    id="flow"
-                    rows={16}
-                    spellCheck={false}
-                    className={`${fieldClass} font-mono text-xs`}
-                    value={flowText}
-                    onChange={(e) => setFlowText(e.target.value)}
-                  />
-                  {flowError && <p className="text-xs text-destructive">{flowError}</p>}
-                  <p className="text-xs text-muted-foreground">
-                    Each step has an id, a question, and the pre_id of the step before it plus the pre_tag answers that lead here.
-                    Use {"{name}"}-style placeholders for per-call variables. Set hangup on the last steps. A step tagged
-                    &quot;default&quot; is taken when the answer is not understood.
-                  </p>
-                </div>
+                <Icon className="size-4" /> {label}
               </>
-            )}
-            {mode === "PROMPT" && (
-            <div className="space-y-1">
-              <Label htmlFor="first_message">First message</Label>
+            ),
+            badge: badges[value],
+          }))}
+        />
+
+        <Panel tab="prompt" current={tab}>
+          <Field label="How it talks">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {MODES.map(({ value, title, text, icon: Icon }) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={mode === value}
+                  onClick={() => setMode(value)}
+                  className={cn(
+                    "relative flex gap-3 rounded-xl border p-3.5 text-left transition-colors outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring",
+                    mode === value && "border-primary bg-primary/[0.04] ring-1 ring-primary",
+                  )}
+                >
+                  <Icon className={cn("mt-0.5 size-5 shrink-0", mode === value ? "text-primary" : "text-muted-foreground")} />
+                  <span className="pr-5">
+                    <span className="block text-sm font-semibold">{title}</span>
+                    <span className="block text-xs text-muted-foreground">{text}</span>
+                  </span>
+                  {mode === value && <Check className="absolute top-3 right-3 size-4 text-primary" />}
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field
+            label={mode === "FLOW" ? "Tone and background (optional)" : "Prompt"}
+            htmlFor="prompt"
+            help={mode === "PROMPT" ? "Who the agent is, what the call should achieve, and what to do when it does not know." : undefined}
+          >
+            <textarea
+              id="prompt"
+              name="prompt"
+              required={mode === "PROMPT"}
+              maxLength={20000}
+              rows={mode === "FLOW" ? 3 : 12}
+              className={textareaClass}
+              defaultValue={initial?.prompt ?? (mode === "FLOW" ? "" : STARTER_PROMPT)}
+            />
+          </Field>
+          {mode === "FLOW" && (
+            <>
+              <Field label="How the call runs" htmlFor="call_flow" help={CALL_FLOWS.find((c) => c.value === callFlow)?.help}>
+                <select
+                  id="call_flow"
+                  className={selectClass}
+                  value={callFlow}
+                  onChange={(e) => setCallFlow(e.target.value as AgentConfig["call_flow"])}
+                >
+                  {CALL_FLOWS.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field
+                label="Flow (JSON)"
+                htmlFor="flow"
+                error={flowError}
+                help={
+                  <>
+                    Each step has an id, a question, and the pre_id of the step before it plus the pre_tag answers that lead
+                    here. Use {"{name}"}-style placeholders for per-call variables. Set hangup on the last steps. A step
+                    tagged &quot;default&quot; is taken when the answer is not understood.
+                  </>
+                }
+              >
+                <textarea
+                  id="flow"
+                  rows={18}
+                  spellCheck={false}
+                  className={codeAreaClass}
+                  value={flowText}
+                  onChange={(e) => setFlowText(e.target.value)}
+                />
+              </Field>
+            </>
+          )}
+          {mode === "PROMPT" && (
+            <Field
+              label="First message"
+              htmlFor="first_message"
+              help="Spoken word for word when the call starts. If empty, the agent writes its own greeting on calls it places, and waits for the caller on browser tests and incoming calls."
+            >
               <Input
                 id="first_message"
                 name="first_message"
@@ -216,123 +288,177 @@ export function AgentForm({
                 placeholder="Hello! This is Priya from Acme. Is now a good time?"
                 defaultValue={initial?.first_message ?? ""}
               />
-              <p className="text-xs text-muted-foreground">Spoken word for word when the call starts. If empty, the agent writes its own greeting on calls it places, and waits for the caller on browser tests and incoming calls.</p>
-            </div>
-            )}
-            <div className="space-y-1">
-              <Label htmlFor="language">Language</Label>
-              <select id="language" name="language" className={`${fieldClass} h-9 py-0`} defaultValue={initial?.language ?? "en-IN"}>
+            </Field>
+          )}
+        </Panel>
+
+        <Panel tab="voice" current={tab}>
+          <p className="text-sm text-muted-foreground">Deepgram hears, Groq thinks, Cartesia speaks.</p>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Language" htmlFor="language">
+              <select id="language" name="language" className={selectClass} defaultValue={initial?.language ?? "en-IN"}>
                 {LANGUAGES.map((l) => (
                   <option key={l.value} value={l.value}>
                     {l.label}
                   </option>
                 ))}
               </select>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Voice and models</CardTitle>
-            <CardDescription>Deepgram hears, Groq thinks, Cartesia speaks.</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1">
-              <Label htmlFor="voice">Cartesia voice id</Label>
+            </Field>
+            <Field
+              label="Cartesia voice id"
+              htmlFor="voice"
+              help="Copy a voice id from the Cartesia voice library. Pick a Hindi voice for Hindi or Hinglish."
+            >
               <Input
                 id="voice"
                 name="voice"
                 maxLength={80}
+                className="font-mono text-xs"
                 defaultValue={initial?.tts?.voice ?? "f786b574-daa5-4673-aa0c-cbe3e8534c02"}
               />
-              <p className="text-xs text-muted-foreground">Copy a voice id from the Cartesia voice library. Pick a Hindi voice for Hindi or Hinglish.</p>
-            </div>
-            {!advanced && (
-              <Button type="button" variant="link" className="px-0" onClick={() => setAdvanced(true)}>
-                Show model settings
-              </Button>
-            )}
-            <div className={advanced ? "grid gap-4 sm:grid-cols-2" : "hidden"}>
-              <div className="space-y-1">
-                <Label htmlFor="llm_model">Groq model</Label>
+            </Field>
+          </div>
+          <div className="rounded-xl border">
+            <button
+              type="button"
+              aria-expanded={advanced}
+              onClick={() => setAdvanced(!advanced)}
+              className="flex min-h-11 w-full items-center justify-between rounded-xl px-4 py-3 text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Model settings
+              <span className="text-xs font-normal text-muted-foreground">{advanced ? "Hide" : "Show"}</span>
+            </button>
+            <div className={advanced ? "grid gap-4 border-t p-4 sm:grid-cols-2" : "hidden"}>
+              <Field label="Groq model" htmlFor="llm_model">
                 <Input id="llm_model" name="llm_model" defaultValue={initial?.llm?.model ?? "openai/gpt-oss-20b"} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="temperature">Temperature</Label>
-                <Input id="temperature" name="temperature" type="number" min={0} max={2} step={0.1} defaultValue={initial?.llm?.temperature ?? 0.6} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="stt_model">Deepgram model</Label>
+              </Field>
+              <Field label="Temperature" htmlFor="temperature" help="Lower is steadier, higher is more varied.">
+                <Input
+                  id="temperature"
+                  name="temperature"
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  defaultValue={initial?.llm?.temperature ?? 0.6}
+                />
+              </Field>
+              <Field label="Deepgram model" htmlFor="stt_model">
                 <Input id="stt_model" name="stt_model" defaultValue={initial?.stt?.model ?? "nova-3"} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="tts_model">Cartesia model</Label>
+              </Field>
+              <Field label="Cartesia model" htmlFor="tts_model">
                 <Input id="tts_model" name="tts_model" defaultValue={initial?.tts?.model ?? "sonic-3"} />
-              </div>
+              </Field>
             </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Knowledge and tools</CardTitle>
-            <CardDescription>
-              Let the agent look things up in your documents, call your systems, transfer to a person or end the call.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-1">
-              <Label>Knowledge bases</Label>
-              {kbs?.length === 0 && <p className="text-xs text-muted-foreground">Create one on the Knowledge page first.</p>}
-              {kbs?.map((kb) => (
-                <label key={kb.id} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="checkbox"
-                    checked={kbIds.includes(kb.id)}
-                    onChange={(e) => setKbIds(e.target.checked ? [...kbIds, kb.id] : kbIds.filter((id) => id !== kb.id))}
-                  />
-                  {kb.name}
-                </label>
-              ))}
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="tools">Tools (JSON list)</Label>
-              <textarea
-                id="tools"
-                rows={10}
-                spellCheck={false}
-                className={`${fieldClass} font-mono text-xs`}
-                value={toolsText}
-                placeholder={TOOLS_EXAMPLE}
-                onChange={(e) => setToolsText(e.target.value)}
-              />
-              {toolsError && <p className="text-xs text-destructive">{toolsError}</p>}
-              <p className="text-xs text-muted-foreground">
-                Types: webhook (we call your URL), transfer, end_call, db_lookup (read-only SELECT; owners and admins only).
-                Secret values are stored encrypted and shown as ******** afterwards; leave them as they are to keep them.
+          </div>
+        </Panel>
+
+        <Panel tab="knowledge" current={tab}>
+          <Field label="Knowledge bases" help="The agent searches these when a caller asks something the prompt does not cover.">
+            {kbs?.length === 0 ? (
+              <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+                No knowledge bases yet.{" "}
+                <Link href={`/orgs/${orgId}/knowledge`} className="font-medium text-primary hover:underline">
+                  Create one
+                </Link>
               </p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">After the call</CardTitle>
-            <CardDescription>
-              Every call gets a summary and an outcome. Add fields to pull specific answers out of the conversation; they
-              appear on the call page, in the API and in webhooks.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <AnalysisFieldsEditor value={fields} onChange={setFields} />
-          </CardContent>
-        </Card>
+            ) : (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {kbs?.map((kb) => {
+                  const on = kbIds.includes(kb.id);
+                  return (
+                    <label
+                      key={kb.id}
+                      className={cn(
+                        "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-2.5 text-sm transition-colors hover:bg-muted/50 has-focus-visible:ring-2 has-focus-visible:ring-ring",
+                        on && "border-primary bg-primary/[0.04]",
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={on}
+                        onChange={(e) => setKbIds(e.target.checked ? [...kbIds, kb.id] : kbIds.filter((id) => id !== kb.id))}
+                      />
+                      <Library className="size-4 text-muted-foreground" />
+                      <span className="truncate font-medium">{kb.name}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            )}
+          </Field>
+          <Field
+            label="Tools (JSON list)"
+            htmlFor="tools"
+            error={toolsError}
+            help="Types: webhook (we call your URL), transfer, end_call, db_lookup (read-only SELECT; owners and admins only). Secret values are stored encrypted and shown as ******** afterwards; leave them as they are to keep them."
+          >
+            <textarea
+              id="tools"
+              rows={14}
+              spellCheck={false}
+              className={codeAreaClass}
+              value={toolsText}
+              placeholder={TOOLS_EXAMPLE}
+              onChange={(e) => setToolsText(e.target.value)}
+            />
+          </Field>
+        </Panel>
+
+        <Panel tab="analysis" current={tab}>
+          <p className="text-sm text-muted-foreground">
+            Every call gets a summary and an outcome. Add fields to pull specific answers out of the conversation; they appear
+            on the call page, in the API and in webhooks.
+          </p>
+          <AnalysisFieldsEditor value={fields} onChange={setFields} />
+        </Panel>
       </fieldset>
 
       {!readOnly && (
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : submitLabel}
-        </Button>
+        <div className="sticky bottom-0 z-10 mt-6 flex flex-wrap items-center justify-between gap-3 border-t bg-background/90 py-3 backdrop-blur">
+          <span className="text-sm text-muted-foreground">{saveHint}</span>
+          <Button type="submit" size="lg" disabled={pending}>
+            {pending && <Loader2 className="animate-spin" />}
+            {pending ? "Saving…" : submitLabel}
+          </Button>
+        </div>
       )}
     </form>
   );
+}
+
+function Panel({ tab, current, children }: { tab: Tab; current: Tab; children: ReactNode }) {
+  return (
+    <Card data-tab={tab} role="tabpanel" className={tab !== current ? "hidden" : undefined}>
+      <CardContent className="space-y-5">{children}</CardContent>
+    </Card>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  help,
+  error,
+  children,
+}: {
+  label: string;
+  htmlFor?: string;
+  help?: ReactNode;
+  error?: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={htmlFor}>{label}</Label>
+      {children}
+      {error && <p className="text-xs font-medium text-destructive">{error}</p>}
+      {help && <p className="text-xs leading-relaxed text-muted-foreground">{help}</p>}
+    </div>
+  );
+}
+
+function Dot() {
+  return <span className="size-1.5 rounded-full bg-primary" aria-label="in use" />;
 }

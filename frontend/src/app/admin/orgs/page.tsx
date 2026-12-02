@@ -6,13 +6,15 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/shell/app-shell";
-import { Badge } from "@/components/ui/badge";
+import { StatusPill } from "@/components/calls/call-status";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, unwrap, type Schemas } from "@/lib/api/client";
+import { timeAgo } from "@/lib/format";
 import { useMe } from "@/lib/hooks";
 
 function slugify(name: string) {
@@ -25,6 +27,7 @@ function slugify(name: string) {
 
 export default function AdminOrgsPage() {
   const { data: me } = useMe();
+  const confirm = useConfirm();
   const qc = useQueryClient();
   const [slug, setSlug] = useState("");
   const [formKey, setFormKey] = useState(0);
@@ -79,7 +82,7 @@ export default function AdminOrgsPage() {
 
       <Card className="mb-6">
         <CardHeader>
-          <CardTitle className="text-base">New organization</CardTitle>
+          <CardTitle className="font-heading text-base">New organization</CardTitle>
           <CardDescription>If the owner has no account yet, give an initial password (8+ characters).</CardDescription>
         </CardHeader>
         <CardContent>
@@ -117,11 +120,11 @@ export default function AdminOrgsPage() {
         </CardContent>
       </Card>
 
-      <Card>
+      <Card className="overflow-hidden p-0">
         <Table>
           <TableHeader>
-            <TableRow>
-              <TableHead>Name</TableHead>
+            <TableRow className="bg-muted/40 hover:bg-muted/40">
+              <TableHead className="pl-4">Name</TableHead>
               <TableHead>Slug</TableHead>
               <TableHead>Concurrent calls</TableHead>
               <TableHead>Status</TableHead>
@@ -132,24 +135,33 @@ export default function AdminOrgsPage() {
           <TableBody>
             {orgs?.map((o) => (
               <TableRow key={o.id}>
-                <TableCell>
-                  <Link href={`/orgs/${o.id}`} className="font-medium hover:underline">
+                <TableCell className="pl-4">
+                  <Link href={`/orgs/${o.id}`} className="font-medium hover:text-primary">
                     {o.name}
                   </Link>
                 </TableCell>
                 <TableCell className="font-mono text-xs">{o.slug}</TableCell>
                 <TableCell>{o.concurrency_limit}</TableCell>
                 <TableCell>
-                  <Badge variant={o.status === "ACTIVE" ? "secondary" : "outline"}>{o.status}</Badge>
+                  <StatusPill tone={o.status === "ACTIVE" ? "success" : "danger"}>{o.status === "ACTIVE" ? "Active" : "Suspended"}</StatusPill>
                 </TableCell>
-                <TableCell>{new Date(o.created_at).toLocaleDateString()}</TableCell>
+                <TableCell className="text-muted-foreground">{timeAgo(o.created_at)}</TableCell>
                 <TableCell>
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() =>
-                      setStatus.mutate({ id: o.id, status: o.status === "ACTIVE" ? "SUSPENDED" : "ACTIVE" })
-                    }
+                    disabled={setStatus.isPending}
+                    onClick={async () => {
+                      if (o.status !== "ACTIVE") return setStatus.mutate({ id: o.id, status: "ACTIVE" });
+                      if (
+                        await confirm({
+                          title: `Suspend ${o.name}?`,
+                          description: "Its members and API keys are refused, incoming calls are rejected and its campaigns stop dialling. Activate it again at any time.",
+                          action: "Suspend",
+                        })
+                      )
+                        setStatus.mutate({ id: o.id, status: "SUSPENDED" });
+                    }}
                   >
                     {o.status === "ACTIVE" ? "Suspend" : "Activate"}
                   </Button>

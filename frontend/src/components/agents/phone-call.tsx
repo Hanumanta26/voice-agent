@@ -52,16 +52,18 @@ export function PhoneCall({ orgId, agentId, disabled }: { orgId: string; agentId
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Call a phone</CardTitle>
+        <CardTitle className="flex items-center gap-2 font-heading text-base">
+          <PhoneOutgoing className="size-4 text-primary" /> Call a phone
+        </CardTitle>
         <CardDescription>The agent rings this mobile from our Jio line and speaks first when it is answered.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={onSubmit} className="flex flex-wrap items-end gap-3">
           <div className="min-w-48 flex-1 space-y-1">
             <Label htmlFor="to_number">Mobile number</Label>
-            <Input id="to_number" name="to_number" inputMode="tel" placeholder="98765 43210" required />
+            <Input id="to_number" name="to_number" inputMode="tel" placeholder="98765 43210" required className="h-10 font-mono" />
           </div>
-          <Button type="submit" disabled={disabled || call.isPending}>
+          <Button type="submit" size="lg" disabled={disabled || call.isPending}>
             <PhoneOutgoing className="size-4" /> {call.isPending ? "Dialling…" : "Call"}
           </Button>
         </form>
