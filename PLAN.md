@@ -282,14 +282,14 @@ passes.
   open: try it on a real call, the visual canvas stays out of v1)
 - [x] Public `/v1/calls` API, signed webhooks, post-call fields per agent (idempotency keys, `{variables}`,
   cancel, summary + outcome + per-agent fields via Groq, HMAC-signed `call.completed` with retries; guide in
-  `backend/docs/api.md`. Jobs run in the API process for now and move to the Arq worker with campaigns)
+  `backend/docs/api.md`. Analysis and webhook delivery run in the Arq worker)
 
 **Gate:** an outside developer places a flow call and gets results by webhook.
 
 ### Phase 3 · Campaigns and usage — est. 3 weeks
 
-- [x] CSV upload with variables, calling-hours window, retries, DND list (consent flag per contact; dialer runs
-  in the API job loop, not yet in the Arq worker)
+- [x] CSV upload with variables, calling-hours window, retries, DND list (consent flag per contact; the dialer runs
+  in the Arq worker, `python -m app.workers`, with Redis as its queue)
 - [x] Per-org concurrency limit, pause and resume, live progress
 - [x] Minutes and cost per call, usage page per org (cost is an estimate from per-minute rates in the settings)
 

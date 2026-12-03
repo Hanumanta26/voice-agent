@@ -33,9 +33,9 @@ the dump.
 
 ## Disaster recovery
 
-1. Stop the API and worker so nothing writes: `docker compose -f infra/docker-compose.yml stop api agent`.
+1. Stop the API and worker so nothing writes: `docker compose -f infra/docker-compose.yml stop api worker agent`.
 2. Restore the newest good dump into a new database with `restore.sh` (above).
-3. Point the API at it: set `DATABASE_URL` in `.env` to the new database name, then `docker compose ... up -d api agent`.
+3. Point the API at it: set `DATABASE_URL` in `.env` to the new database name, then `docker compose ... up -d api worker agent`.
    Alembic runs on start, so a dump from an older release is brought up to date.
 4. Place one test call and open the call page. Then rename or drop the old database when you are sure.
 

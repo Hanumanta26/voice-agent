@@ -25,6 +25,19 @@ services:
       retries: 20
     restart: unless-stopped
 
+  # Queue for the job worker, and where it leaves heartbeats for the API. Nothing in it needs to survive a restart.
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   livekit:
     image: livekit/livekit-server:v1.13.10
     command: ["--config", "/etc/livekit.yaml", "--node-ip", "${LIVEKIT_NODE_IP:-127.0.0.1}"]
@@ -42,7 +55,7 @@ services:
   api:
     build: ../backend/api
     image: ${API_IMAGE:-vap-api:local}
-    environment:
+    environment: &api-env
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vap}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vap}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (32+ chars)}
       CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost:3000}
@@ -56,11 +69,27 @@ services:
       LIVEKIT_SIP_CALLER_NUMBER: ${LIVEKIT_SIP_CALLER_NUMBER:-}
       # Post-call analysis; the same Groq key the agent uses.
       GROQ_API_KEY: ${GROQ_API_KEY:-}
+      REDIS_URL: redis://redis:6379/0
     depends_on:
       postgres:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${API_PORT:-8100}:8000"
+    restart: unless-stopped
+
+  # Background jobs (Arq): campaign dialler, post-call analysis, webhook delivery, retention purge.
+  # Same image and settings as the API; the API container runs the migrations.
+  worker:
+    image: ${API_IMAGE:-vap-api:local}
+    command: ["python", "-m", "app.workers"]
+    environment: *api-env
+    depends_on:
+      api:
+        condition: service_started
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   agent:

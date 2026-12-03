@@ -1,17 +1,16 @@
 """GET /metrics in Prometheus text format, for the alert rules in infra/alerts."""
 
+import time
 from datetime import timedelta
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core import job_heartbeat
 from app.core.db import utcnow
 from app.models.call import FINAL_STATUSES, Call, CallStatus
 from app.models.campaign import Campaign, CampaignStatus, Contact, ContactStatus
 from app.models.webhook import WebhookDelivery
-
-# Set by the job loop after each successful pass, so an alert can fire when it stops.
-last_job_success: float = 0.0
 
 
 async def render(session: AsyncSession) -> str:
@@ -55,12 +54,20 @@ async def render(session: AsyncSession) -> str:
         select(func.count()).select_from(Contact).where(Contact.status == ContactStatus.PENDING)
     )
     gauge("vap_contacts_pending", "Campaign contacts waiting to be called", waiting or 0)
-    if last_job_success:
-        import time
-
-        gauge(
-            "vap_jobs_seconds_since_success",
-            "Seconds since the background job loop last finished a pass",
-            round(time.time() - last_job_success, 1),
-        )
+    # Heartbeats the Arq worker leaves in Redis, one series per frequent job.
+    try:
+        beats = await job_heartbeat.read() or {}
+    except job_heartbeat.RedisUnavailable:
+        beats = {}
+        gauge("vap_redis_up", "Whether the API can reach Redis (the job worker's queue)", 0)
+    else:
+        gauge("vap_redis_up", "Whether the API can reach Redis (the job worker's queue)", 1)
+    for job in job_heartbeat.FREQUENT_JOBS:
+        if job in beats:
+            gauge(
+                "vap_jobs_seconds_since_success",
+                "Seconds since the job worker last finished this job",
+                round(time.time() - beats[job], 1),
+                f'{{job="{job}"}}',
+            )
     return "\n".join(lines) + "\n"

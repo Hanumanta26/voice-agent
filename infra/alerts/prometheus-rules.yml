@@ -16,8 +16,16 @@ groups:
         for: 2m
         labels: { severity: page }
         annotations:
-          summary: "The job loop has not finished a pass for {{ $value }}s"
-          description: "Post-call analysis, webhook delivery and the campaign dialler all run in it. Check the API logs."
+          summary: "Job {{ $labels.job }} has not finished for {{ $value }}s"
+          description: "Post-call analysis, webhook delivery and the campaign dialler run in the job worker. Check the worker logs and Redis."
+
+      - alert: RedisDown
+        expr: vap_redis_up == 0
+        for: 2m
+        labels: { severity: page }
+        annotations:
+          summary: "The API cannot reach Redis"
+          description: "The job worker uses Redis as its queue, so no calls are dialled, analysed or reported by webhook."
 
       - alert: CallsStuckQueued
         expr: vap_calls_stuck_queued > 0

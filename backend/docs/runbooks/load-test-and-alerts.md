@@ -38,11 +38,12 @@ internet (Caddy should not proxy it). Scrape it as job `vap-api` and load `infra
 | Alert | Means | First thing to check |
 | --- | --- | --- |
 | ApiDown | Prometheus cannot reach the API | `docker compose ps`, API logs |
-| BackgroundJobsStalled | The job loop stopped | API logs: an exception loop, or the database is down |
+| BackgroundJobsStalled | A job in the worker stopped finishing (`job` label) | Worker logs (`docker compose logs worker`): an exception loop, the database is down, or the worker is not running |
+| RedisDown | The API cannot reach Redis | `docker compose ps redis`; the worker cannot run without it |
 | CallsStuckQueued | The voice agent never joined a room | Agent container running? `LIVEKIT_*` and `AGENT_SECRET` match? |
 | CallsNotFinalized | Calls end but are not analysed | `GROQ_API_KEY`, Groq status |
 | WebhooksFailingForGood | A customer endpoint rejects or is down | Console, Developers, deliveries |
-| WebhookBacklog | Deliveries piling up | Slow customer endpoint, or the job loop is behind |
+| WebhookBacklog | Deliveries piling up | Slow customer endpoint, or the worker is behind |
 | CampaignStuck | A campaign is running but nothing is dialled | Calling hours, org call limit, SIP trunk |
 
 Page for the first three, ticket for the rest. Tune the thresholds after the first pilot week.

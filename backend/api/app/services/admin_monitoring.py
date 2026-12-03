@@ -16,7 +16,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import metrics as prom
+from app.core import job_heartbeat
 from app.core.config import get_settings
 from app.core.db import utcnow
 from app.models.agent import Agent
@@ -337,14 +337,13 @@ async def _attention(
     p95: float | None,
 ) -> list[AttentionItem]:
     items: list[AttentionItem] = []
-    settings = get_settings()
-    if settings.jobs_enabled and prom.last_job_success and time.time() - prom.last_job_success > 60:
+    if (await _jobs_check()).status == "down":
         items.append(
             AttentionItem(
                 severity="critical",
                 kind="jobs_stalled",
                 title="Background jobs have stopped",
-                detail="Post-call analysis, webhooks and campaign dialling are not running.",
+                detail="Post-call analysis, webhooks and campaign dialling are not running. Check the job worker.",
                 href="/admin/health",
             )
         )
@@ -439,6 +438,28 @@ async def _timed[T](aw: Awaitable[T]) -> tuple[T, float]:
     return result, round((time.perf_counter() - started) * 1000, 1)
 
 
+async def _jobs_check() -> HealthCheck:
+    """The Arq worker's state, from the heartbeats it leaves in Redis after each job."""
+
+    def check(status: CheckStatus, detail: str) -> HealthCheck:
+        return HealthCheck(key="jobs", label="Background jobs", group="jobs", status=status, detail=detail)
+
+    try:
+        beats = await job_heartbeat.read()
+    except job_heartbeat.RedisUnavailable:
+        return check("down", "Redis is unreachable, so the job worker cannot run")
+    if beats is None:
+        return check("off", "No Redis configured: the job worker is not set up")
+    worst = job_heartbeat.stalest(beats)
+    if worst is None:
+        return check("warn", "No job has finished yet. Is the worker running (python -m app.workers)?")
+    job, age = worst
+    status: CheckStatus = "ok" if age < 15 else "warn" if age < 60 else "down"
+    if age == float("inf"):
+        return check("down", f"Job {job} has never finished")
+    return check(status, f"Last run {age:.0f} s ago" if status == "ok" else f"Job {job} last finished {age:.0f} s ago")
+
+
 async def health(session: AsyncSession) -> HealthOut:
     s = get_settings()
     now = utcnow()
@@ -511,24 +532,7 @@ async def health(session: AsyncSession) -> HealthOut:
         )
     )
 
-    if not s.jobs_enabled:
-        checks.append(
-            HealthCheck(
-                key="jobs", label="Background jobs", group="jobs", status="off", detail="Disabled in this process"
-            )
-        )
-    elif not prom.last_job_success:
-        checks.append(
-            HealthCheck(key="jobs", label="Background jobs", group="jobs", status="warn", detail="No run finished yet")
-        )
-    else:
-        age = time.time() - prom.last_job_success
-        job_status: CheckStatus = "ok" if age < 15 else "warn" if age < 60 else "down"
-        checks.append(
-            HealthCheck(
-                key="jobs", label="Background jobs", group="jobs", status=job_status, detail=f"Last run {age:.0f} s ago"
-            )
-        )
+    checks.append(await _jobs_check())
 
     unfinalized = await session.scalar(
         select(func.count())

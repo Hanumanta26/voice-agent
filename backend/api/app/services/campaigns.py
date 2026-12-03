@@ -1,6 +1,6 @@
 """Campaign lifecycle, contact import, and the dialer.
 
-The dialer is `tick()`: it runs in the background job loop. It is safe to run in several API processes because
+The dialer is `tick()`: the Arq worker runs it every few seconds. It is safe to run in several workers because
 contacts are claimed with SKIP LOCKED and flipped to CALLING in the same transaction.
 """
 

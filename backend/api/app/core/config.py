@@ -51,9 +51,10 @@ class Settings(BaseSettings):
     # Post-call analysis (summary, outcome, per-agent fields) through Groq's OpenAI-compatible API.
     groq_api_key: str = ""
     analysis_model: str = "openai/gpt-oss-20b"
-    # Background jobs inside the API process: post-call analysis and webhook delivery. Off in tests.
-    jobs_enabled: bool = True
-    jobs_interval_s: float = 3.0
+    # Background jobs (dialer, post-call analysis, webhook delivery) run in the Arq worker: `python -m app.workers`.
+    # Redis is its queue; the API reads the worker's heartbeats from it. Empty = no worker (tests).
+    redis_url: str = "redis://127.0.0.1:6379/0"
+    jobs_interval_s: int = 3
     webhook_timeout_s: float = 10.0
 
     # Knowledge base embeddings: OpenAI when a key is set, otherwise a local hashed bag-of-words.
@@ -82,6 +83,8 @@ class Settings(BaseSettings):
             problems.append("AGENT_SECRET must be set to at least 24 characters")
         if self.allow_private_urls:
             problems.append("ALLOW_PRIVATE_URLS must be false")
+        if not self.redis_url:
+            problems.append("REDIS_URL must be set (the job worker needs it)")
         if problems:
             raise ValueError("unsafe production settings: " + "; ".join(problems))
         return self

@@ -44,8 +44,8 @@ Open http://localhost:3000 and sign in. API docs: http://localhost:8100/docs.
 
 ## Run for development
 
-Needs Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 24, and Postgres
-(the compose `postgres` service is enough: `docker compose -f infra/docker-compose.yml --env-file .env up -d postgres`).
+Needs Python 3.12+ with [uv](https://docs.astral.sh/uv/), Node 24, Postgres and Redis
+(the compose services are enough: `docker compose -f infra/docker-compose.yml --env-file .env up -d postgres redis`).
 
 Configuration is two files: the repo-root `.env` for the whole backend (compose, API and agent all
 read it) and `frontend/.env.local` for the console.
@@ -59,6 +59,10 @@ uv sync
 uv run alembic upgrade head
 uv run python -m app.cli create-admin --email you@company.com --password 'a-long-password'
 uv run uvicorn app.main:app --reload --port 8100
+
+# Job worker (another terminal): campaign dialler, post-call analysis, webhooks, retention
+cd backend/api
+uv run python -m app.workers
 
 # Voice: LiveKit server (ws://localhost:7880) + agent runtime
 docker compose -f infra/docker-compose.yml --env-file .env up -d livekit

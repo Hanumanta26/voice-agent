@@ -135,4 +135,12 @@ def test_prod_refuses_unsafe_settings() -> None:
         Settings(environment="prod", jwt_secret="x" * 40, agent_secret="short")
     with pytest.raises(ValidationError, match="ALLOW_PRIVATE_URLS"):
         Settings(environment="prod", jwt_secret="x" * 40, agent_secret="a" * 30, allow_private_urls=True)
-    Settings(environment="prod", jwt_secret="x" * 40, agent_secret="a" * 30, allow_private_urls=False)
+    with pytest.raises(ValidationError, match="REDIS_URL"):
+        Settings(environment="prod", jwt_secret="x" * 40, agent_secret="a" * 30, redis_url="")
+    Settings(
+        environment="prod",
+        jwt_secret="x" * 40,
+        agent_secret="a" * 30,
+        allow_private_urls=False,
+        redis_url="redis://redis:6379/0",
+    )
