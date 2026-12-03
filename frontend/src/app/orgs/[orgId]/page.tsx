@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Bot, KeyRound, PhoneCall, Radio, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -11,10 +10,13 @@ import { EmptyState, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api, unwrap } from "@/lib/api/client";
-import { humanize, percent, timeAgo } from "@/lib/format";
+import { humanize, percent } from "@/lib/format";
 import { useMyRole, useOrgId } from "@/lib/hooks";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
+import { useOrg } from "@/lib/queries/org";
+import { useCallAnalytics, useRecentCalls } from "@/lib/queries/calls";
+import { useAgents } from "@/lib/queries/agents";
 
 const PERIODS = [7, 30, 90] as const;
 const NEXT_STEPS = [
@@ -33,28 +35,12 @@ export default function OrgDashboard() {
   const role = useMyRole(orgId);
   const [days, setDays] = useState<number>(30);
 
-  const { data: org } = useQuery({
-    queryKey: ["org", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}", { params: { path: { org_id: orgId } } })),
-  });
-  const summary = (d: number) => ({
-    queryKey: ["analytics", orgId, d],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls/analytics/summary", { params: { path: { org_id: orgId }, query: { days: d } } })),
-  });
-  const { data: stats, isLoading } = useQuery(summary(days));
+  const { data: org } = useOrg(orgId);
+  const { data: stats, isLoading } = useCallAnalytics(orgId, days);
   // Twice the period, so the previous period is the difference.
-  const { data: wide } = useQuery(summary(days * 2));
-  const { data: calls } = useQuery({
-    queryKey: ["calls", orgId, "recent"],
-    refetchInterval: 10_000,
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { limit: 50 } } })),
-  });
-  const { data: agents } = useQuery({
-    queryKey: ["agents", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents", { params: { path: { org_id: orgId } } })),
-  });
+  const { data: wide } = useCallAnalytics(orgId, days * 2);
+  const { data: calls } = useRecentCalls(orgId);
+  const { data: agents } = useAgents(orgId);
   const agentName = (id: string | null) => agents?.find((a) => a.id === id)?.name ?? "Deleted agent";
 
   const live = calls?.filter((c) => LIVE_STATUSES.has(c.status)) ?? [];
@@ -222,7 +208,7 @@ export default function OrgDashboard() {
                           <span className="row-span-2 sm:row-span-1">
                             <CallStatusBadge status={c.status} />
                           </span>
-                          <span className="text-xs text-muted-foreground sm:hidden">{timeAgo(c.created_at)}</span>
+                          <span className="text-xs text-muted-foreground sm:hidden"><TimeAgo date={c.created_at} /></span>
                         </Link>
                       </li>
                     ))}

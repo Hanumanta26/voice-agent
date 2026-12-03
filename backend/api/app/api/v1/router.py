@@ -3,6 +3,7 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
+    admin,
     agents,
     auth,
     calls,
@@ -35,3 +36,4 @@ api_router.include_router(campaigns.router)
 api_router.include_router(campaigns.dnd_router)
 api_router.include_router(usage.router)
 api_router.include_router(knowledge.router)
+api_router.include_router(admin.router)  # platform admins only

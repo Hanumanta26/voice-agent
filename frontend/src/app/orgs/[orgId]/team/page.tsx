@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Trash2, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -16,9 +16,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ROLES, api, unwrap, type Role } from "@/lib/api/client";
-import { timeAgo } from "@/lib/format";
 import { useMe, useMyRole, useOrgId } from "@/lib/hooks";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
+import { useMembers } from "@/lib/queries/org";
+import { qk } from "@/lib/queries/keys";
 
 export const ROLE_INFO: Record<Role, { label: string; text: string; className: string }> = {
   OWNER: { label: "Owner", text: "Everything, including billing and removing admins.", className: "bg-primary/12 text-primary" },
@@ -52,11 +54,8 @@ export default function TeamPage() {
   const [adding, setAdding] = useState(false);
   const [newRole, setNewRole] = useState<Role>("VIEWER");
 
-  const { data: members, isLoading } = useQuery({
-    queryKey: ["members", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/members", { params: { path } })),
-  });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["members", orgId] });
+  const { data: members, isLoading } = useMembers(orgId);
+  const refresh = () => qc.invalidateQueries({ queryKey: qk.org.members(orgId) });
 
   const add = useMutation({
     mutationFn: async (body: { email: string; full_name: string; role: Role; password?: string }) =>
@@ -203,7 +202,7 @@ export default function TeamPage() {
                     {you && <span className="ml-2 text-xs font-normal text-muted-foreground">(you)</span>}
                   </p>
                   <p className="truncate text-sm text-muted-foreground">
-                    {m.full_name ? `${m.email} · ` : ""}joined {timeAgo(m.joined_at)}
+                    {m.full_name ? `${m.email} · ` : ""}joined <TimeAgo date={m.joined_at} />
                   </p>
                 </div>
                 {editable ? (

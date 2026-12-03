@@ -11,7 +11,9 @@ export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(
     () =>
       new QueryClient({
-        defaultOptions: { queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: false } },
+        // Data is "fresh" for 10 s (navigating back and forth does not refetch). After that it reloads when the
+        // tab becomes visible again; pages that change while you watch also poll (see lib/refresh.ts).
+        defaultOptions: { queries: { staleTime: 10_000, retry: 1, refetchOnWindowFocus: true } },
       }),
   );
   return (

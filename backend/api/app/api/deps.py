@@ -29,12 +29,14 @@ async def get_current_user(
 ) -> User:
     if creds is None:
         raise _unauthorized()
-    user_id = decode_token(creds.credentials, "access")
-    if user_id is None:
+    claims = decode_token(creds.credentials, "access")
+    if claims is None:
         raise _unauthorized("Invalid or expired token")
-    user = await session.get(User, user_id)
+    user = await session.get(User, claims.user_id)
     if user is None or not user.is_active:
         raise _unauthorized("User not found or disabled")
+    if claims.version != user.token_version:
+        raise _unauthorized("Signed out. Please sign in again")
     return user
 
 
@@ -66,7 +68,7 @@ def require_org_role(*allowed: Role) -> Callable[..., Coroutine[Any, Any, OrgCon
 
     async def dependency(org_id: uuid.UUID, session: SessionDep, user: CurrentUser) -> OrgContext:
         org = await session.get(Organization, org_id)
-        if org is None:
+        if org is None or (org.deleted_at is not None and not user.is_platform_admin):
             raise HTTPException(status.HTTP_404_NOT_FOUND, "Organization not found")
         if user.is_platform_admin:
             return OrgContext(org=org, user=user, role=Role.OWNER)

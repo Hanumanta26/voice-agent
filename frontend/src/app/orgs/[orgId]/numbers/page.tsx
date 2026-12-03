@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Phone, PhoneIncoming } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -10,9 +10,13 @@ import { EmptyState, PageHeader } from "@/components/shell/app-shell";
 import { selectClass } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap, type Call } from "@/lib/api/client";
-import { timeAgo } from "@/lib/format";
 import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
+import { useOrgNumbers } from "@/lib/queries/numbers";
+import { useAgents } from "@/lib/queries/agents";
+import { useCalls } from "@/lib/queries/calls";
+import { qk } from "@/lib/queries/keys";
 
 export default function NumbersPage() {
   const orgId = useOrgId()!;
@@ -21,19 +25,9 @@ export default function NumbersPage() {
   const qc = useQueryClient();
   const path = { org_id: orgId };
 
-  const { data: numbers, isLoading } = useQuery({
-    queryKey: ["numbers", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/phone-numbers", { params: { path } })),
-  });
-  const { data: agents } = useQuery({
-    queryKey: ["agents", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents", { params: { path } })),
-  });
-  const { data: calls } = useQuery({
-    queryKey: ["calls", orgId, "list"],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path, query: { limit: 500 } } })),
-  });
+  const { data: numbers, isLoading } = useOrgNumbers(orgId);
+  const { data: agents } = useAgents(orgId);
+  const { data: calls } = useCalls(orgId);
 
   // Newest first, so the first inbound call seen for a number is its latest.
   const lastInbound = new Map<string, Call>();
@@ -54,7 +48,7 @@ export default function NumbersPage() {
       ),
     onSuccess: (n) => {
       toast.success(n.inbound_agent_id ? `${n.e164} is now answered by the agent` : `Calls to ${n.e164} are now rejected`);
-      qc.invalidateQueries({ queryKey: ["numbers", orgId] });
+      qc.invalidateQueries({ queryKey: qk.numbers.list(orgId) });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -132,7 +126,7 @@ export default function NumbersPage() {
                 {last ? (
                   <>
                     <span className="text-muted-foreground">
-                      Last call {timeAgo(last.created_at)}
+                      Last call <TimeAgo date={last.created_at} />
                       {last.from_number && <span className="font-mono"> from {last.from_number}</span>}
                     </span>
                     <Link

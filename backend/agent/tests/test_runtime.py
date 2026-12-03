@@ -72,6 +72,15 @@ async def test_reporter_sends_events_in_order() -> None:
 
 def test_latency_summary_empty() -> None:
     assert LatencyTracker().summary()["avg_reply_ms"] is None
+    assert LatencyTracker().summary()["reply_samples_ms"] == []
+
+
+def test_latency_turn_samples_add_up_per_turn() -> None:
+    tracker = LatencyTracker()
+    tracker.eou = [0.3, 0.4]
+    tracker.llm_ttft = [0.5, 0.6, 0.2]  # third turn has no matching EOU/TTS metric yet
+    tracker.tts_ttfb = [0.2, 0.25]
+    assert tracker.summary()["reply_samples_ms"] == [1000, 1250, 200]
 
 
 @pytest.mark.parametrize(

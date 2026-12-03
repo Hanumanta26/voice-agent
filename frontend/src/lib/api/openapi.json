@@ -137,6 +137,53 @@
         }
       }
     },
+    "/v1/auth/change-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Change Password",
+        "description": "Set a new password. Other devices are signed out; the response holds fresh tokens for this one.",
+        "operationId": "change_password_v1_auth_change_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/auth/me": {
       "get": {
         "tags": [
@@ -4263,10 +4310,2313 @@
           }
         }
       }
+    },
+    "/v1/admin/overview": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Overview",
+        "description": "Command center: live calls, the last 24 hours against the 24 before, busiest organizations, what needs a look.",
+        "operationId": "overview_v1_admin_overview_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/health": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Health",
+        "description": "Checks every dependency the calling service needs, with response times.",
+        "operationId": "health_v1_admin_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/live-calls": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Live Calls",
+        "description": "Every call not yet finished, across all organizations, with each organization's line usage.",
+        "operationId": "live_calls_v1_admin_live_calls_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiveCallsOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/calls": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Call Log",
+        "description": "Calls across all organizations. Phone numbers are masked to their last 4 digits.",
+        "operationId": "call_log_v1_admin_calls_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CallStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "direction",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CallDirection"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Direction"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/calls/{call_id}/hangup": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Hangup",
+        "description": "Force a call to end (removes everyone from its room). The reason is kept in the audit log.",
+        "operationId": "hangup_v1_admin_calls__call_id__hangup_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "call_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Call Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminCall"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/quality": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Quality",
+        "description": "How the calls sound: reply latency per turn, outcomes, failure reasons, agent join time, worst agents.",
+        "operationId": "quality_v1_admin_quality_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "include_web",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Include Web"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QualityOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/orgs": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "List Orgs",
+        "description": "Every organization with its size, activity, spend and health.",
+        "operationId": "list_orgs_v1_admin_orgs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/OrgStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "deleted",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Deleted"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminOrgRow"
+                  },
+                  "title": "Response List Orgs V1 Admin Orgs Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/orgs/{org_id}": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Org Detail",
+        "description": "Org 360: everything about one customer on one page.",
+        "operationId": "org_detail_v1_admin_orgs__org_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOrgDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Delete Org",
+        "description": "Soft delete: hidden and suspended at once, erased for good after 30 days unless restored.",
+        "operationId": "delete_org_v1_admin_orgs__org_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrgDelete"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/orgs/{org_id}/restore": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Restore Org",
+        "description": "Bring back a deleted organization (it stays suspended until activated).",
+        "operationId": "restore_org_v1_admin_orgs__org_id__restore_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrgOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "List Users",
+        "description": "Every user across all organizations.",
+        "operationId": "list_users_v1_admin_users_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "name": "filter",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(admins|disabled|locked|must_change)$"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Filter"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Create User",
+        "description": "Create a user with a one-time password (shown once). They must choose their own at the first sign-in.",
+        "operationId": "create_user_v1_admin_users_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TempPassword"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users/{user_id}": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "User Detail",
+        "operationId": "user_detail_v1_admin_users__user_id__get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetail"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users/{user_id}/disable": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Disable User",
+        "description": "Block sign-in and end every session of this user.",
+        "operationId": "disable_user_v1_admin_users__user_id__disable_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users/{user_id}/enable": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Enable User",
+        "operationId": "enable_user_v1_admin_users__user_id__enable_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users/{user_id}/unlock": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Unlock User",
+        "description": "Clear a lock set after too many failed sign-ins.",
+        "operationId": "unlock_user_v1_admin_users__user_id__unlock_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users/{user_id}/sign-out": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Sign Out User",
+        "description": "End every session of this user on every device.",
+        "operationId": "sign_out_user_v1_admin_users__user_id__sign_out_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users/{user_id}/reset-password": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Reset Password",
+        "description": "Set a one-time password (shown once) and end every session. The user must choose a new one at sign-in.",
+        "operationId": "reset_password_v1_admin_users__user_id__reset_password_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TempPassword"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/users/{user_id}/platform-admin": {
+      "put": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Set Platform Admin",
+        "description": "Grant or remove platform admin access. The last active admin cannot be removed.",
+        "operationId": "set_platform_admin_v1_admin_users__user_id__platform_admin_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "User Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformAdminChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserRow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/audit-logs": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Audit Logs",
+        "description": "Who changed what, across the platform. `action` matches a prefix, e.g. \"user.\" or \"org.\".",
+        "operationId": "audit_logs_v1_admin_audit_logs_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Org Id"
+            }
+          },
+          {
+            "name": "actor_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Actor Id"
+            }
+          },
+          {
+            "name": "action",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 365,
+              "minimum": 1,
+              "default": 30,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/auth-events": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Auth Events",
+        "description": "Sign-in attempts: who, from where, and why a failure failed.",
+        "operationId": "auth_events_v1_admin_auth_events_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "email",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Email"
+            }
+          },
+          {
+            "name": "ok",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ok"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 7,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0,
+              "title": "Offset"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthEventPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/campaigns": {
+      "get": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "List Campaigns",
+        "description": "Campaigns across all organizations with their progress.",
+        "operationId": "list_campaigns_v1_admin_campaigns_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/CampaignStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AdminCampaign"
+                  },
+                  "title": "Response List Campaigns V1 Admin Campaigns Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/campaigns/{campaign_id}/pause": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Pause Campaign",
+        "description": "Emergency brake: stop dialling (calls already running finish).",
+        "operationId": "pause_campaign_v1_admin_campaigns__campaign_id__pause_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/campaigns/{campaign_id}/resume": {
+      "post": {
+        "tags": [
+          "platform admin"
+        ],
+        "summary": "Resume Campaign",
+        "operationId": "resume_campaign_v1_admin_campaigns__campaign_id__resume_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "campaign_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Campaign Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reason"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AdminCall": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Org Id"
+          },
+          "org_name": {
+            "type": "string",
+            "title": "Org Name"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Id"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "campaign_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Campaign Id"
+          },
+          "direction": {
+            "$ref": "#/components/schemas/CallDirection"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CallStatus"
+          },
+          "from_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Number"
+          },
+          "to_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "To Number"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "ended_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ended At"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "end_reason": {
+            "type": "string",
+            "title": "End Reason"
+          },
+          "avg_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Reply Ms"
+          },
+          "flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Flags"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "org_id",
+          "org_name",
+          "agent_id",
+          "agent_name",
+          "campaign_id",
+          "direction",
+          "status",
+          "from_number",
+          "to_number",
+          "created_at",
+          "started_at",
+          "ended_at",
+          "duration_s",
+          "end_reason"
+        ],
+        "title": "AdminCall"
+      },
+      "AdminCampaign": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Org Id"
+          },
+          "org_name": {
+            "type": "string",
+            "title": "Org Name"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CampaignStatus"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "pending": {
+            "type": "integer",
+            "title": "Pending"
+          },
+          "done": {
+            "type": "integer",
+            "title": "Done"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "org_id",
+          "org_name",
+          "name",
+          "status",
+          "agent_name",
+          "total",
+          "pending",
+          "done",
+          "created_at",
+          "started_at"
+        ],
+        "title": "AdminCampaign"
+      },
+      "AdminOrgDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrgStatus"
+          },
+          "concurrency_limit": {
+            "type": "integer",
+            "title": "Concurrency Limit"
+          },
+          "retention_days": {
+            "type": "integer",
+            "title": "Retention Days"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "members": {
+            "type": "integer",
+            "title": "Members"
+          },
+          "agents": {
+            "type": "integer",
+            "title": "Agents"
+          },
+          "numbers": {
+            "type": "integer",
+            "title": "Numbers"
+          },
+          "live_calls": {
+            "type": "integer",
+            "title": "Live Calls"
+          },
+          "calls_30d": {
+            "type": "integer",
+            "title": "Calls 30D"
+          },
+          "minutes_30d": {
+            "type": "number",
+            "title": "Minutes 30D"
+          },
+          "cost_30d": {
+            "type": "number",
+            "title": "Cost 30D"
+          },
+          "failure_rate_7d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Rate 7D"
+          },
+          "last_call_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Call At"
+          },
+          "notes": {
+            "type": "string",
+            "title": "Notes"
+          },
+          "webhook_count": {
+            "type": "integer",
+            "title": "Webhook Count"
+          },
+          "webhook_failures_7d": {
+            "type": "integer",
+            "title": "Webhook Failures 7D"
+          },
+          "api_keys_active": {
+            "type": "integer",
+            "title": "Api Keys Active"
+          },
+          "p95_reply_ms_30d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Reply Ms 30D"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/app__schemas__admin__UsageDay"
+            },
+            "type": "array",
+            "title": "Usage"
+          },
+          "members_list": {
+            "items": {
+              "$ref": "#/components/schemas/OrgMemberRow"
+            },
+            "type": "array",
+            "title": "Members List"
+          },
+          "agents_list": {
+            "items": {
+              "$ref": "#/components/schemas/OrgAgentRow"
+            },
+            "type": "array",
+            "title": "Agents List"
+          },
+          "numbers_list": {
+            "items": {
+              "$ref": "#/components/schemas/OrgNumberRow"
+            },
+            "type": "array",
+            "title": "Numbers List"
+          },
+          "campaigns_list": {
+            "items": {
+              "$ref": "#/components/schemas/OrgCampaignRow"
+            },
+            "type": "array",
+            "title": "Campaigns List"
+          },
+          "recent_audit": {
+            "items": {
+              "$ref": "#/components/schemas/AuditRow"
+            },
+            "type": "array",
+            "title": "Recent Audit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "status",
+          "concurrency_limit",
+          "retention_days",
+          "created_at",
+          "deleted_at",
+          "members",
+          "agents",
+          "numbers",
+          "live_calls",
+          "calls_30d",
+          "minutes_30d",
+          "cost_30d",
+          "failure_rate_7d",
+          "last_call_at",
+          "notes",
+          "webhook_count",
+          "webhook_failures_7d",
+          "api_keys_active",
+          "p95_reply_ms_30d",
+          "usage",
+          "members_list",
+          "agents_list",
+          "numbers_list",
+          "campaigns_list",
+          "recent_audit"
+        ],
+        "title": "AdminOrgDetail"
+      },
+      "AdminOrgRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "slug": {
+            "type": "string",
+            "title": "Slug"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrgStatus"
+          },
+          "concurrency_limit": {
+            "type": "integer",
+            "title": "Concurrency Limit"
+          },
+          "retention_days": {
+            "type": "integer",
+            "title": "Retention Days"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "deleted_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deleted At"
+          },
+          "members": {
+            "type": "integer",
+            "title": "Members"
+          },
+          "agents": {
+            "type": "integer",
+            "title": "Agents"
+          },
+          "numbers": {
+            "type": "integer",
+            "title": "Numbers"
+          },
+          "live_calls": {
+            "type": "integer",
+            "title": "Live Calls"
+          },
+          "calls_30d": {
+            "type": "integer",
+            "title": "Calls 30D"
+          },
+          "minutes_30d": {
+            "type": "number",
+            "title": "Minutes 30D"
+          },
+          "cost_30d": {
+            "type": "number",
+            "title": "Cost 30D"
+          },
+          "failure_rate_7d": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Rate 7D"
+          },
+          "last_call_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Call At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "status",
+          "concurrency_limit",
+          "retention_days",
+          "created_at",
+          "deleted_at",
+          "members",
+          "agents",
+          "numbers",
+          "live_calls",
+          "calls_30d",
+          "minutes_30d",
+          "cost_30d",
+          "failure_rate_7d",
+          "last_call_at"
+        ],
+        "title": "AdminOrgRow"
+      },
+      "AdminUserCreate": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "format": "email",
+            "title": "Email"
+          },
+          "full_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Full Name",
+            "default": ""
+          },
+          "is_platform_admin": {
+            "type": "boolean",
+            "title": "Is Platform Admin",
+            "default": false
+          },
+          "org_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org Id"
+          },
+          "role": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Role"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "AdminUserCreate"
+      },
+      "AdminUserDetail": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "is_platform_admin": {
+            "type": "boolean",
+            "title": "Is Platform Admin"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "orgs": {
+            "items": {
+              "$ref": "#/components/schemas/UserOrgRef"
+            },
+            "type": "array",
+            "title": "Orgs"
+          },
+          "failed_logins": {
+            "type": "integer",
+            "title": "Failed Logins"
+          },
+          "locked_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locked Until"
+          },
+          "sign_ins": {
+            "items": {
+              "$ref": "#/components/schemas/AuthEventRow"
+            },
+            "type": "array",
+            "title": "Sign Ins"
+          },
+          "actions": {
+            "items": {
+              "$ref": "#/components/schemas/AuditRow"
+            },
+            "type": "array",
+            "title": "Actions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "full_name",
+          "is_platform_admin",
+          "is_active",
+          "locked",
+          "must_change_password",
+          "last_login_at",
+          "created_at",
+          "orgs",
+          "failed_logins",
+          "locked_until",
+          "sign_ins",
+          "actions"
+        ],
+        "title": "AdminUserDetail"
+      },
+      "AdminUserRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "is_platform_admin": {
+            "type": "boolean",
+            "title": "Is Platform Admin"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "locked": {
+            "type": "boolean",
+            "title": "Locked"
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "orgs": {
+            "items": {
+              "$ref": "#/components/schemas/UserOrgRef"
+            },
+            "type": "array",
+            "title": "Orgs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "full_name",
+          "is_platform_admin",
+          "is_active",
+          "locked",
+          "must_change_password",
+          "last_login_at",
+          "created_at",
+          "orgs"
+        ],
+        "title": "AdminUserRow"
+      },
       "AgentConfig": {
         "properties": {
           "mode": {
@@ -4426,6 +6776,58 @@
           "current_version"
         ],
         "title": "AgentOut"
+      },
+      "AgentQuality": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Agent Id"
+          },
+          "agent_name": {
+            "type": "string",
+            "title": "Agent Name"
+          },
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Org Id"
+          },
+          "org_name": {
+            "type": "string",
+            "title": "Org Name"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "failure_rate": {
+            "type": "number",
+            "title": "Failure Rate"
+          },
+          "p95_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Reply Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "agent_id",
+          "agent_name",
+          "org_id",
+          "org_name",
+          "calls",
+          "failure_rate",
+          "p95_reply_ms"
+        ],
+        "title": "AgentQuality"
       },
       "AgentTemplate": {
         "properties": {
@@ -4892,6 +7294,62 @@
         ],
         "title": "ApiKeyOut"
       },
+      "AttentionItem": {
+        "properties": {
+          "severity": {
+            "type": "string",
+            "enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "title": "Severity"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "org_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org Id"
+          },
+          "href": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Href"
+          }
+        },
+        "type": "object",
+        "required": [
+          "severity",
+          "kind",
+          "title",
+          "detail"
+        ],
+        "title": "AttentionItem"
+      },
       "AuditLogOut": {
         "properties": {
           "id": {
@@ -4953,6 +7411,234 @@
           "created_at"
         ],
         "title": "AuditLogOut"
+      },
+      "AuditPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuditRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "actions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Actions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "actions"
+        ],
+        "title": "AuditPage"
+      },
+      "AuditRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "org_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org Id"
+          },
+          "org_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Org Name"
+          },
+          "actor_user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor User Id"
+          },
+          "actor_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Email"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "details": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Details"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "org_id",
+          "org_name",
+          "actor_user_id",
+          "actor_email",
+          "action",
+          "target",
+          "details",
+          "reason",
+          "ip",
+          "created_at"
+        ],
+        "title": "AuditRow"
+      },
+      "AuthEventPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuthEventRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "failed_24h": {
+            "type": "integer",
+            "title": "Failed 24H"
+          },
+          "locked_now": {
+            "type": "integer",
+            "title": "Locked Now"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total",
+          "failed_24h",
+          "locked_now"
+        ],
+        "title": "AuthEventPage"
+      },
+      "AuthEventRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "failure": {
+            "type": "string",
+            "title": "Failure"
+          },
+          "ip": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ip"
+          },
+          "user_agent": {
+            "type": "string",
+            "title": "User Agent"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user_id",
+          "email",
+          "ok",
+          "failure",
+          "ip",
+          "user_agent",
+          "created_at"
+        ],
+        "title": "AuthEventRow"
       },
       "Body_upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post": {
         "properties": {
@@ -5323,6 +8009,27 @@
           "analyzed_at"
         ],
         "title": "CallOut"
+      },
+      "CallPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCall"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "CallPage"
       },
       "CallResultOut": {
         "properties": {
@@ -6225,6 +8932,95 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "HealthCheck": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "group": {
+            "type": "string",
+            "enum": [
+              "core",
+              "voice",
+              "jobs",
+              "integrations"
+            ],
+            "title": "Group"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warn",
+              "down",
+              "off"
+            ],
+            "title": "Status"
+          },
+          "detail": {
+            "type": "string",
+            "title": "Detail"
+          },
+          "latency_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latency Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label",
+          "group",
+          "status",
+          "detail"
+        ],
+        "title": "HealthCheck"
+      },
+      "HealthOut": {
+        "properties": {
+          "checked_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Checked At"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "warn",
+              "down",
+              "off"
+            ],
+            "title": "Status"
+          },
+          "checks": {
+            "items": {
+              "$ref": "#/components/schemas/HealthCheck"
+            },
+            "type": "array",
+            "title": "Checks"
+          }
+        },
+        "type": "object",
+        "required": [
+          "checked_at",
+          "status",
+          "checks"
+        ],
+        "title": "HealthOut"
+      },
       "Hit": {
         "properties": {
           "source": {
@@ -6247,6 +9043,35 @@
           "score"
         ],
         "title": "Hit"
+      },
+      "HourBucket": {
+        "properties": {
+          "hour": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Hour"
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "default": 0
+          },
+          "ended_early": {
+            "type": "integer",
+            "title": "Ended Early",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "hour"
+        ],
+        "title": "HourBucket"
       },
       "ImportResult": {
         "properties": {
@@ -6338,6 +9163,148 @@
         ],
         "title": "KbOut"
       },
+      "LatencySummary": {
+        "properties": {
+          "calls_measured": {
+            "type": "integer",
+            "title": "Calls Measured",
+            "default": 0
+          },
+          "turns": {
+            "type": "integer",
+            "title": "Turns",
+            "default": 0
+          },
+          "p50_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Reply Ms"
+          },
+          "p95_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Reply Ms"
+          },
+          "avg_eou_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Eou Ms"
+          },
+          "avg_llm_ttft_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Llm Ttft Ms"
+          },
+          "avg_tts_ttfb_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Tts Ttfb Ms"
+          },
+          "interruptions_per_call": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interruptions Per Call"
+          }
+        },
+        "type": "object",
+        "title": "LatencySummary"
+      },
+      "LiveCallsOut": {
+        "properties": {
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCall"
+            },
+            "type": "array",
+            "title": "Calls"
+          },
+          "load": {
+            "items": {
+              "$ref": "#/components/schemas/OrgLoad"
+            },
+            "type": "array",
+            "title": "Load"
+          },
+          "capacity": {
+            "type": "integer",
+            "title": "Capacity"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "load",
+          "capacity"
+        ],
+        "title": "LiveCallsOut"
+      },
+      "LiveCounts": {
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "title": "Queued",
+            "default": 0
+          },
+          "ringing": {
+            "type": "integer",
+            "title": "Ringing",
+            "default": 0
+          },
+          "in_progress": {
+            "type": "integer",
+            "title": "In Progress",
+            "default": 0
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total",
+            "default": 0
+          },
+          "capacity": {
+            "type": "integer",
+            "title": "Capacity",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "LiveCounts"
+      },
       "LlmConfig": {
         "properties": {
           "provider": {
@@ -6402,6 +9369,11 @@
           "is_platform_admin": {
             "type": "boolean",
             "title": "Is Platform Admin"
+          },
+          "must_change_password": {
+            "type": "boolean",
+            "title": "Must Change Password",
+            "default": false
           },
           "memberships": {
             "items": {
@@ -6518,6 +9490,77 @@
         ],
         "title": "MembershipOut"
       },
+      "OrgAgentRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "calls_30d": {
+            "type": "integer",
+            "title": "Calls 30D"
+          },
+          "p95_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Reply Ms"
+          },
+          "failure_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Rate"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "calls_30d",
+          "p95_reply_ms",
+          "failure_rate"
+        ],
+        "title": "OrgAgentRow"
+      },
+      "OrgCampaignRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CampaignStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "status"
+        ],
+        "title": "OrgCampaignRow"
+      },
       "OrgCreate": {
         "properties": {
           "name": {
@@ -6570,6 +9613,132 @@
           "owner_email"
         ],
         "title": "OrgCreate"
+      },
+      "OrgDelete": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "confirm_slug": {
+            "type": "string",
+            "title": "Confirm Slug"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "confirm_slug"
+        ],
+        "title": "OrgDelete"
+      },
+      "OrgLoad": {
+        "properties": {
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Org Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "live": {
+            "type": "integer",
+            "title": "Live"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "org_id",
+          "name",
+          "live",
+          "limit"
+        ],
+        "title": "OrgLoad"
+      },
+      "OrgMemberRow": {
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "User Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "full_name": {
+            "type": "string",
+            "title": "Full Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "last_login_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "user_id",
+          "email",
+          "full_name",
+          "role",
+          "is_active",
+          "last_login_at"
+        ],
+        "title": "OrgMemberRow"
+      },
+      "OrgNumberRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "e164": {
+            "type": "string",
+            "title": "E164"
+          },
+          "agent_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "e164",
+          "agent_name"
+        ],
+        "title": "OrgNumberRow"
       },
       "OrgOut": {
         "properties": {
@@ -6697,6 +9866,18 @@
               }
             ],
             "title": "Retention Days"
+          },
+          "notes": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 5000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notes"
           }
         },
         "type": "object",
@@ -6719,6 +9900,197 @@
           "count"
         ],
         "title": "OutcomeCount"
+      },
+      "OutcomeMix": {
+        "properties": {
+          "finished": {
+            "type": "integer",
+            "title": "Finished",
+            "default": 0
+          },
+          "completed": {
+            "type": "integer",
+            "title": "Completed",
+            "default": 0
+          },
+          "ended_by_caller": {
+            "type": "integer",
+            "title": "Ended By Caller",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "early_hangups": {
+            "type": "integer",
+            "title": "Early Hangups",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "OutcomeMix"
+      },
+      "OverviewOut": {
+        "properties": {
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "live": {
+            "$ref": "#/components/schemas/LiveCounts"
+          },
+          "last_24h": {
+            "$ref": "#/components/schemas/PeriodTotals"
+          },
+          "previous_24h": {
+            "$ref": "#/components/schemas/PeriodTotals"
+          },
+          "hourly": {
+            "items": {
+              "$ref": "#/components/schemas/HourBucket"
+            },
+            "type": "array",
+            "title": "Hourly"
+          },
+          "top_orgs": {
+            "items": {
+              "$ref": "#/components/schemas/TopOrg"
+            },
+            "type": "array",
+            "title": "Top Orgs"
+          },
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/AttentionItem"
+            },
+            "type": "array",
+            "title": "Attention"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PlatformCounts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "generated_at",
+          "live",
+          "last_24h",
+          "previous_24h",
+          "hourly",
+          "top_orgs",
+          "attention",
+          "counts"
+        ],
+        "title": "OverviewOut"
+      },
+      "PasswordChange": {
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Current Password"
+          },
+          "new_password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChange"
+      },
+      "PeriodTotals": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "default": 0
+          },
+          "connected": {
+            "type": "integer",
+            "title": "Connected",
+            "default": 0
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed",
+            "default": 0
+          },
+          "minutes": {
+            "type": "number",
+            "title": "Minutes",
+            "default": 0
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd",
+            "default": 0
+          },
+          "outbound": {
+            "type": "integer",
+            "title": "Outbound",
+            "default": 0
+          },
+          "outbound_connected": {
+            "type": "integer",
+            "title": "Outbound Connected",
+            "default": 0
+          },
+          "answer_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Answer Rate"
+          },
+          "failure_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Rate"
+          },
+          "p50_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Reply Ms"
+          },
+          "p95_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Reply Ms"
+          }
+        },
+        "type": "object",
+        "title": "PeriodTotals"
       },
       "PhoneCallCreate": {
         "properties": {
@@ -6876,6 +10248,69 @@
           "created_at"
         ],
         "title": "PhoneNumberOut"
+      },
+      "PlatformAdminChange": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          },
+          "is_platform_admin": {
+            "type": "boolean",
+            "title": "Is Platform Admin"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "is_platform_admin"
+        ],
+        "title": "PlatformAdminChange"
+      },
+      "PlatformCounts": {
+        "properties": {
+          "orgs_active": {
+            "type": "integer",
+            "title": "Orgs Active"
+          },
+          "orgs_suspended": {
+            "type": "integer",
+            "title": "Orgs Suspended"
+          },
+          "users": {
+            "type": "integer",
+            "title": "Users"
+          },
+          "platform_admins": {
+            "type": "integer",
+            "title": "Platform Admins"
+          },
+          "agents": {
+            "type": "integer",
+            "title": "Agents"
+          },
+          "numbers_assigned": {
+            "type": "integer",
+            "title": "Numbers Assigned"
+          },
+          "numbers_free": {
+            "type": "integer",
+            "title": "Numbers Free"
+          }
+        },
+        "type": "object",
+        "required": [
+          "orgs_active",
+          "orgs_suspended",
+          "users",
+          "platform_admins",
+          "agents",
+          "numbers_assigned",
+          "numbers_free"
+        ],
+        "title": "PlatformCounts"
       },
       "PublicCall": {
         "properties": {
@@ -7115,6 +10550,156 @@
         ],
         "title": "PublicCallCreate"
       },
+      "QualityDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "failed": {
+            "type": "integer",
+            "title": "Failed"
+          },
+          "p50_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50 Reply Ms"
+          },
+          "p95_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Reply Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "calls",
+          "failed",
+          "p50_reply_ms",
+          "p95_reply_ms"
+        ],
+        "title": "QualityDay"
+      },
+      "QualityOut": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "title": "Days"
+          },
+          "latency": {
+            "$ref": "#/components/schemas/LatencySummary"
+          },
+          "by_day": {
+            "items": {
+              "$ref": "#/components/schemas/QualityDay"
+            },
+            "type": "array",
+            "title": "By Day"
+          },
+          "outcomes": {
+            "$ref": "#/components/schemas/OutcomeMix"
+          },
+          "failures": {
+            "items": {
+              "$ref": "#/components/schemas/ReasonCount"
+            },
+            "type": "array",
+            "title": "Failures"
+          },
+          "agent_join_p50_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Join P50 Ms"
+          },
+          "agent_join_p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Agent Join P95 Ms"
+          },
+          "worst_agents": {
+            "items": {
+              "$ref": "#/components/schemas/AgentQuality"
+            },
+            "type": "array",
+            "title": "Worst Agents"
+          }
+        },
+        "type": "object",
+        "required": [
+          "days",
+          "latency",
+          "by_day",
+          "outcomes",
+          "failures",
+          "agent_join_p50_ms",
+          "agent_join_p95_ms",
+          "worst_agents"
+        ],
+        "title": "QualityOut"
+      },
+      "Reason": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "Reason",
+        "description": "Why a platform admin did something sensitive. Stored in the audit log."
+      },
+      "ReasonCount": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "count": {
+            "type": "integer",
+            "title": "Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason",
+          "count"
+        ],
+        "title": "ReasonCount"
+      },
       "RefreshRequest": {
         "properties": {
           "refresh_token": {
@@ -7202,6 +10787,24 @@
         },
         "type": "object",
         "title": "SttConfig"
+      },
+      "TempPassword": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/AdminUserRow"
+          },
+          "temp_password": {
+            "type": "string",
+            "title": "Temp Password",
+            "description": "Shown once. The user must change it at the next sign-in."
+          }
+        },
+        "type": "object",
+        "required": [
+          "user",
+          "temp_password"
+        ],
+        "title": "TempPassword"
       },
       "TestCallOut": {
         "properties": {
@@ -7419,6 +11022,52 @@
         ],
         "title": "ToolParam"
       },
+      "TopOrg": {
+        "properties": {
+          "org_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Org Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "minutes": {
+            "type": "number",
+            "title": "Minutes"
+          },
+          "failure_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Failure Rate"
+          },
+          "usual_minutes": {
+            "type": "number",
+            "title": "Usual Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "org_id",
+          "name",
+          "calls",
+          "minutes",
+          "failure_rate",
+          "usual_minutes"
+        ],
+        "title": "TopOrg"
+      },
       "TranscriptLine": {
         "properties": {
           "role": {
@@ -7508,34 +11157,6 @@
         ],
         "title": "UsageAgent"
       },
-      "UsageDay": {
-        "properties": {
-          "day": {
-            "type": "string",
-            "title": "Day"
-          },
-          "calls": {
-            "type": "integer",
-            "title": "Calls"
-          },
-          "minutes": {
-            "type": "number",
-            "title": "Minutes"
-          },
-          "cost_usd": {
-            "type": "number",
-            "title": "Cost Usd"
-          }
-        },
-        "type": "object",
-        "required": [
-          "day",
-          "calls",
-          "minutes",
-          "cost_usd"
-        ],
-        "title": "UsageDay"
-      },
       "UsageOut": {
         "properties": {
           "since": {
@@ -7548,7 +11169,7 @@
           },
           "by_day": {
             "items": {
-              "$ref": "#/components/schemas/UsageDay"
+              "$ref": "#/components/schemas/app__schemas__usage__UsageDay"
             },
             "type": "array",
             "title": "By Day"
@@ -7610,6 +11231,50 @@
         },
         "type": "object",
         "title": "UsageTotals"
+      },
+      "UserOrgRef": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "role"
+        ],
+        "title": "UserOrgRef"
+      },
+      "UserPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserRow"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "total"
+        ],
+        "title": "UserPage"
       },
       "ValidationError": {
         "properties": {
@@ -7726,6 +11391,67 @@
           "created_at"
         ],
         "title": "WebhookOut"
+      },
+      "app__schemas__admin__UsageDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "connected": {
+            "type": "integer",
+            "title": "Connected"
+          },
+          "minutes": {
+            "type": "number",
+            "title": "Minutes"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "calls",
+          "connected",
+          "minutes",
+          "cost_usd"
+        ],
+        "title": "UsageDay"
+      },
+      "app__schemas__usage__UsageDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "title": "Day"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "minutes": {
+            "type": "number",
+            "title": "Minutes"
+          },
+          "cost_usd": {
+            "type": "number",
+            "title": "Cost Usd"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "calls",
+          "minutes",
+          "cost_usd"
+        ],
+        "title": "UsageDay"
       }
     },
     "securitySchemes": {

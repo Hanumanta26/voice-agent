@@ -1,7 +1,15 @@
 import {
+  Activity,
   BarChart3,
   Bot,
   Building2,
+  Gauge,
+  HeartPulse,
+  History,
+  List,
+  ReceiptText,
+  ShieldCheck,
+  UserCog,
   KeyRound,
   LayoutDashboard,
   Library,
@@ -44,7 +52,40 @@ export const ORG_NAV: { group: string | null; items: NavItem[] }[] = [
   },
 ];
 
-export const ADMIN_NAV: NavItem[] = [
-  { href: "/admin/orgs", label: "Organizations", icon: Building2 },
-  { href: "/admin/numbers", label: "Phone numbers", icon: Phone },
+/** The platform admin console, grouped by what the admin is doing. */
+export const ADMIN_NAV_GROUPS: { group: string; items: NavItem[] }[] = [
+  {
+    group: "Monitor",
+    items: [
+      { href: "/admin", label: "Command center", icon: Gauge },
+      { href: "/admin/live", label: "Live calls", icon: Activity, live: true },
+      { href: "/admin/calls", label: "Call log", icon: List },
+      { href: "/admin/quality", label: "Call quality", icon: BarChart3 },
+      { href: "/admin/health", label: "System health", icon: HeartPulse },
+    ],
+  },
+  {
+    group: "Customers",
+    items: [
+      { href: "/admin/orgs", label: "Organizations", icon: Building2 },
+      { href: "/admin/users", label: "Users", icon: UserCog },
+      { href: "/admin/campaigns", label: "Campaigns", icon: Megaphone },
+      { href: "/admin/numbers", label: "Phone numbers", icon: Phone },
+    ],
+  },
+  { group: "Money", items: [{ href: "/admin/billing", label: "Billing", icon: ReceiptText }] },
+  {
+    group: "Govern",
+    items: [
+      { href: "/admin/audit", label: "Audit log", icon: History },
+      { href: "/admin/security", label: "Sign-ins", icon: ShieldCheck },
+    ],
+  },
 ];
+
+export const ADMIN_NAV: NavItem[] = ADMIN_NAV_GROUPS.flatMap((g) => g.items);
+
+/** Is `href` the active admin page? "/admin" matches only itself; the rest match their subpages too. */
+export function isAdminActive(pathname: string, href: string): boolean {
+  return href === "/admin" ? pathname === "/admin" : pathname === href || pathname.startsWith(`${href}/`);
+}

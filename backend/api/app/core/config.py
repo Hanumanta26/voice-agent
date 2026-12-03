@@ -26,6 +26,10 @@ class Settings(BaseSettings):
     access_token_minutes: int = 15
     refresh_token_days: int = 7
 
+    # Optional: made (or kept) a platform admin at startup. The password is only used if the account is new.
+    super_admin_email: str = ""
+    super_admin_password: str = ""
+
     # Comma-separated origins allowed to call the API from a browser.
     cors_origins: str = "http://localhost:3000"
 

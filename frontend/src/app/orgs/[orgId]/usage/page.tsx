@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { Download } from "lucide-react";
 import { useState } from "react";
 
@@ -12,9 +11,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, unwrap } from "@/lib/api/client";
 import { useOrgId } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import { useAgents } from "@/lib/queries/agents";
+import { useUsage } from "@/lib/queries/org";
 
 const usd = (n: number) => `$${n.toFixed(2)}`;
 const PERIODS = [7, 30, 90] as const;
@@ -30,15 +30,8 @@ function downloadCsv(filename: string, rows: (string | number)[][]) {
 export default function UsagePage() {
   const orgId = useOrgId()!;
   const [days, setDays] = useState<number>(30);
-  const { data: agents } = useQuery({
-    queryKey: ["agents", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents", { params: { path: { org_id: orgId } } })),
-  });
-  const { data, error } = useQuery({
-    queryKey: ["usage", orgId, days],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/usage", { params: { path: { org_id: orgId }, query: { days } } })),
-  });
+  const { data: agents } = useAgents(orgId);
+  const { data, error } = useUsage(orgId, days);
   const agentName = (id: string | null) => agents?.find((a) => a.id === id)?.name ?? "Deleted agent";
 
   const t = data?.totals;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { FileText, Library, Loader2, Plus, Search, Trash2, Type, UploadCloud, X } from "lucide-react";
 import { Fragment, useState, type DragEvent, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -18,6 +18,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, errorMessage, unwrap, type KnowledgeBase } from "@/lib/api/client";
 import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import { useKnowledgeBases } from "@/lib/queries/knowledge";
+import { qk } from "@/lib/queries/keys";
 
 const ACCEPT = [".pdf", ".txt", ".md", ".csv"];
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -29,11 +31,8 @@ export default function KnowledgePage() {
   const path = { org_id: orgId };
   const [creating, setCreating] = useState(false);
 
-  const { data: kbs, isLoading } = useQuery({
-    queryKey: ["kbs", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/knowledge-bases", { params: { path } })),
-  });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["kbs", orgId] });
+  const { data: kbs, isLoading } = useKnowledgeBases(orgId);
+  const refresh = () => qc.invalidateQueries({ queryKey: qk.knowledge.list(orgId) });
 
   const create = useMutation({
     mutationFn: async (f: FormData) =>

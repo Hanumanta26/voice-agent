@@ -54,3 +54,11 @@ async def delete_room(room: str) -> None:
     settings = get_settings()
     async with lk.LiveKitAPI(settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret) as client:
         await client.room.delete_room(lk.DeleteRoomRequest(room=room))
+
+
+async def list_room_count() -> int:
+    """How many rooms LiveKit has open. Used as the LiveKit health probe."""
+    settings = get_settings()
+    async with lk.LiveKitAPI(settings.livekit_url, settings.livekit_api_key, settings.livekit_api_secret) as client:
+        rooms = await client.room.list_rooms(lk.ListRoomsRequest())
+        return len(rooms.rooms)

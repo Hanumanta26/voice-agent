@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, UniqueConstraint, Uuid
+from sqlalchemy import JSON, DateTime, Float, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.db import Base, IdMixin, TimestampMixin, str_enum, utcnow
@@ -29,7 +29,10 @@ FINAL_STATUSES = {CallStatus.COMPLETED, CallStatus.CALL_ENDED, CallStatus.FAILED
 
 class Call(IdMixin, TimestampMixin, Base):
     __tablename__ = "calls"
-    __table_args__ = (UniqueConstraint("org_id", "idempotency_key", name="uq_calls_org_idempotency_key"),)
+    __table_args__ = (
+        UniqueConstraint("org_id", "idempotency_key", name="uq_calls_org_idempotency_key"),
+        Index("ix_calls_created_at", "created_at"),
+    )
 
     org_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
     agent_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -92,3 +95,26 @@ class CallResult(IdMixin, TimestampMixin, Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     extracted: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     outcome: Mapped[str] = mapped_column(String(80), default="")
+
+
+class CallMetrics(IdMixin, TimestampMixin, Base):
+    """Voice quality of one call, from the agent runtime's "metrics" event: how fast the agent replied, per turn.
+
+    One row per call, so the platform console can compute percentiles across all calls without reading events.
+    """
+
+    __tablename__ = "call_metrics"
+    __table_args__ = (Index("ix_call_metrics_created_at", "created_at"),)
+
+    call_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("calls.id", ondelete="CASCADE"), unique=True)
+    org_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), index=True)
+    agent_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
+    turns: Mapped[int] = mapped_column(Integer, default=0)
+    avg_reply_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    p95_reply_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_eou_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_llm_ttft_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    avg_tts_ttfb_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Reply time of each turn in ms (capped), so platform percentiles are over turns, not over call averages.
+    reply_samples: Mapped[list[float]] = mapped_column(JSON, default=list)
+    interruptions: Mapped[int] = mapped_column(Integer, default=0)

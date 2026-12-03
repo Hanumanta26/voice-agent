@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.services import call_retention as retention
 from app.services import campaigns
+from app.services.admin_accounts import purge_deleted_orgs
 from app.services.call_finalize import finalize_due
 from app.services.webhooks import deliver_due
 
@@ -29,6 +30,8 @@ async def run_once() -> tuple[int, int]:
         _last_retention = time.monotonic()
         async with get_sessionmaker()() as session:
             await retention.purge_all(session)
+        async with get_sessionmaker()() as session:
+            await purge_deleted_orgs(session)
     async with get_sessionmaker()() as session:
         await campaigns.tick(session)
     async with get_sessionmaker()() as session:

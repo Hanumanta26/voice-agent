@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import {
   Check,
   ChevronsUpDown,
@@ -9,6 +8,7 @@ import {
   Monitor,
   Moon,
   Search,
+  ShieldCheck,
   Sun,
   type LucideIcon,
 } from "lucide-react";
@@ -17,9 +17,9 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useState, type ReactNode } from "react";
 
-import { LIVE_STATUSES } from "@/components/calls/call-status";
 import { CommandMenu, useCommandMenu } from "@/components/shell/command-menu";
-import { ADMIN_NAV, ORG_NAV, type NavItem } from "@/components/shell/nav";
+import { PasswordGate } from "@/components/shell/password-gate";
+import { ADMIN_NAV_GROUPS, ORG_NAV, isAdminActive, type NavItem } from "@/components/shell/nav";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -33,20 +33,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { api, unwrap } from "@/lib/api/client";
+import { useAdminLiveCalls } from "@/lib/queries/admin";
+import { useLiveCallCount } from "@/lib/queries/calls";
+import { useOrg } from "@/lib/queries/org";
 import { logout, useMe, useOrgId } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import { REFRESH } from "@/lib/refresh";
 
-/** Calls that are queued, ringing or in progress right now, refreshed every 15 seconds. */
-function useLiveCallCount(orgId: string | undefined): number {
-  const { data } = useQuery({
-    queryKey: ["calls", orgId, "live-count"],
-    enabled: !!orgId,
-    refetchInterval: 15_000,
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId! }, query: { limit: 50 } } })),
-  });
-  return data?.filter((c) => LIVE_STATUSES.has(c.status)).length ?? 0;
+/** Calls running on the whole platform, for the admin sidebar badge. Shares its cache with the Live calls page. */
+function useAdminLiveCount(enabled: boolean): number {
+  return useAdminLiveCalls({ enabled, poll: REFRESH.ACTIVE }).data?.calls.length ?? 0;
 }
 
 function Logo() {
@@ -108,7 +104,9 @@ function SidebarNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: ()
   const pathname = usePathname();
   const orgId = useOrgId();
   const live = useLiveCallCount(orgId);
+  const adminLive = useAdminLiveCount(isAdmin);
   const base = orgId ? `/orgs/${orgId}` : "";
+  const inAdmin = pathname.startsWith("/admin");
   return (
     <nav aria-label="Main" className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
       {orgId &&
@@ -131,53 +129,91 @@ function SidebarNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: ()
             })}
           </div>
         ))}
-      {isAdmin && (
+      {isAdmin && orgId && !inAdmin && (
         <div className="pb-1">
           <div className="px-3 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">Platform</div>
-          {ADMIN_NAV.map((item) => (
-            <NavLink
-              key={item.href}
-              item={item}
-              href={item.href}
-              active={pathname.startsWith(item.href)}
-              onNavigate={onNavigate}
-            />
-          ))}
+          <NavLink item={ADMIN_NAV_GROUPS[0].items[0]} href="/admin" active={false} onNavigate={onNavigate} />
         </div>
       )}
+      {isAdmin &&
+        (inAdmin || !orgId) &&
+        ADMIN_NAV_GROUPS.map(({ group, items }) => (
+          <div key={group} className="pb-1">
+            <div className="px-3 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">{group}</div>
+            {items.map((item) => (
+              <NavLink
+                key={item.href}
+                item={item}
+                href={item.href}
+                active={isAdminActive(pathname, item.href)}
+                badge={item.live ? adminLive : 0}
+                onNavigate={onNavigate}
+              />
+            ))}
+          </div>
+        ))}
     </nav>
   );
 }
 
 function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter();
+  const pathname = usePathname();
   const orgId = useOrgId();
   const { data: me } = useMe();
   const orgs = me?.memberships.map((m) => m.org) ?? [];
-  if (orgs.length === 0) return null;
-  const current = orgs.find((o) => o.id === orgId);
+  const inAdmin = pathname.startsWith("/admin");
+  // A platform admin may open an organization they are not a member of: name it from the org record once a page
+  // (the dashboard, settings) has loaded it. Read-only on purpose: fetching it here would race the page's own
+  // hydration and make the server and browser render different headings.
+  const { data: visited } = useOrg(orgId ?? "", { enabled: false });
+  if (orgs.length === 0 && !me?.is_platform_admin) return null;
+  const current = inAdmin ? undefined : (orgs.find((o) => o.id === orgId) ?? visited);
+  const title = inAdmin ? "Platform console" : (current?.name ?? "Choose an organization");
+  const subtitle = inAdmin ? "All organizations" : current?.slug;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border bg-background px-2.5 py-2 text-left text-sm shadow-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
-        <span className="grid size-7 shrink-0 place-items-center rounded-md bg-muted font-heading text-xs font-bold">
-          {(current?.name ?? "?").slice(0, 2).toUpperCase()}
+        <span
+          className={cn(
+            "grid size-7 shrink-0 place-items-center rounded-md font-heading text-xs font-bold",
+            inAdmin ? "bg-primary text-primary-foreground" : "bg-muted",
+          )}
+        >
+          {inAdmin ? <ShieldCheck className="size-4" /> : (current?.name ?? "?").slice(0, 2).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{current?.name ?? "Choose an organization"}</span>
-          {current && <span className="block truncate text-xs text-muted-foreground">{current.slug}</span>}
+          <span className="block truncate font-medium">{title}</span>
+          {subtitle && <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>}
         </span>
         <ChevronsUpDown className="size-4 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-64">
+        {me?.is_platform_admin && (
+          <>
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                onClick={() => {
+                  router.push("/admin");
+                  onNavigate?.();
+                }}
+              >
+                <ShieldCheck /> Platform console
+                {inAdmin && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            {orgs.length > 0 && <DropdownMenuSeparator />}
+          </>
+        )}
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Organizations</DropdownMenuLabel>
+          {orgs.length > 0 && <DropdownMenuLabel>Your organizations</DropdownMenuLabel>}
           {orgs.map((o) => (
             <DropdownMenuItem key={o.id} onClick={() => {
                 router.push(`/orgs/${o.id}`);
                 onNavigate?.();
               }}>
               <span className="truncate">{o.name}</span>
-              {o.id === orgId && <Check className="ml-auto" />}
+              {o.id === orgId && !inAdmin && <Check className="ml-auto" />}
             </DropdownMenuItem>
           ))}
         </DropdownMenuGroup>
@@ -259,6 +295,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
+      <PasswordGate />
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex">
         <SidebarBody isAdmin={isAdmin} />
       </aside>

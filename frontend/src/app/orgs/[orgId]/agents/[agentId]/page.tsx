@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowRight, Headphones, PhoneOutgoing, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -19,9 +19,12 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { LANGUAGES, api, unwrap } from "@/lib/api/client";
-import { timeAgo } from "@/lib/format";
 import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
+import { useAgent, useAgentVersions } from "@/lib/queries/agents";
+import { useAgentCalls } from "@/lib/queries/calls";
+import { qk } from "@/lib/queries/keys";
 
 export default function AgentPage() {
   const orgId = useOrgId()!;
@@ -34,19 +37,9 @@ export default function AgentPage() {
   const path = { org_id: orgId, agent_id: agentId };
   const [tryWith, setTryWith] = useState<"browser" | "phone">("browser");
 
-  const { data: agent, error } = useQuery({
-    queryKey: ["agent", orgId, agentId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents/{agent_id}", { params: { path } })),
-  });
-  const { data: calls } = useQuery({
-    queryKey: ["calls", orgId, { agentId }],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { agent_id: agentId, limit: 8 } } })),
-  });
-  const { data: versions } = useQuery({
-    queryKey: ["agent-versions", orgId, agentId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents/{agent_id}/versions", { params: { path } })),
-  });
+  const { data: agent, error } = useAgent(orgId, agentId);
+  const { data: calls } = useAgentCalls(orgId, agentId);
+  const { data: versions } = useAgentVersions(orgId, agentId);
 
   const activate = useMutation({
     mutationFn: async (versionId: string) =>
@@ -57,8 +50,8 @@ export default function AgentPage() {
       ),
     onSuccess: (a) => {
       toast.success(`Version ${a.current_version?.version} is live`);
-      qc.invalidateQueries({ queryKey: ["agent", orgId, agentId] });
-      qc.invalidateQueries({ queryKey: ["agents", orgId] });
+      qc.invalidateQueries({ queryKey: qk.agents.detail(orgId, agentId) });
+      qc.invalidateQueries({ queryKey: qk.agents.list(orgId) });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -72,9 +65,9 @@ export default function AgentPage() {
     },
     onSuccess: (v) => {
       toast.success(`Saved as version ${v.version}. It is live now.`);
-      qc.invalidateQueries({ queryKey: ["agent", orgId, agentId] });
-      qc.invalidateQueries({ queryKey: ["agent-versions", orgId, agentId] });
-      qc.invalidateQueries({ queryKey: ["agents", orgId] });
+      qc.invalidateQueries({ queryKey: qk.agents.detail(orgId, agentId) });
+      qc.invalidateQueries({ queryKey: qk.agents.versions(orgId, agentId) });
+      qc.invalidateQueries({ queryKey: qk.agents.list(orgId) });
     },
     onError: (e) => toast.error(e.message),
   });
@@ -82,7 +75,7 @@ export default function AgentPage() {
   const remove = useMutation({
     mutationFn: async () => unwrap(await api.DELETE("/v1/orgs/{org_id}/agents/{agent_id}", { params: { path } })),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["agents", orgId] });
+      qc.invalidateQueries({ queryKey: qk.agents.list(orgId) });
       toast.success("Agent deleted");
       router.push(`/orgs/${orgId}/agents`);
     },
@@ -225,7 +218,7 @@ export default function AgentPage() {
                       </span>
                       <span className="min-w-0">
                         <span className="block truncate">{ver.mode === "FLOW" ? "Step-by-step flow" : "Free prompt"}</span>
-                        <span className="block text-xs text-muted-foreground">{timeAgo(ver.created_at)}</span>
+                        <span className="block text-xs text-muted-foreground"><TimeAgo date={ver.created_at} /></span>
                       </span>
                     </span>
                     {live ? (
@@ -259,7 +252,7 @@ export default function AgentPage() {
                     href={`/orgs/${orgId}/calls/${c.id}`}
                     className="flex min-h-11 items-center justify-between gap-3 py-2 hover:text-primary"
                   >
-                    <span className="text-muted-foreground">{timeAgo(c.created_at)}</span>
+                    <span className="text-muted-foreground"><TimeAgo date={c.created_at} /></span>
                     <span className="flex items-center gap-3">
                       <span className="tabular-nums">{formatDuration(c.duration_s)}</span>
                       <CallStatusBadge status={c.status} />

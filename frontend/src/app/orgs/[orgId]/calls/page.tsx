@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { PhoneCall, Search, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,10 +11,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { api, unwrap, type CallStatus } from "@/lib/api/client";
-import { fullDate, timeAgo } from "@/lib/format";
+import { type CallStatus } from "@/lib/api/client";
+import { fullDate } from "@/lib/format";
 import { useOrgId } from "@/lib/hooks";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
+import { useCalls } from "@/lib/queries/calls";
+import { useAgents } from "@/lib/queries/agents";
 
 const DIRECTION: Record<string, string> = { WEB: "Browser test", OUTBOUND: "Outbound", INBOUND: "Inbound" };
 
@@ -38,17 +40,8 @@ export default function CallsPage() {
   const [agentId, setAgentId] = useState("all");
   const [q, setQ] = useState("");
 
-  const { data: calls, isLoading } = useQuery({
-    queryKey: ["calls", orgId, "list"],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { limit: 500 } } })),
-    // Refresh while anything is running, so statuses move on their own.
-    refetchInterval: (query) => (query.state.data?.some((c) => LIVE_STATUSES.has(c.status)) ? 5000 : 30_000),
-  });
-  const { data: agents } = useQuery({
-    queryKey: ["agents", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents", { params: { path: { org_id: orgId } } })),
-  });
+  const { data: calls, isLoading } = useCalls(orgId);
+  const { data: agents } = useAgents(orgId);
   const agentName = (id: string | null) => agents?.find((a) => a.id === id)?.name ?? "Deleted agent";
 
   const statusMatch = STATUS_FILTERS.find((f) => f.value === status)!.match;
@@ -191,14 +184,14 @@ export default function CallsPage() {
                     <Link href={href} className="font-medium hover:text-primary">
                       {agentName(c.agent_id)}
                     </Link>
-                    <div className="text-xs text-muted-foreground md:hidden">{timeAgo(c.created_at)}</div>
+                    <div className="text-xs text-muted-foreground md:hidden"><TimeAgo date={c.created_at} /></div>
                   </TableCell>
                   <TableCell>
                     {DIRECTION[c.direction] ?? c.direction}
                     {c.to_number && <div className="font-mono text-xs text-muted-foreground">{c.to_number}</div>}
                   </TableCell>
                   <TableCell className="hidden text-muted-foreground md:table-cell" title={fullDate(c.created_at)}>
-                    {timeAgo(c.created_at)}
+                    <TimeAgo date={c.created_at} />
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{formatDuration(c.duration_s)}</TableCell>
                   <TableCell className="pr-4">

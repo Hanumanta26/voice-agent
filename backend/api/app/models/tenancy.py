@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, UniqueConstraint, Uuid
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.db import Base, IdMixin, TimestampMixin, str_enum
@@ -34,6 +34,10 @@ class Organization(IdMixin, TimestampMixin, Base):
     retention_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     # Signs every webhook we send this org (HMAC-SHA256). Created on first use; rotatable.
     webhook_secret: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    # Platform-admin only: free-text notes about the customer (contract, contacts, history).
+    notes: Mapped[str] = mapped_column(Text, default="", server_default="")
+    # Soft delete: hidden from members and suspended at once; the data is purged after PURGE_AFTER_DAYS.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="organization")
 
@@ -46,6 +50,13 @@ class User(IdMixin, TimestampMixin, Base):
     password_hash: Mapped[str] = mapped_column(String(255))
     is_platform_admin: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Bumped to sign the user out everywhere: tokens carry the version they were issued with.
+    token_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Set when an admin resets the password; the console asks for a new one before anything else.
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
 
@@ -66,6 +77,7 @@ class AuditLog(IdMixin, TimestampMixin, Base):
     """Who changed what. Written by services; read by org admins and platform admins."""
 
     __tablename__ = "audit_logs"
+    __table_args__ = (Index("ix_audit_logs_created_at", "created_at"),)
 
     org_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid, ForeignKey("organizations.id", ondelete="CASCADE"), index=True, nullable=True
@@ -76,6 +88,26 @@ class AuditLog(IdMixin, TimestampMixin, Base):
     action: Mapped[str] = mapped_column(String(80))
     target: Mapped[str] = mapped_column(String(200), default="")
     details: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    # Why a platform admin did something sensitive (hang up a call, reset a password, delete an org).
+    reason: Mapped[str] = mapped_column(String(500), default="", server_default="")
+
+
+class AuthEvent(IdMixin, TimestampMixin, Base):
+    """One sign-in attempt, kept for the platform audit (who tried, from where, whether it worked)."""
+
+    __tablename__ = "auth_events"
+    __table_args__ = (Index("ix_auth_events_created_at", "created_at"),)
+
+    user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("users.id", ondelete="SET NULL"), index=True, nullable=True
+    )
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    ok: Mapped[bool] = mapped_column(Boolean)
+    # wrong_password | unknown_email | locked | disabled | "" when ok
+    failure: Mapped[str] = mapped_column(String(40), default="")
+    ip: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    user_agent: Mapped[str] = mapped_column(String(300), default="")
 
 
 class ApiKey(IdMixin, TimestampMixin, Base):

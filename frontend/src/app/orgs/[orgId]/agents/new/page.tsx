@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   CalendarCheck,
@@ -23,6 +23,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap, type AgentTemplate, type AgentVersion } from "@/lib/api/client";
 import { useOrgId } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import { useAgentTemplates } from "@/lib/queries/agents";
+import { qk } from "@/lib/queries/keys";
 
 const ICONS: Record<string, LucideIcon> = {
   sales_qualifier: Target,
@@ -39,10 +41,7 @@ export default function NewAgentPage() {
   // null = blank agent; a template fills the form with that starter.
   const [template, setTemplate] = useState<AgentTemplate | null>(null);
 
-  const { data: templates, isLoading } = useQuery({
-    queryKey: ["agent-templates"],
-    queryFn: async () => unwrap(await api.GET("/v1/agent-templates")),
-  });
+  const { data: templates, isLoading } = useAgentTemplates();
 
   const create = useMutation({
     mutationFn: async ({ name, config }: AgentFormValues) =>
@@ -53,7 +52,7 @@ export default function NewAgentPage() {
         }),
       ),
     onSuccess: (agent) => {
-      qc.invalidateQueries({ queryKey: ["agents", orgId] });
+      qc.invalidateQueries({ queryKey: qk.agents.list(orgId) });
       toast.success("Agent created. Try a test call on the right.");
       router.push(`/orgs/${orgId}/agents/${agent.id}`);
     },

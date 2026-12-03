@@ -1,4 +1,4 @@
-"""Login, token refresh and the current user."""
+"""Login, token refresh, password change and the current user."""
 
 from fastapi import APIRouter, HTTPException, Request, status
 
@@ -14,6 +14,7 @@ from app.schemas.tenancy import (
     MembershipOut,
     MeOut,
     OrgRef,
+    PasswordChange,
     RefreshRequest,
     TokenPair,
 )
@@ -23,7 +24,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 def _tokens(user: User) -> TokenPair:
-    return TokenPair(access_token=create_token(user.id, "access"), refresh_token=create_token(user.id, "refresh"))
+    return TokenPair(
+        access_token=create_token(user.id, "access", user.token_version),
+        refresh_token=create_token(user.id, "refresh", user.token_version),
+    )
 
 
 @router.post("/login", response_model=TokenPair)
@@ -31,19 +35,25 @@ async def login(body: LoginRequest, request: Request, session: SessionDep) -> To
     ip = ratelimit.client_ip(request)
     ratelimit.check(f"login-ip:{ip}", limit=60, window_s=60)
     ratelimit.check(f"login:{ip}:{body.email.lower()}", limit=10, window_s=60)
-    user = await service.authenticate(session, body.email, body.password)
-    if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
+    user = await service.sign_in(
+        session, body.email, body.password, ip=ip, user_agent=request.headers.get("user-agent", "")
+    )
     return _tokens(user)
 
 
 @router.post("/refresh", response_model=TokenPair)
 async def refresh(body: RefreshRequest, session: SessionDep) -> TokenPair:
-    user_id = decode_token(body.refresh_token, "refresh")
-    user = await session.get(User, user_id) if user_id else None
-    if user is None or not user.is_active:
+    claims = decode_token(body.refresh_token, "refresh")
+    user = await session.get(User, claims.user_id) if claims else None
+    if user is None or claims is None or not user.is_active or claims.version != user.token_version:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid or expired refresh token")
     return _tokens(user)
+
+
+@router.post("/change-password", response_model=TokenPair)
+async def change_password(body: PasswordChange, user: CurrentUser, session: SessionDep) -> TokenPair:
+    """Set a new password. Other devices are signed out; the response holds fresh tokens for this one."""
+    return _tokens(await service.change_password(session, user, body.current_password, body.new_password))
 
 
 @router.get("/me", response_model=MeOut)
@@ -54,5 +64,10 @@ async def me(user: CurrentUser, session: SessionDep) -> MeOut:
         email=full.email,
         full_name=full.full_name,
         is_platform_admin=full.is_platform_admin,
-        memberships=[MembershipOut(org=OrgRef.model_validate(m.organization), role=m.role) for m in full.memberships],
+        must_change_password=full.must_change_password,
+        memberships=[
+            MembershipOut(org=OrgRef.model_validate(m.organization), role=m.role)
+            for m in full.memberships
+            if m.organization.deleted_at is None
+        ],
     )

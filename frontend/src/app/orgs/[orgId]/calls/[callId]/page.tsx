@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Copy, Loader2, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -13,9 +12,9 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api, unwrap } from "@/lib/api/client";
 import { clockFrom, fullDate, humanize } from "@/lib/format";
 import { useOrgId } from "@/lib/hooks";
+import { useCall } from "@/lib/queries/calls";
 
 const DIRECTION: Record<string, string> = { WEB: "Browser test", OUTBOUND: "Outbound call", INBOUND: "Inbound call" };
 
@@ -53,14 +52,7 @@ export default function CallPage() {
   const orgId = useOrgId()!;
   const { callId } = useParams<{ callId: string }>();
 
-  const { data: call, error } = useQuery({
-    queryKey: ["calls", orgId, callId],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls/{call_id}", { params: { path: { org_id: orgId, call_id: callId } } })),
-    // Keep the transcript fresh while the call runs, then until the post-call analysis is in.
-    refetchInterval: (q) =>
-      q.state.data && (LIVE_STATUSES.has(q.state.data.status) || !q.state.data.analyzed_at) ? 2000 : false,
-  });
+  const { data: call, error } = useCall(orgId, callId);
 
   const back = (
     <Link

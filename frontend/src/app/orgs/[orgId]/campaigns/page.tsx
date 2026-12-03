@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Ban, Clock, Loader2, Megaphone, Plus, X } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
@@ -16,9 +16,12 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap } from "@/lib/api/client";
-import { timeAgo } from "@/lib/format";
 import { useMyRole, useOrgId } from "@/lib/hooks";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { canManageCampaigns } from "@/lib/hooks-campaigns";
+import { useCampaigns, useDnd } from "@/lib/queries/campaigns";
+import { useAgents } from "@/lib/queries/agents";
+import { qk } from "@/lib/queries/keys";
 
 export default function CampaignsPage() {
   const orgId = useOrgId()!;
@@ -27,19 +30,9 @@ export default function CampaignsPage() {
   const [creating, setCreating] = useState(false);
   const path = { org_id: orgId };
 
-  const { data: campaigns, isLoading } = useQuery({
-    queryKey: ["campaigns", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/campaigns", { params: { path } })),
-    refetchInterval: (q) => (q.state.data?.some((c) => c.status === "RUNNING") ? 5000 : 30_000),
-  });
-  const { data: agents } = useQuery({
-    queryKey: ["agents", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents", { params: { path } })),
-  });
-  const { data: dnd } = useQuery({
-    queryKey: ["dnd", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/dnd", { params: { path } })),
-  });
+  const { data: campaigns, isLoading } = useCampaigns(orgId);
+  const { data: agents } = useAgents(orgId);
+  const { data: dnd } = useDnd(orgId);
   const agentName = (id: string) => agents?.find((a) => a.id === id)?.name ?? "Deleted agent";
 
   const create = useMutation({
@@ -62,7 +55,7 @@ export default function CampaignsPage() {
       );
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["campaigns", orgId] });
+      qc.invalidateQueries({ queryKey: qk.campaigns.list(orgId) });
       setCreating(false);
       toast.success("Campaign created. Open it to add contacts.");
     },
@@ -73,7 +66,7 @@ export default function CampaignsPage() {
     mutationFn: async (phones: string[]) =>
       unwrap(await api.POST("/v1/orgs/{org_id}/dnd", { params: { path }, body: { phones, reason: "added in console" } })),
     onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ["dnd", orgId] });
+      qc.invalidateQueries({ queryKey: qk.campaigns.dnd(orgId) });
       toast.success(`${r.added} number(s) added to the do-not-call list`);
     },
     onError: (e) => toast.error(e.message),
@@ -82,7 +75,7 @@ export default function CampaignsPage() {
   const removeDnd = useMutation({
     mutationFn: async (entry_id: string) =>
       unwrap(await api.DELETE("/v1/orgs/{org_id}/dnd/{entry_id}", { params: { path: { ...path, entry_id } } })),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["dnd", orgId] }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: qk.campaigns.dnd(orgId) }),
     onError: (e) => toast.error(e.message),
   });
 
@@ -196,7 +189,7 @@ export default function CampaignsPage() {
                     <div className="min-w-0">
                       <h2 className="truncate font-heading text-base font-bold group-hover:text-primary">{c.name}</h2>
                       <p className="truncate text-xs text-muted-foreground">
-                        {agentName(c.agent_id)} · created {timeAgo(c.created_at)}
+                        {agentName(c.agent_id)} · created <TimeAgo date={c.created_at} />
                       </p>
                     </div>
                     <CampaignStatusPill status={c.status} />

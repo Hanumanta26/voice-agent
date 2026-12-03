@@ -1,4 +1,6 @@
+import logging
 import uuid
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -6,10 +8,13 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.core.config import get_settings
 from app.core.db import utcnow
 from app.core.security import generate_api_key, hash_password, verify_password
-from app.models.tenancy import ApiKey, AuditLog, Membership, Organization, Role, User
+from app.models.tenancy import ApiKey, AuditLog, AuthEvent, Membership, Organization, Role, User
 from app.schemas.tenancy import ApiKeyCreate, MemberCreate, OrgCreate, OrgUpdate
+
+logger = logging.getLogger(__name__)
 
 # Roles that may change the member list, and which roles each of them may hand out.
 ASSIGNABLE_ROLES: dict[Role, set[Role]] = {
@@ -26,6 +31,8 @@ def audit(
     org_id: uuid.UUID | None = None,
     target: str = "",
     details: dict[str, Any] | None = None,
+    reason: str = "",
+    ip: str | None = None,
 ) -> None:
     session.add(
         AuditLog(
@@ -34,6 +41,8 @@ def audit(
             action=action,
             target=target,
             details=details or {},
+            reason=reason[:500],
+            ip=ip,
         )
     )
 
@@ -45,10 +54,71 @@ def normalize_email(email: str) -> str:
 # --- users --------------------------------------------------------------------------------------------
 
 
-async def authenticate(session: AsyncSession, email: str, password: str) -> User | None:
-    user = await session.scalar(select(User).where(User.email == normalize_email(email)))
-    if user is None or not user.is_active or not verify_password(password, user.password_hash):
-        return None
+# The login rate limit (10/min per IP and email) slows guessing; this lock stops slow or spread-out guessing.
+MAX_FAILED_LOGINS = 20
+LOCK_MINUTES = 15
+
+
+async def sign_in(session: AsyncSession, email: str, password: str, *, ip: str | None, user_agent: str) -> User:
+    """Check a password, keep the sign-in log, and lock the account for a while after repeated failures."""
+    email = normalize_email(email)
+    user = await session.scalar(select(User).where(User.email == email))
+    now = utcnow()
+    failure = ""
+    if user is None:
+        failure = "unknown_email"
+    elif user.locked_until is not None and _aware(user.locked_until) > now:
+        failure = "locked"
+    elif not verify_password(password, user.password_hash):
+        failure = "wrong_password"
+        user.failed_logins += 1
+        if user.failed_logins >= MAX_FAILED_LOGINS:
+            user.locked_until = now + timedelta(minutes=LOCK_MINUTES)
+            user.failed_logins = 0
+            audit(session, action="user.locked", actor=None, target=user.email, ip=ip)
+    elif not user.is_active:
+        failure = "disabled"
+    session.add(
+        AuthEvent(
+            user_id=user.id if user else None,
+            email=email[:320],
+            ok=not failure,
+            failure=failure,
+            ip=ip,
+            user_agent=user_agent[:300],
+        )
+    )
+    if failure:
+        await session.commit()
+        if failure == "locked":
+            raise HTTPException(
+                status.HTTP_423_LOCKED,
+                "This account is locked after too many failed sign-ins. Try again later or ask an admin to unlock it.",
+            )
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Wrong email or password")
+    assert user is not None
+    user.failed_logins = 0
+    user.locked_until = None
+    user.last_login_at = now
+    await session.commit()
+    return user
+
+
+def _aware(dt: datetime) -> datetime:
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
+
+
+async def change_password(session: AsyncSession, user: User, current: str, new: str) -> User:
+    if not verify_password(current, user.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong")
+    if current == new:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose a password different from the current one")
+    user.password_hash = hash_password(new)
+    user.must_change_password = False
+    # Sign out other devices; the caller gets fresh tokens with the new version.
+    user.token_version += 1
+    audit(session, action="user.password_changed", actor=user, target=user.email)
+    await session.commit()
     return user
 
 
@@ -79,11 +149,27 @@ async def get_or_create_user(session: AsyncSession, *, email: str, full_name: st
 
 
 async def create_platform_admin(session: AsyncSession, *, email: str, password: str, full_name: str) -> User:
+    """Create a platform admin, or promote an existing user. Safe to run again: an existing admin is left as is."""
     user = await get_or_create_user(session, email=email, full_name=full_name, password=password)
-    user.is_platform_admin = True
-    audit(session, action="platform_admin.granted", actor=None, target=user.email)
+    if not user.is_platform_admin:
+        user.is_platform_admin = True
+        audit(session, action="platform_admin.granted", actor=None, target=user.email)
     await session.commit()
     return user
+
+
+async def bootstrap_platform_admin(session: AsyncSession) -> User | None:
+    """At startup: make sure SUPER_ADMIN_EMAIL is a platform admin (created with SUPER_ADMIN_PASSWORD if new)."""
+    settings = get_settings()
+    if not settings.super_admin_email:
+        return None
+    exists = await session.scalar(select(User).where(User.email == normalize_email(settings.super_admin_email)))
+    if exists is None and len(settings.super_admin_password) < 12:
+        logger.warning("SUPER_ADMIN_EMAIL is set but SUPER_ADMIN_PASSWORD is missing or under 12 characters; skipped")
+        return None
+    return await create_platform_admin(
+        session, email=settings.super_admin_email, password=settings.super_admin_password, full_name="Platform Admin"
+    )
 
 
 # --- organizations ------------------------------------------------------------------------------------
@@ -106,7 +192,7 @@ async def create_org(session: AsyncSession, data: OrgCreate, actor: User) -> Org
 
 
 async def list_orgs_for(session: AsyncSession, user: User) -> list[Organization]:
-    query = select(Organization).order_by(Organization.created_at.desc())
+    query = select(Organization).where(Organization.deleted_at.is_(None)).order_by(Organization.created_at.desc())
     if not user.is_platform_admin:
         query = query.join(Membership).where(Membership.user_id == user.id)
     return list(await session.scalars(query))

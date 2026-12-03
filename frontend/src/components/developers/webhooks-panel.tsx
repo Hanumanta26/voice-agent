@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Eye, Loader2, RotateCw, Send, Trash2, Webhook } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -15,7 +15,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, unwrap, type Schemas } from "@/lib/api/client";
-import { fullDate, timeAgo } from "@/lib/format";
+import { TimeAgo } from "@/components/ui/time-ago";
+import { fullDate } from "@/lib/format";
+import { useDeliveries, useDelivery, useWebhooks } from "@/lib/queries/developers";
+import { qk } from "@/lib/queries/keys";
 
 type Delivery = Schemas["DeliveryOut"];
 
@@ -36,29 +39,12 @@ export function WebhooksPanel({ orgId }: { orgId: string }) {
   const [secret, setSecret] = useState<string | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
 
-  const { data: hooks } = useQuery({
-    queryKey: ["webhooks", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/webhooks", { params: { path } })),
-  });
-  const { data: deliveries } = useQuery({
-    queryKey: ["deliveries", orgId],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/webhooks/deliveries", { params: { path, query: { limit: 20 } } })),
-    refetchInterval: (q) => (q.state.data?.some((d) => d.status === "PENDING") ? 5000 : 30_000),
-  });
-  const { data: detail, isLoading: detailLoading } = useQuery({
-    queryKey: ["delivery", orgId, viewing],
-    enabled: !!viewing,
-    queryFn: async () =>
-      unwrap(
-        await api.GET("/v1/orgs/{org_id}/webhooks/deliveries/{delivery_id}", {
-          params: { path: { ...path, delivery_id: viewing! } },
-        }),
-      ),
-  });
+  const { data: hooks } = useWebhooks(orgId);
+  const { data: deliveries } = useDeliveries(orgId);
+  const { data: detail, isLoading: detailLoading } = useDelivery(orgId, viewing);
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["webhooks", orgId] });
-    qc.invalidateQueries({ queryKey: ["deliveries", orgId] });
+    qc.invalidateQueries({ queryKey: qk.developers.webhooks(orgId) });
+    qc.invalidateQueries({ queryKey: qk.developers.deliveries(orgId) });
   };
 
   const add = useMutation({
@@ -224,7 +210,7 @@ export function WebhooksPanel({ orgId }: { orgId: string }) {
                 {deliveries?.map((d) => (
                   <TableRow key={d.id}>
                     <TableCell className="pl-3 whitespace-nowrap text-muted-foreground" title={fullDate(d.created_at)}>
-                      {timeAgo(d.created_at)}
+                      <TimeAgo date={d.created_at} />
                     </TableCell>
                     <TableCell className="font-mono text-xs">{d.event}</TableCell>
                     <TableCell className="hidden max-w-56 truncate font-mono text-xs md:table-cell" title={d.url}>
@@ -263,7 +249,7 @@ export function WebhooksPanel({ orgId }: { orgId: string }) {
                 <>
                   {detail.event} to <span className="font-mono">{detail.url}</span> · {detail.attempts} attempt
                   {detail.attempts === 1 ? "" : "s"}
-                  {detail.next_attempt_at && detail.status === "PENDING" && <> · next try {timeAgo(detail.next_attempt_at)}</>}
+                  {detail.next_attempt_at && detail.status === "PENDING" && <> · next try <TimeAgo date={detail.next_attempt_at} /></>}
                 </>
               ) : (
                 "Loading…"

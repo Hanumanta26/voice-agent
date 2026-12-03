@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Trash2 } from "lucide-react";
 import { type FormEvent } from "react";
 import { toast } from "sonner";
@@ -15,20 +15,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useConfirm } from "@/components/ui/confirm";
 import { api, unwrap } from "@/lib/api/client";
 import { useMe } from "@/lib/hooks";
+import { useNumberPool } from "@/lib/queries/numbers";
+import { useOrgs } from "@/lib/queries/org";
+import { qk } from "@/lib/queries/keys";
 
 /** Platform admin: the pool of Jio DIDs and which organization each one belongs to. */
 export default function AdminNumbersPage() {
   const confirm = useConfirm();
   const { data: me } = useMe();
   const qc = useQueryClient();
-  const refresh = () => qc.invalidateQueries({ queryKey: ["admin-numbers"] });
+  const refresh = () => qc.invalidateQueries({ queryKey: qk.admin.numbers });
 
-  const { data: numbers } = useQuery({
-    queryKey: ["admin-numbers"],
-    enabled: !!me?.is_platform_admin,
-    queryFn: async () => unwrap(await api.GET("/v1/admin/phone-numbers")),
-  });
-  const { data: orgs } = useQuery({ queryKey: ["orgs"], queryFn: async () => unwrap(await api.GET("/v1/orgs")) });
+  const { data: numbers } = useNumberPool();
+  const { data: orgs } = useOrgs();
 
   const add = useMutation({
     mutationFn: async (body: { e164: string; label: string }) => unwrap(await api.POST("/v1/admin/phone-numbers", { body })),

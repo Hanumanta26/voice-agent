@@ -11,6 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, unwrap } from "@/lib/api/client";
+import { qk } from "@/lib/queries/keys";
 
 /** Accepts "98765 43210", "09876543210" or "+91 98765-43210" and returns +919876543210. */
 export function toIndianE164(raw: string): string {
@@ -32,7 +33,7 @@ export function PhoneCall({ orgId, agentId, disabled }: { orgId: string; agentId
         }),
       ),
     onSuccess: (c) => {
-      qc.invalidateQueries({ queryKey: ["calls", orgId] });
+      qc.invalidateQueries({ queryKey: qk.calls.all(orgId) });
       toast.success(`Calling ${c.to_number}…`);
       router.push(`/orgs/${orgId}/calls/${c.id}`);
     },

@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { Bot, Check, Library, ListChecks, Loader2, MessageSquareText, Mic2, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -12,9 +11,10 @@ import { codeAreaClass, selectClass, textareaClass } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
-import { LANGUAGES, api, unwrap, type AgentConfig, type AgentVersion } from "@/lib/api/client";
+import { LANGUAGES, type AgentConfig, type AgentVersion } from "@/lib/api/client";
 import { useOrgId } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import { useKnowledgeBases } from "@/lib/queries/knowledge";
 
 export const STARTER_PROMPT = `You are Priya, a friendly assistant for <company>.
 Your goal: <what the call should achieve>.
@@ -101,10 +101,7 @@ export function AgentForm({
   const [flowText, setFlowText] = useState(initial?.flow_graph ? JSON.stringify(initial.flow_graph, null, 2) : STARTER_FLOW);
   const [flowError, setFlowError] = useState("");
   const orgId = useOrgId()!;
-  const { data: kbs } = useQuery({
-    queryKey: ["kbs", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/knowledge-bases", { params: { path: { org_id: orgId } } })),
-  });
+  const { data: kbs } = useKnowledgeBases(orgId);
   const [kbIds, setKbIds] = useState<string[]>(initial?.kb_ids ?? []);
   const [toolsText, setToolsText] = useState(initial?.tools?.length ? JSON.stringify(initial.tools, null, 2) : "");
   const [toolsError, setToolsError] = useState("");

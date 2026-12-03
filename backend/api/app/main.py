@@ -11,6 +11,8 @@ from app.api.deps import SessionDep
 from app.api.v1.router import api_router
 from app.core import metrics
 from app.core.config import get_settings
+from app.core.db import get_sessionmaker
+from app.services.tenancy import bootstrap_platform_admin
 from app.workers import jobs
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -18,6 +20,12 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name
 
 @contextlib.asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if get_settings().super_admin_email:
+        try:
+            async with get_sessionmaker()() as session:
+                await bootstrap_platform_admin(session)
+        except Exception:  # never block startup on this (e.g. migrations not run yet)
+            logging.getLogger(__name__).exception("platform admin bootstrap failed")
     task = asyncio.create_task(jobs.run_forever()) if get_settings().jobs_enabled else None
     yield
     if task:

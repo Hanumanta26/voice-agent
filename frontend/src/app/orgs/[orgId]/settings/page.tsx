@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Building2, History, Monitor, Moon, Palette, ShieldCheck, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -15,8 +15,11 @@ import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap } from "@/lib/api/client";
-import { fullDate, humanize, timeAgo } from "@/lib/format";
+import { fullDate, humanize } from "@/lib/format";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { useMyRole, useOrgId } from "@/lib/hooks";
+import { useOrg, useOrgAudit } from "@/lib/queries/org";
+import { qk } from "@/lib/queries/keys";
 
 // True only after hydration, so the theme switch does not render a guess on the server.
 const useMounted = () =>
@@ -35,26 +38,18 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const mounted = useMounted();
 
-  const { data: org } = useQuery({
-    queryKey: ["org", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}", { params: { path: { org_id: orgId } } })),
-  });
+  const { data: org } = useOrg(orgId);
   const setRetention = useMutation({
     mutationFn: async (retention_days: number) =>
       unwrap(await api.PUT("/v1/orgs/{org_id}/retention", { params: { path: { org_id: orgId } }, body: { retention_days } })),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["org", orgId] });
+      qc.invalidateQueries({ queryKey: qk.org.detail(orgId) });
       toast.success("Retention saved");
     },
     onError: (e) => toast.error(e.message),
   });
 
-  const { data: logs, isLoading: logsLoading } = useQuery({
-    queryKey: ["audit", orgId],
-    enabled: canAdmin,
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/audit-logs", { params: { path: { org_id: orgId }, query: { limit: 100 } } })),
-  });
+  const { data: logs, isLoading: logsLoading } = useOrgAudit(orgId, { enabled: canAdmin });
 
   return (
     <>
@@ -165,7 +160,7 @@ export default function SettingsPage() {
                         {l.target && <span className="text-muted-foreground"> · {l.target}</span>}
                       </span>
                       <time dateTime={l.created_at} title={fullDate(l.created_at)} className="text-xs text-muted-foreground">
-                        {timeAgo(l.created_at)}
+                        <TimeAgo date={l.created_at} />
                       </time>
                     </div>
                     {Object.keys(l.details).length > 0 && (

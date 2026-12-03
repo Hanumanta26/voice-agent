@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import utcnow
 from app.models.agent import Agent, AgentVersion
-from app.models.call import FINAL_STATUSES, Call, CallDirection, CallEvent, CallResult, CallStatus
+from app.models.call import FINAL_STATUSES, Call, CallDirection, CallEvent, CallMetrics, CallResult, CallStatus
 from app.models.tenancy import Organization, User
 from app.schemas.agent import AgentVersionOut, TestCallOut
 from app.schemas.agent_flow import render_graph
@@ -29,6 +29,7 @@ from app.services.agents import current_version
 from app.services.call_finalize import transcript_from_events
 from app.services.livekit import delete_room, dispatch_agent, ensure_livekit_configured, participant_token
 from app.services.phone_numbers import find_by_e164
+from app.utils.stats import percentile
 
 logger = logging.getLogger(__name__)
 
@@ -213,7 +214,7 @@ def render(text: str, variables: dict[str, Any]) -> str:
     return text
 
 
-async def cancel_call(session: AsyncSession, call: Call) -> Call:
+async def cancel_call(session: AsyncSession, call: Call, end_reason: str = "cancelled") -> Call:
     """Hang up a call that is still queued, ringing or running."""
     if call.status in FINAL_STATUSES:
         return call
@@ -224,11 +225,11 @@ async def cancel_call(session: AsyncSession, call: Call) -> Call:
         logger.warning("call %s: deleting room %s failed", call.id, call.room_name, exc_info=True)
     at = utcnow()
     call.status = CallStatus.CALL_ENDED if call.started_at else CallStatus.FAILED
-    call.end_reason = "cancelled"
+    call.end_reason = end_reason
     call.ended_at = at
     if call.started_at:
         call.duration_s = round((_aware(at) - _aware(call.started_at)).total_seconds(), 1)
-    session.add(CallEvent(call_id=call.id, org_id=call.org_id, type="ended", payload={"reason": "cancelled"}, at=at))
+    session.add(CallEvent(call_id=call.id, org_id=call.org_id, type="ended", payload={"reason": end_reason}, at=at))
     await session.commit()
     return call
 
@@ -322,9 +323,40 @@ async def record_event(session: AsyncSession, call: Call, event: CallEventIn) ->
     elif event.type in ("ended", "error") and call.status not in FINAL_STATUSES:
         await session.flush()
         await _finish(session, call, event, at)
+    elif event.type == "metrics":
+        await session.flush()
+        await _store_metrics(session, call, event.payload)
 
     await session.commit()
     return call
+
+
+def _num(value: Any) -> float | None:
+    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
+
+
+async def _store_metrics(session: AsyncSession, call: Call, payload: dict[str, Any]) -> None:
+    """Keep the runtime's latency summary as one queryable row per call (sent once, when the call closes)."""
+    samples = [float(v) for v in payload.get("reply_samples_ms") or [] if _num(v) is not None and 0 <= v < 120_000]
+    samples = samples[:300]
+    interrupted = sum(
+        1
+        for e in await _events(session, call.id)
+        if e.type == "transcript" and isinstance(e.payload, dict) and e.payload.get("interrupted")
+    )
+    row = await session.scalar(select(CallMetrics).where(CallMetrics.call_id == call.id))
+    if row is None:
+        row = CallMetrics(call_id=call.id, org_id=call.org_id, agent_id=call.agent_id)
+        session.add(row)
+    turns = payload.get("turns")
+    row.turns = int(turns) if isinstance(turns, int) and turns >= 0 else len(samples)
+    row.avg_reply_ms = _num(payload.get("avg_reply_ms"))
+    row.avg_eou_ms = _num(payload.get("avg_end_of_utterance_ms"))
+    row.avg_llm_ttft_ms = _num(payload.get("avg_llm_ttft_ms"))
+    row.avg_tts_ttfb_ms = _num(payload.get("avg_tts_ttfb_ms"))
+    row.reply_samples = samples
+    row.p95_reply_ms = percentile(samples, 0.95)
+    row.interruptions = interrupted
 
 
 async def _finish(session: AsyncSession, call: Call, event: CallEventIn, at: datetime) -> None:

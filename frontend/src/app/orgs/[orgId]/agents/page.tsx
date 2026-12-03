@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { Bot, Plus, Workflow } from "lucide-react";
 import Link from "next/link";
 
@@ -8,9 +7,12 @@ import { EmptyState, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LANGUAGES, api, unwrap, type Call } from "@/lib/api/client";
-import { humanize, timeAgo } from "@/lib/format";
+import { LANGUAGES, type Call } from "@/lib/api/client";
+import { humanize } from "@/lib/format";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
+import { useAgents } from "@/lib/queries/agents";
+import { useCalls } from "@/lib/queries/calls";
 
 type AgentStats = { calls: number; answered: number; last?: Call };
 
@@ -19,15 +21,8 @@ export default function AgentsPage() {
   const role = useMyRole(orgId);
   const canBuild = canBuildAgents(role);
 
-  const { data: agents, isLoading } = useQuery({
-    queryKey: ["agents", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents", { params: { path: { org_id: orgId } } })),
-  });
-  const { data: calls } = useQuery({
-    queryKey: ["calls", orgId, "list"],
-    queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { limit: 500 } } })),
-  });
+  const { data: agents, isLoading } = useAgents(orgId);
+  const { data: calls } = useCalls(orgId);
 
   // Calls come newest first, so the first one seen per agent is its last call.
   const stats = new Map<string, AgentStats>();
@@ -120,7 +115,7 @@ export default function AgentsPage() {
                 </div>
                 <div>
                   <dt className="text-xs text-muted-foreground">Last call</dt>
-                  <dd className="truncate font-semibold">{s?.last ? timeAgo(s.last.created_at) : "—"}</dd>
+                  <dd className="truncate font-semibold">{s?.last ? <TimeAgo date={s.last.created_at} /> : "—"}</dd>
                 </div>
               </dl>
             </Link>

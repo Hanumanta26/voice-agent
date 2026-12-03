@@ -72,6 +72,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Password
+         * @description Set a new password. Other devices are signed out; the response holds fresh tokens for this one.
+         */
+        post: operations["change_password_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/me": {
         parameters: {
             query?: never;
@@ -1028,10 +1048,719 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description Command center: live calls, the last 24 hours against the 24 before, busiest organizations, what needs a look.
+         */
+        get: operations["overview_v1_admin_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Health
+         * @description Checks every dependency the calling service needs, with response times.
+         */
+        get: operations["health_v1_admin_health_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/live-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Calls
+         * @description Every call not yet finished, across all organizations, with each organization's line usage.
+         */
+        get: operations["live_calls_v1_admin_live_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Call Log
+         * @description Calls across all organizations. Phone numbers are masked to their last 4 digits.
+         */
+        get: operations["call_log_v1_admin_calls_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/calls/{call_id}/hangup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hangup
+         * @description Force a call to end (removes everyone from its room). The reason is kept in the audit log.
+         */
+        post: operations["hangup_v1_admin_calls__call_id__hangup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/quality": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Quality
+         * @description How the calls sound: reply latency per turn, outcomes, failure reasons, agent join time, worst agents.
+         */
+        get: operations["quality_v1_admin_quality_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/orgs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Orgs
+         * @description Every organization with its size, activity, spend and health.
+         */
+        get: operations["list_orgs_v1_admin_orgs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/orgs/{org_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Org Detail
+         * @description Org 360: everything about one customer on one page.
+         */
+        get: operations["org_detail_v1_admin_orgs__org_id__get"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Org
+         * @description Soft delete: hidden and suspended at once, erased for good after 30 days unless restored.
+         */
+        delete: operations["delete_org_v1_admin_orgs__org_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/orgs/{org_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore Org
+         * @description Bring back a deleted organization (it stays suspended until activated).
+         */
+        post: operations["restore_org_v1_admin_orgs__org_id__restore_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Users
+         * @description Every user across all organizations.
+         */
+        get: operations["list_users_v1_admin_users_get"];
+        put?: never;
+        /**
+         * Create User
+         * @description Create a user with a one-time password (shown once). They must choose their own at the first sign-in.
+         */
+        post: operations["create_user_v1_admin_users_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User Detail */
+        get: operations["user_detail_v1_admin_users__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Disable User
+         * @description Block sign-in and end every session of this user.
+         */
+        post: operations["disable_user_v1_admin_users__user_id__disable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enable User */
+        post: operations["enable_user_v1_admin_users__user_id__enable_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/unlock": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unlock User
+         * @description Clear a lock set after too many failed sign-ins.
+         */
+        post: operations["unlock_user_v1_admin_users__user_id__unlock_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/sign-out": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign Out User
+         * @description End every session of this user on every device.
+         */
+        post: operations["sign_out_user_v1_admin_users__user_id__sign_out_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/reset-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Password
+         * @description Set a one-time password (shown once) and end every session. The user must choose a new one at sign-in.
+         */
+        post: operations["reset_password_v1_admin_users__user_id__reset_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/users/{user_id}/platform-admin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Platform Admin
+         * @description Grant or remove platform admin access. The last active admin cannot be removed.
+         */
+        put: operations["set_platform_admin_v1_admin_users__user_id__platform_admin_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Audit Logs
+         * @description Who changed what, across the platform. `action` matches a prefix, e.g. "user." or "org.".
+         */
+        get: operations["audit_logs_v1_admin_audit_logs_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/auth-events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Auth Events
+         * @description Sign-in attempts: who, from where, and why a failure failed.
+         */
+        get: operations["auth_events_v1_admin_auth_events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/campaigns": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Campaigns
+         * @description Campaigns across all organizations with their progress.
+         */
+        get: operations["list_campaigns_v1_admin_campaigns_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/campaigns/{campaign_id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pause Campaign
+         * @description Emergency brake: stop dialling (calls already running finish).
+         */
+        post: operations["pause_campaign_v1_admin_campaigns__campaign_id__pause_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/campaigns/{campaign_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resume Campaign */
+        post: operations["resume_campaign_v1_admin_campaigns__campaign_id__resume_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AdminCall */
+        AdminCall: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Org Name */
+            org_name: string;
+            /** Agent Id */
+            agent_id: string | null;
+            /** Agent Name */
+            agent_name: string | null;
+            /** Campaign Id */
+            campaign_id: string | null;
+            direction: components["schemas"]["CallDirection"];
+            status: components["schemas"]["CallStatus"];
+            /** From Number */
+            from_number: string | null;
+            /** To Number */
+            to_number: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Ended At */
+            ended_at: string | null;
+            /** Duration S */
+            duration_s: number | null;
+            /** End Reason */
+            end_reason: string;
+            /** Avg Reply Ms */
+            avg_reply_ms?: number | null;
+            /** Flags */
+            flags?: string[];
+        };
+        /** AdminCampaign */
+        AdminCampaign: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Org Name */
+            org_name: string;
+            /** Name */
+            name: string;
+            status: components["schemas"]["CampaignStatus"];
+            /** Agent Name */
+            agent_name: string | null;
+            /** Total */
+            total: number;
+            /** Pending */
+            pending: number;
+            /** Done */
+            done: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+        };
+        /** AdminOrgDetail */
+        AdminOrgDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            status: components["schemas"]["OrgStatus"];
+            /** Concurrency Limit */
+            concurrency_limit: number;
+            /** Retention Days */
+            retention_days: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deleted At */
+            deleted_at: string | null;
+            /** Members */
+            members: number;
+            /** Agents */
+            agents: number;
+            /** Numbers */
+            numbers: number;
+            /** Live Calls */
+            live_calls: number;
+            /** Calls 30D */
+            calls_30d: number;
+            /** Minutes 30D */
+            minutes_30d: number;
+            /** Cost 30D */
+            cost_30d: number;
+            /** Failure Rate 7D */
+            failure_rate_7d: number | null;
+            /** Last Call At */
+            last_call_at: string | null;
+            /** Notes */
+            notes: string;
+            /** Webhook Count */
+            webhook_count: number;
+            /** Webhook Failures 7D */
+            webhook_failures_7d: number;
+            /** Api Keys Active */
+            api_keys_active: number;
+            /** P95 Reply Ms 30D */
+            p95_reply_ms_30d: number | null;
+            /** Usage */
+            usage: components["schemas"]["app__schemas__admin__UsageDay"][];
+            /** Members List */
+            members_list: components["schemas"]["OrgMemberRow"][];
+            /** Agents List */
+            agents_list: components["schemas"]["OrgAgentRow"][];
+            /** Numbers List */
+            numbers_list: components["schemas"]["OrgNumberRow"][];
+            /** Campaigns List */
+            campaigns_list: components["schemas"]["OrgCampaignRow"][];
+            /** Recent Audit */
+            recent_audit: components["schemas"]["AuditRow"][];
+        };
+        /** AdminOrgRow */
+        AdminOrgRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Slug */
+            slug: string;
+            status: components["schemas"]["OrgStatus"];
+            /** Concurrency Limit */
+            concurrency_limit: number;
+            /** Retention Days */
+            retention_days: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deleted At */
+            deleted_at: string | null;
+            /** Members */
+            members: number;
+            /** Agents */
+            agents: number;
+            /** Numbers */
+            numbers: number;
+            /** Live Calls */
+            live_calls: number;
+            /** Calls 30D */
+            calls_30d: number;
+            /** Minutes 30D */
+            minutes_30d: number;
+            /** Cost 30D */
+            cost_30d: number;
+            /** Failure Rate 7D */
+            failure_rate_7d: number | null;
+            /** Last Call At */
+            last_call_at: string | null;
+        };
+        /** AdminUserCreate */
+        AdminUserCreate: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Full Name
+             * @default
+             */
+            full_name: string;
+            /**
+             * Is Platform Admin
+             * @default false
+             */
+            is_platform_admin: boolean;
+            /** Org Id */
+            org_id?: string | null;
+            role?: components["schemas"]["Role"] | null;
+        };
+        /** AdminUserDetail */
+        AdminUserDetail: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Is Platform Admin */
+            is_platform_admin: boolean;
+            /** Is Active */
+            is_active: boolean;
+            /** Locked */
+            locked: boolean;
+            /** Must Change Password */
+            must_change_password: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Orgs */
+            orgs: components["schemas"]["UserOrgRef"][];
+            /** Failed Logins */
+            failed_logins: number;
+            /** Locked Until */
+            locked_until: string | null;
+            /** Sign Ins */
+            sign_ins: components["schemas"]["AuthEventRow"][];
+            /** Actions */
+            actions: components["schemas"]["AuditRow"][];
+        };
+        /** AdminUserRow */
+        AdminUserRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Is Platform Admin */
+            is_platform_admin: boolean;
+            /** Is Active */
+            is_active: boolean;
+            /** Locked */
+            locked: boolean;
+            /** Must Change Password */
+            must_change_password: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Orgs */
+            orgs: components["schemas"]["UserOrgRef"][];
+        };
         /**
          * AgentConfig
          * @description Everything that changes how an agent behaves. Saving it creates a new version.
@@ -1107,6 +1836,29 @@ export interface components {
              */
             created_at: string;
             current_version: components["schemas"]["AgentVersionOut"] | null;
+        };
+        /** AgentQuality */
+        AgentQuality: {
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
+            /** Agent Name */
+            agent_name: string;
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Org Name */
+            org_name: string;
+            /** Calls */
+            calls: number;
+            /** Failure Rate */
+            failure_rate: number;
+            /** P95 Reply Ms */
+            p95_reply_ms: number | null;
         };
         /** AgentTemplate */
         AgentTemplate: {
@@ -1308,6 +2060,24 @@ export interface components {
             /** Revoked At */
             revoked_at: string | null;
         };
+        /** AttentionItem */
+        AttentionItem: {
+            /**
+             * Severity
+             * @enum {string}
+             */
+            severity: "info" | "warning" | "critical";
+            /** Kind */
+            kind: string;
+            /** Title */
+            title: string;
+            /** Detail */
+            detail: string;
+            /** Org Id */
+            org_id?: string | null;
+            /** Href */
+            href?: string | null;
+        };
         /** AuditLogOut */
         AuditLogOut: {
             /**
@@ -1327,6 +2097,84 @@ export interface components {
             details: {
                 [key: string]: unknown;
             };
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AuditPage */
+        AuditPage: {
+            /** Items */
+            items: components["schemas"]["AuditRow"][];
+            /** Total */
+            total: number;
+            /** Actions */
+            actions: string[];
+        };
+        /** AuditRow */
+        AuditRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Org Id */
+            org_id: string | null;
+            /** Org Name */
+            org_name: string | null;
+            /** Actor User Id */
+            actor_user_id: string | null;
+            /** Actor Email */
+            actor_email: string | null;
+            /** Action */
+            action: string;
+            /** Target */
+            target: string;
+            /** Details */
+            details: {
+                [key: string]: unknown;
+            };
+            /** Reason */
+            reason: string;
+            /** Ip */
+            ip: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** AuthEventPage */
+        AuthEventPage: {
+            /** Items */
+            items: components["schemas"]["AuthEventRow"][];
+            /** Total */
+            total: number;
+            /** Failed 24H */
+            failed_24h: number;
+            /** Locked Now */
+            locked_now: number;
+        };
+        /** AuthEventRow */
+        AuthEventRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** User Id */
+            user_id: string | null;
+            /** Email */
+            email: string;
+            /** Ok */
+            ok: boolean;
+            /** Failure */
+            failure: string;
+            /** Ip */
+            ip: string | null;
+            /** User Agent */
+            user_agent: string;
             /**
              * Created At
              * Format: date-time
@@ -1439,6 +2287,13 @@ export interface components {
             end_reason: string;
             /** Analyzed At */
             analyzed_at: string | null;
+        };
+        /** CallPage */
+        CallPage: {
+            /** Items */
+            items: components["schemas"]["AdminCall"][];
+            /** Total */
+            total: number;
         };
         /** CallResultOut */
         CallResultOut: {
@@ -1840,6 +2695,42 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** HealthCheck */
+        HealthCheck: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * Group
+             * @enum {string}
+             */
+            group: "core" | "voice" | "jobs" | "integrations";
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "warn" | "down" | "off";
+            /** Detail */
+            detail: string;
+            /** Latency Ms */
+            latency_ms?: number | null;
+        };
+        /** HealthOut */
+        HealthOut: {
+            /**
+             * Checked At
+             * Format: date-time
+             */
+            checked_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "ok" | "warn" | "down" | "off";
+            /** Checks */
+            checks: components["schemas"]["HealthCheck"][];
+        };
         /** Hit */
         Hit: {
             /** Source */
@@ -1848,6 +2739,29 @@ export interface components {
             text: string;
             /** Score */
             score: number;
+        };
+        /** HourBucket */
+        HourBucket: {
+            /**
+             * Hour
+             * Format: date-time
+             */
+            hour: string;
+            /**
+             * Completed
+             * @default 0
+             */
+            completed: number;
+            /**
+             * Ended Early
+             * @default 0
+             */
+            ended_early: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
         };
         /** ImportResult */
         ImportResult: {
@@ -1889,6 +2803,68 @@ export interface components {
             /** Documents */
             documents: components["schemas"]["DocumentOut"][];
         };
+        /** LatencySummary */
+        LatencySummary: {
+            /**
+             * Calls Measured
+             * @default 0
+             */
+            calls_measured: number;
+            /**
+             * Turns
+             * @default 0
+             */
+            turns: number;
+            /** P50 Reply Ms */
+            p50_reply_ms?: number | null;
+            /** P95 Reply Ms */
+            p95_reply_ms?: number | null;
+            /** Avg Eou Ms */
+            avg_eou_ms?: number | null;
+            /** Avg Llm Ttft Ms */
+            avg_llm_ttft_ms?: number | null;
+            /** Avg Tts Ttfb Ms */
+            avg_tts_ttfb_ms?: number | null;
+            /** Interruptions Per Call */
+            interruptions_per_call?: number | null;
+        };
+        /** LiveCallsOut */
+        LiveCallsOut: {
+            /** Calls */
+            calls: components["schemas"]["AdminCall"][];
+            /** Load */
+            load: components["schemas"]["OrgLoad"][];
+            /** Capacity */
+            capacity: number;
+        };
+        /** LiveCounts */
+        LiveCounts: {
+            /**
+             * Queued
+             * @default 0
+             */
+            queued: number;
+            /**
+             * Ringing
+             * @default 0
+             */
+            ringing: number;
+            /**
+             * In Progress
+             * @default 0
+             */
+            in_progress: number;
+            /**
+             * Total
+             * @default 0
+             */
+            total: number;
+            /**
+             * Capacity
+             * @default 0
+             */
+            capacity: number;
+        };
         /** LlmConfig */
         LlmConfig: {
             /**
@@ -1928,6 +2904,11 @@ export interface components {
             full_name: string;
             /** Is Platform Admin */
             is_platform_admin: boolean;
+            /**
+             * Must Change Password
+             * @default false
+             */
+            must_change_password: boolean;
             /** Memberships */
             memberships: components["schemas"]["MembershipOut"][];
         };
@@ -1974,6 +2955,33 @@ export interface components {
             org: components["schemas"]["OrgRef"];
             role: components["schemas"]["Role"];
         };
+        /** OrgAgentRow */
+        OrgAgentRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Calls 30D */
+            calls_30d: number;
+            /** P95 Reply Ms */
+            p95_reply_ms: number | null;
+            /** Failure Rate */
+            failure_rate: number | null;
+        };
+        /** OrgCampaignRow */
+        OrgCampaignRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            status: components["schemas"]["CampaignStatus"];
+        };
         /** OrgCreate */
         OrgCreate: {
             /** Name */
@@ -1997,6 +3005,56 @@ export interface components {
             owner_full_name: string;
             /** Owner Password */
             owner_password?: string | null;
+        };
+        /** OrgDelete */
+        OrgDelete: {
+            /** Reason */
+            reason: string;
+            /** Confirm Slug */
+            confirm_slug: string;
+        };
+        /** OrgLoad */
+        OrgLoad: {
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Name */
+            name: string;
+            /** Live */
+            live: number;
+            /** Limit */
+            limit: number;
+        };
+        /** OrgMemberRow */
+        OrgMemberRow: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            role: components["schemas"]["Role"];
+            /** Is Active */
+            is_active: boolean;
+            /** Last Login At */
+            last_login_at: string | null;
+        };
+        /** OrgNumberRow */
+        OrgNumberRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** E164 */
+            e164: string;
+            /** Agent Name */
+            agent_name: string | null;
         };
         /** OrgOut */
         OrgOut: {
@@ -2049,6 +3107,8 @@ export interface components {
             concurrency_limit?: number | null;
             /** Retention Days */
             retention_days?: number | null;
+            /** Notes */
+            notes?: string | null;
         };
         /** OutcomeCount */
         OutcomeCount: {
@@ -2056,6 +3116,105 @@ export interface components {
             outcome: string;
             /** Count */
             count: number;
+        };
+        /** OutcomeMix */
+        OutcomeMix: {
+            /**
+             * Finished
+             * @default 0
+             */
+            finished: number;
+            /**
+             * Completed
+             * @default 0
+             */
+            completed: number;
+            /**
+             * Ended By Caller
+             * @default 0
+             */
+            ended_by_caller: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Early Hangups
+             * @default 0
+             */
+            early_hangups: number;
+        };
+        /** OverviewOut */
+        OverviewOut: {
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            live: components["schemas"]["LiveCounts"];
+            last_24h: components["schemas"]["PeriodTotals"];
+            previous_24h: components["schemas"]["PeriodTotals"];
+            /** Hourly */
+            hourly: components["schemas"]["HourBucket"][];
+            /** Top Orgs */
+            top_orgs: components["schemas"]["TopOrg"][];
+            /** Attention */
+            attention: components["schemas"]["AttentionItem"][];
+            counts: components["schemas"]["PlatformCounts"];
+        };
+        /** PasswordChange */
+        PasswordChange: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
+        /** PeriodTotals */
+        PeriodTotals: {
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /**
+             * Connected
+             * @default 0
+             */
+            connected: number;
+            /**
+             * Failed
+             * @default 0
+             */
+            failed: number;
+            /**
+             * Minutes
+             * @default 0
+             */
+            minutes: number;
+            /**
+             * Cost Usd
+             * @default 0
+             */
+            cost_usd: number;
+            /**
+             * Outbound
+             * @default 0
+             */
+            outbound: number;
+            /**
+             * Outbound Connected
+             * @default 0
+             */
+            outbound_connected: number;
+            /** Answer Rate */
+            answer_rate?: number | null;
+            /** Failure Rate */
+            failure_rate?: number | null;
+            /** P50 Reply Ms */
+            p50_reply_ms?: number | null;
+            /** P95 Reply Ms */
+            p95_reply_ms?: number | null;
         };
         /** PhoneCallCreate */
         PhoneCallCreate: {
@@ -2118,6 +3277,30 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** PlatformAdminChange */
+        PlatformAdminChange: {
+            /** Reason */
+            reason: string;
+            /** Is Platform Admin */
+            is_platform_admin: boolean;
+        };
+        /** PlatformCounts */
+        PlatformCounts: {
+            /** Orgs Active */
+            orgs_active: number;
+            /** Orgs Suspended */
+            orgs_suspended: number;
+            /** Users */
+            users: number;
+            /** Platform Admins */
+            platform_admins: number;
+            /** Agents */
+            agents: number;
+            /** Numbers Assigned */
+            numbers_assigned: number;
+            /** Numbers Free */
+            numbers_free: number;
         };
         /**
          * PublicCall
@@ -2210,6 +3393,51 @@ export interface components {
              */
             webhook_url?: string | null;
         };
+        /** QualityDay */
+        QualityDay: {
+            /** Day */
+            day: string;
+            /** Calls */
+            calls: number;
+            /** Failed */
+            failed: number;
+            /** P50 Reply Ms */
+            p50_reply_ms: number | null;
+            /** P95 Reply Ms */
+            p95_reply_ms: number | null;
+        };
+        /** QualityOut */
+        QualityOut: {
+            /** Days */
+            days: number;
+            latency: components["schemas"]["LatencySummary"];
+            /** By Day */
+            by_day: components["schemas"]["QualityDay"][];
+            outcomes: components["schemas"]["OutcomeMix"];
+            /** Failures */
+            failures: components["schemas"]["ReasonCount"][];
+            /** Agent Join P50 Ms */
+            agent_join_p50_ms: number | null;
+            /** Agent Join P95 Ms */
+            agent_join_p95_ms: number | null;
+            /** Worst Agents */
+            worst_agents: components["schemas"]["AgentQuality"][];
+        };
+        /**
+         * Reason
+         * @description Why a platform admin did something sensitive. Stored in the audit log.
+         */
+        Reason: {
+            /** Reason */
+            reason: string;
+        };
+        /** ReasonCount */
+        ReasonCount: {
+            /** Reason */
+            reason: string;
+            /** Count */
+            count: number;
+        };
         /** RefreshRequest */
         RefreshRequest: {
             /** Refresh Token */
@@ -2254,6 +3482,15 @@ export interface components {
              * @default nova-3
              */
             model: string;
+        };
+        /** TempPassword */
+        TempPassword: {
+            user: components["schemas"]["AdminUserRow"];
+            /**
+             * Temp Password
+             * @description Shown once. The user must change it at the next sign-in.
+             */
+            temp_password: string;
         };
         /** TestCallOut */
         TestCallOut: {
@@ -2341,6 +3578,24 @@ export interface components {
              */
             required: boolean;
         };
+        /** TopOrg */
+        TopOrg: {
+            /**
+             * Org Id
+             * Format: uuid
+             */
+            org_id: string;
+            /** Name */
+            name: string;
+            /** Calls */
+            calls: number;
+            /** Minutes */
+            minutes: number;
+            /** Failure Rate */
+            failure_rate: number | null;
+            /** Usual Minutes */
+            usual_minutes: number;
+        };
         /** TranscriptLine */
         TranscriptLine: {
             /**
@@ -2387,17 +3642,6 @@ export interface components {
             /** Cost Usd */
             cost_usd: number;
         };
-        /** UsageDay */
-        UsageDay: {
-            /** Day */
-            day: string;
-            /** Calls */
-            calls: number;
-            /** Minutes */
-            minutes: number;
-            /** Cost Usd */
-            cost_usd: number;
-        };
         /** UsageOut */
         UsageOut: {
             /**
@@ -2407,7 +3651,7 @@ export interface components {
             since: string;
             totals: components["schemas"]["UsageTotals"];
             /** By Day */
-            by_day: components["schemas"]["UsageDay"][];
+            by_day: components["schemas"]["app__schemas__usage__UsageDay"][];
             /** By Agent */
             by_agent: components["schemas"]["UsageAgent"][];
         };
@@ -2448,6 +3692,24 @@ export interface components {
              * @default 0
              */
             telephony_usd: number;
+        };
+        /** UserOrgRef */
+        UserOrgRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            role: components["schemas"]["Role"];
+        };
+        /** UserPage */
+        UserPage: {
+            /** Items */
+            items: components["schemas"]["AdminUserRow"][];
+            /** Total */
+            total: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -2502,6 +3764,30 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** UsageDay */
+        app__schemas__admin__UsageDay: {
+            /** Day */
+            day: string;
+            /** Calls */
+            calls: number;
+            /** Connected */
+            connected: number;
+            /** Minutes */
+            minutes: number;
+            /** Cost Usd */
+            cost_usd: number;
+        };
+        /** UsageDay */
+        app__schemas__usage__UsageDay: {
+            /** Day */
+            day: string;
+            /** Calls */
+            calls: number;
+            /** Minutes */
+            minutes: number;
+            /** Cost Usd */
+            cost_usd: number;
         };
     };
     responses: never;
@@ -2599,6 +3885,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["RefreshRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_v1_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChange"];
             };
         };
         responses: {
@@ -4908,6 +6227,775 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Hit"][];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_v1_admin_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewOut"];
+                };
+            };
+        };
+    };
+    health_v1_admin_health_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HealthOut"];
+                };
+            };
+        };
+    };
+    live_calls_v1_admin_live_calls_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveCallsOut"];
+                };
+            };
+        };
+    };
+    call_log_v1_admin_calls_get: {
+        parameters: {
+            query?: {
+                org_id?: string | null;
+                status?: components["schemas"]["CallStatus"] | null;
+                direction?: components["schemas"]["CallDirection"] | null;
+                days?: number;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    hangup_v1_admin_calls__call_id__hangup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCall"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    quality_v1_admin_quality_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                org_id?: string | null;
+                include_web?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_orgs_v1_admin_orgs_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                status?: components["schemas"]["OrgStatus"] | null;
+                deleted?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrgRow"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    org_detail_v1_admin_orgs__org_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOrgDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_org_v1_admin_orgs__org_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgDelete"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restore_org_v1_admin_orgs__org_id__restore_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_v1_admin_users_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                filter?: string | null;
+                org_id?: string | null;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_user_v1_admin_users_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TempPassword"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    user_detail_v1_admin_users__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    disable_user_v1_admin_users__user_id__disable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    enable_user_v1_admin_users__user_id__enable_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlock_user_v1_admin_users__user_id__unlock_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sign_out_user_v1_admin_users__user_id__sign_out_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_password_v1_admin_users__user_id__reset_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TempPassword"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_platform_admin_v1_admin_users__user_id__platform_admin_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlatformAdminChange"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    audit_logs_v1_admin_audit_logs_get: {
+        parameters: {
+            query?: {
+                org_id?: string | null;
+                actor_id?: string | null;
+                action?: string | null;
+                days?: number;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    auth_events_v1_admin_auth_events_get: {
+        parameters: {
+            query?: {
+                email?: string | null;
+                ok?: boolean | null;
+                days?: number;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthEventPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_campaigns_v1_admin_campaigns_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["CampaignStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminCampaign"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pause_campaign_v1_admin_campaigns__campaign_id__pause_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resume_campaign_v1_admin_campaigns__campaign_id__resume_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                campaign_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Reason"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

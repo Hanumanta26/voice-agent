@@ -14,6 +14,7 @@ export const me: S["MeOut"] = {
   email: "owner@example.com",
   full_name: "Asha Rao",
   is_platform_admin: false,
+  must_change_password: false,
   memberships: [{ org: { id: ORG_ID, name: "Acme Homes", slug: "acme-homes" }, role: "OWNER" }],
 };
 

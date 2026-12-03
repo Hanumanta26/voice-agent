@@ -23,6 +23,11 @@ class RefreshRequest(BaseModel):
     refresh_token: str
 
 
+class PasswordChange(BaseModel):
+    current_password: str = Field(min_length=1)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
 class TokenPair(BaseModel):
     access_token: str
     refresh_token: str
@@ -45,6 +50,7 @@ class MeOut(ORM):
     email: str
     full_name: str
     is_platform_admin: bool
+    must_change_password: bool = False
     memberships: list[MembershipOut]
 
 
@@ -66,6 +72,7 @@ class OrgUpdate(BaseModel):
     status: OrgStatus | None = None
     concurrency_limit: int | None = Field(default=None, ge=1, le=500)
     retention_days: int | None = Field(default=None, ge=0, le=3650)
+    notes: str | None = Field(default=None, max_length=5000)
 
 
 class RetentionUpdate(BaseModel):

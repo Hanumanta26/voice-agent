@@ -22,6 +22,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { api, unwrap } from "@/lib/api/client";
 import { clockFrom } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { qk } from "@/lib/queries/keys";
 
 type Session = { callId: string; url: string; token: string };
 
@@ -52,7 +53,7 @@ export function TestCall({ orgId, agentId, disabled }: { orgId: string; agentId:
     setLastCallId(callId);
     await api.POST("/v1/orgs/{org_id}/calls/{call_id}/hangup", { params: { path: { org_id: orgId, call_id: callId } } });
     // The agent posts the transcript as it shuts down; refresh a moment later to pick it up.
-    setTimeout(() => qc.invalidateQueries({ queryKey: ["calls", orgId] }), 1500);
+    setTimeout(() => qc.invalidateQueries({ queryKey: qk.calls.all(orgId) }), 1500);
   }
 
   return (

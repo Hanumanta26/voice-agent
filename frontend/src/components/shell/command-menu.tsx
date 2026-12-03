@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { Bot, Building2, CornerDownLeft, LogOut, Monitor, Moon, Plus, Search, Sun, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -8,9 +7,9 @@ import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 
 
 import { ADMIN_NAV, ORG_NAV } from "@/components/shell/nav";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { api, unwrap } from "@/lib/api/client";
 import { canBuildAgents, logout, useMe, useMyRole, useOrgId } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
+import { useAgents } from "@/lib/queries/agents";
 
 type Command = { id: string; group: string; label: string; hint?: string; keywords?: string; icon: LucideIcon; run: () => void };
 
@@ -56,11 +55,7 @@ function CommandList({ close }: { close: () => void }) {
   const listRef = useRef<HTMLUListElement>(null);
   const listId = useId();
 
-  const { data: agents } = useQuery({
-    queryKey: ["agents", orgId],
-    enabled: !!orgId,
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents", { params: { path: { org_id: orgId! } } })),
-  });
+  const { data: agents } = useAgents(orgId);
 
   const commands = useMemo<Command[]>(() => {
     const go = (href: string) => () => {

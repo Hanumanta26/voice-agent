@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, Loader2, Plus, ShieldAlert } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
@@ -18,9 +18,12 @@ import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap } from "@/lib/api/client";
-import { fullDate, timeAgo } from "@/lib/format";
+import { fullDate } from "@/lib/format";
 import { useMyRole, useOrgId } from "@/lib/hooks";
+import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
+import { useApiKeys } from "@/lib/queries/developers";
+import { qk } from "@/lib/queries/keys";
 
 type Lang = "curl" | "python" | "node";
 
@@ -86,12 +89,8 @@ export default function DevelopersPage() {
   const [newKey, setNewKey] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>("curl");
 
-  const { data: keys, isLoading } = useQuery({
-    queryKey: ["api-keys", orgId],
-    enabled: allowed,
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/api-keys", { params: { path } })),
-  });
-  const refresh = () => qc.invalidateQueries({ queryKey: ["api-keys", orgId] });
+  const { data: keys, isLoading } = useApiKeys(orgId, { enabled: allowed });
+  const refresh = () => qc.invalidateQueries({ queryKey: qk.developers.apiKeys(orgId) });
 
   const create = useMutation({
     mutationFn: async (name: string) => unwrap(await api.POST("/v1/orgs/{org_id}/api-keys", { params: { path }, body: { name } })),
@@ -215,9 +214,9 @@ export default function DevelopersPage() {
                 </div>
                 <div className="text-right text-xs text-muted-foreground">
                   <p title={k.last_used_at ? fullDate(k.last_used_at) : undefined}>
-                    {k.last_used_at ? `Used ${timeAgo(k.last_used_at)}` : "Never used"}
+                    {k.last_used_at ? <>Used <TimeAgo date={k.last_used_at} /></> : "Never used"}
                   </p>
-                  <p>Created {timeAgo(k.created_at)}</p>
+                  <p>Created <TimeAgo date={k.created_at} /></p>
                 </div>
                 {!k.revoked_at && (
                   <Button

@@ -13,9 +13,10 @@ export default function Home() {
 
   useEffect(() => {
     if (!me) return;
+    // Platform admins land on the platform console; everyone else in their first organization.
     const first = me.memberships[0];
-    if (first) router.replace(`/orgs/${first.org.id}`);
-    else if (me.is_platform_admin) router.replace("/admin/orgs");
+    if (me.is_platform_admin) router.replace("/admin");
+    else if (first) router.replace(`/orgs/${first.org.id}`);
   }, [me, router]);
 
   if (error) {

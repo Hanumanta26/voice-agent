@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUpRight, Loader2, Pause, Play, Trash2, UploadCloud, Users, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -28,6 +28,9 @@ import { humanize } from "@/lib/format";
 import { useMyRole, useOrgId } from "@/lib/hooks";
 import { canManageCampaigns } from "@/lib/hooks-campaigns";
 import { cn } from "@/lib/utils";
+import { useCampaign, useContacts } from "@/lib/queries/campaigns";
+import { useAgents } from "@/lib/queries/agents";
+import { qk } from "@/lib/queries/keys";
 
 type ContactStatus = Schemas["ContactStatus"];
 const FILTERS: (ContactStatus | "")[] = ["", "PENDING", "CALLING", "DONE", "EXHAUSTED", "DND", "SKIPPED"];
@@ -43,30 +46,14 @@ export default function CampaignPage() {
   const [dragging, setDragging] = useState(false);
   const path = { org_id: orgId, campaign_id: campaignId };
 
-  const { data: campaign, error } = useQuery({
-    queryKey: ["campaign", orgId, campaignId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/campaigns/{campaign_id}", { params: { path } })),
-    refetchInterval: (q) => (q.state.data?.status === "RUNNING" ? 3000 : 15_000),
-  });
-  const { data: contacts, isLoading: contactsLoading } = useQuery({
-    queryKey: ["contacts", orgId, campaignId, filter],
-    queryFn: async () =>
-      unwrap(
-        await api.GET("/v1/orgs/{org_id}/campaigns/{campaign_id}/contacts", {
-          params: { path, query: { status: filter || undefined, limit: 100 } },
-        }),
-      ),
-    refetchInterval: campaign?.status === "RUNNING" ? 5000 : false,
-  });
-  const { data: agents } = useQuery({
-    queryKey: ["agents", orgId],
-    queryFn: async () => unwrap(await api.GET("/v1/orgs/{org_id}/agents", { params: { path: { org_id: orgId } } })),
-  });
+  const { data: campaign, error } = useCampaign(orgId, campaignId);
+  const { data: contacts, isLoading: contactsLoading } = useContacts(orgId, campaignId, filter, { running: campaign?.status === "RUNNING" });
+  const { data: agents } = useAgents(orgId);
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["campaign", orgId, campaignId] });
-    qc.invalidateQueries({ queryKey: ["contacts", orgId, campaignId] });
-    qc.invalidateQueries({ queryKey: ["campaigns", orgId] });
+    qc.invalidateQueries({ queryKey: qk.campaigns.detail(orgId, campaignId) });
+    qc.invalidateQueries({ queryKey: qk.campaigns.contacts(orgId, campaignId) });
+    qc.invalidateQueries({ queryKey: qk.campaigns.list(orgId) });
   };
 
   const act = useMutation({
@@ -100,7 +87,7 @@ export default function CampaignPage() {
   const remove = useMutation({
     mutationFn: async () => unwrap(await api.DELETE("/v1/orgs/{org_id}/campaigns/{campaign_id}", { params: { path } })),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["campaigns", orgId] });
+      qc.invalidateQueries({ queryKey: qk.campaigns.list(orgId) });
       toast.success("Campaign deleted");
       router.push(`/orgs/${orgId}/campaigns`);
     },
