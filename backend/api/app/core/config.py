@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     super_admin_email: str = ""
     super_admin_password: str = ""
 
+    # Proxies in front of the API (Caddy, the web console's server, Docker networks). X-Forwarded-For is believed only
+    # when the request comes from one of these, so clients cannot pick the IP that rate limits and audit logs see.
+    trusted_proxies: str = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+
     # Comma-separated origins allowed to call the API from a browser.
     cors_origins: str = "http://localhost:3000"
 

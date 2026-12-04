@@ -17,12 +17,12 @@ from app.services import calls as service
 from app.services.call_finalize import public_call
 
 
-def _rate_limit(request: Request) -> None:
+async def _rate_limit(request: Request) -> None:
     """300 requests a minute per API key. A key is identified by a hash of its header, never stored."""
     key = hashlib.sha256(
         request.headers.get("authorization", request.headers.get("x-api-key", "")).encode()
     ).hexdigest()
-    ratelimit.check(f"api:{key}", limit=300, window_s=60)
+    await ratelimit.check(f"api:{key}", limit=300, window_s=60)
 
 
 router = APIRouter(prefix="/calls", tags=["public api"], dependencies=[Depends(_rate_limit)])

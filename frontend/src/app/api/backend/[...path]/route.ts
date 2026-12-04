@@ -5,6 +5,7 @@ import {
   API_URL,
   REFRESH_COOKIE,
   accessCookieOptions,
+  clientHeaders,
   refreshCookieOptions,
   refreshTokens,
 } from "@/lib/server/session";
@@ -16,7 +17,7 @@ type Ctx = { params: Promise<{ path: string[] }> };
 
 async function forward(request: NextRequest, path: string[], body: ArrayBuffer | undefined, token?: string) {
   const url = `${API_URL}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
-  const headers = new Headers();
+  const headers = new Headers(clientHeaders(request));
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
   if (token) headers.set("authorization", `Bearer ${token}`);

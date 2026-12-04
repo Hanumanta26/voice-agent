@@ -5,6 +5,7 @@ import {
   API_URL,
   REFRESH_COOKIE,
   accessCookieOptions,
+  clientHeaders,
   refreshCookieOptions,
   type TokenPair,
 } from "@/lib/server/session";
@@ -13,7 +14,7 @@ export async function POST(request: Request) {
   const body = await request.text();
   const res = await fetch(`${API_URL}/v1/auth/login`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { ...clientHeaders(request), "content-type": "application/json" },
     body,
     cache: "no-store",
   });

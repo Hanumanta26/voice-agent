@@ -30,7 +30,7 @@ class LatencyTracker:
         Metrics arrive per component, so turns are matched by order. Turns without an LLM call (e.g. a fixed greeting)
         are not counted. Capped so one very long call cannot flood the event.
         """
-        samples = []
+        samples: list[float] = []
         for i, ttft in enumerate(self.llm_ttft[:MAX_SAMPLES]):
             total = ttft
             if i < len(self.tts_ttfb):

@@ -9,6 +9,9 @@ independent audit or a penetration test. Before general availability, have someo
 | --- | --- |
 | Unlimited login attempts | `POST /v1/auth/login`: 10 tries a minute per IP and email, 60 per IP (`app/core/ratelimit.py`) |
 | No limit on the public API | 300 requests a minute per API key |
+| Logins from the web console all reached the API from the console server's address, so the 60-per-IP login limit was one limit for every user (about 60 bad tries a minute locked everyone out), and the sign-in and audit logs showed that server instead of the user | The console server passes on `X-Forwarded-For` and `User-Agent`. The API reads `X-Forwarded-For` only from `TRUSTED_PROXIES` (private networks by default) and takes the rightmost address that is not one of them, so a client cannot choose its own IP (`app/core/ratelimit.py`, added 2026-12-03) |
+| Rate limits counted per API process, so N processes allowed N times the limit | Counted in Redis with one atomic script per check; falls back to per-process counting if Redis is unreachable (added 2026-12-03) |
+| Dependencies not scanned | `pip-audit` (API, agent): no known vulnerabilities. `npm audit`: 5 issues (1 critical, `cross-spawn`) in the `shadcn` CLI's dependencies, fixed with `npm audit fix` (2026-12-03) |
 | Webhooks could be pointed at private addresses (SSRF: `http://169.254.169.254`, the database, Redis) | Checked when the webhook is created and again before every delivery; all resolved addresses must be public (`app/utils/netsafe.py`). A failing check is not retried |
 | The API could start in `prod` with the placeholder `JWT_SECRET` or no `AGENT_SECRET` | `ENVIRONMENT=prod` now refuses to start unless `JWT_SECRET` is changed, `AGENT_SECRET` is 24+ characters and `ALLOW_PRIVATE_URLS` is false |
 | No browser hardening headers on API responses | `X-Content-Type-Options`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Cache-Control: no-store` |

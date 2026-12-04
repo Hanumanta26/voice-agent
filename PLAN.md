@@ -312,7 +312,7 @@ passes.
 - [x] Load test script, alert rules, backup/restore scripts, data retention, audit log (built; **not yet run** against
   a real server: see `backend/docs/runbooks/`)
 - [ ] Security review before public launch (self-review done in `backend/docs/security-review.md`, with fixes; an
-  independent test and dependency scan are still open)
+  independent test is still open; dependency scan done 2026-12-03, rerun before launch)
 
 **Gate:** general availability.
 

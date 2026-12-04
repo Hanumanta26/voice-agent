@@ -33,8 +33,8 @@ def _tokens(user: User) -> TokenPair:
 @router.post("/login", response_model=TokenPair)
 async def login(body: LoginRequest, request: Request, session: SessionDep) -> TokenPair:
     ip = ratelimit.client_ip(request)
-    ratelimit.check(f"login-ip:{ip}", limit=60, window_s=60)
-    ratelimit.check(f"login:{ip}:{body.email.lower()}", limit=10, window_s=60)
+    await ratelimit.check(f"login-ip:{ip}", limit=60, window_s=60)
+    await ratelimit.check(f"login:{ip}:{body.email.lower()}", limit=10, window_s=60)
     user = await service.sign_in(
         session, body.email, body.password, ip=ip, user_agent=request.headers.get("user-agent", "")
     )

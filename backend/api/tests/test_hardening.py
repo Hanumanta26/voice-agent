@@ -25,17 +25,17 @@ async def test_login_is_rate_limited(client: AsyncClient, org: dict) -> None:
     assert good.status_code == 200
 
 
-def test_rate_limit_window_slides(monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_rate_limit_window_slides(monkeypatch: pytest.MonkeyPatch) -> None:
     from fastapi import HTTPException
 
     now = [100.0]
     monkeypatch.setattr(ratelimit.time, "monotonic", lambda: now[0])
     for _ in range(3):
-        ratelimit.check("k", limit=3, window_s=10)
+        await ratelimit.check("k", limit=3, window_s=10)
     with pytest.raises(HTTPException):
-        ratelimit.check("k", limit=3, window_s=10)
+        await ratelimit.check("k", limit=3, window_s=10)
     now[0] = 111.0
-    ratelimit.check("k", limit=3, window_s=10)
+    await ratelimit.check("k", limit=3, window_s=10)
 
 
 async def test_security_headers_and_metrics(client: AsyncClient, owner_headers: dict[str, str]) -> None:

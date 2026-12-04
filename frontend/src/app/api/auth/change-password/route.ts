@@ -5,6 +5,7 @@ import {
   API_URL,
   REFRESH_COOKIE,
   accessCookieOptions,
+  clientHeaders,
   refreshCookieOptions,
   refreshTokens,
   type TokenPair,
@@ -13,10 +14,14 @@ import {
 // Changing the password ends every other session, so the API answers with fresh tokens for this one.
 // They go straight into the httpOnly cookies, like at sign-in.
 
-async function call(body: string, token: string | undefined) {
+async function call(request: Request, body: string, token: string | undefined) {
   return fetch(`${API_URL}/v1/auth/change-password`, {
     method: "POST",
-    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: {
+      ...clientHeaders(request),
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
     body,
     cache: "no-store",
   });
@@ -24,11 +29,11 @@ async function call(body: string, token: string | undefined) {
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
-  let res = await call(body, request.cookies.get(ACCESS_COOKIE)?.value);
+  let res = await call(request, body, request.cookies.get(ACCESS_COOKIE)?.value);
   const refresh = request.cookies.get(REFRESH_COOKIE)?.value;
   if (res.status === 401 && refresh) {
     const refreshed = await refreshTokens(refresh);
-    if (refreshed) res = await call(body, refreshed.access_token);
+    if (refreshed) res = await call(request, body, refreshed.access_token);
   }
   if (!res.ok) {
     return new NextResponse(await res.text(), { status: res.status, headers: { "content-type": "application/json" } });
