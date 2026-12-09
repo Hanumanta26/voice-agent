@@ -14,6 +14,10 @@ export function useAgents(orgId: string | undefined) {
   });
 }
 
+export function useVoices() {
+  return useAppQuery({queryKey:["agent-voices"], queryFn:async()=>unwrap(await api.GET("/v1/agent-templates/voices"))});
+}
+
 /** Agent name by id, with a fallback for agents that were deleted since. */
 export function useAgentName(orgId: string | undefined): (id: string | null | undefined) => string {
   const { data } = useAgents(orgId);

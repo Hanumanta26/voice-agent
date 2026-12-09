@@ -58,6 +58,18 @@ class Settings(BaseSettings):
     # Background jobs (dialer, post-call analysis, webhook delivery) run in the Arq worker: `python -m app.workers`.
     # Redis is its queue; the API reads the worker's heartbeats from it. Empty = no worker (tests).
     redis_url: str = "redis://127.0.0.1:6379/0"
+    trial_seconds: int = Field(900, ge=0)
+    trial_days: int = Field(14, ge=1)
+    trial_max_call_s: int = Field(180, ge=30)
+    trial_max_live_calls: int = Field(2, ge=0)
+    trial_daily_minutes_cap: int = Field(150, ge=0)
+    signup_enabled: bool = False
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_url: str = ""
+    demo_enabled: bool = False
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
     jobs_interval_s: int = 3
     webhook_timeout_s: float = 10.0
 

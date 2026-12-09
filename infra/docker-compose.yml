@@ -58,6 +58,18 @@ services:
     environment: &api-env
       DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-vap}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-vap}
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env (32+ chars)}
+      SIGNUP_ENABLED: ${SIGNUP_ENABLED:-false}
+      DEMO_ENABLED: ${DEMO_ENABLED:-false}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-}
+      TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:-}
+      TRIAL_SECONDS: ${TRIAL_SECONDS:-900}
+      TRIAL_DAYS: ${TRIAL_DAYS:-14}
+      TRIAL_MAX_CALL_S: ${TRIAL_MAX_CALL_S:-180}
+      TRIAL_MAX_LIVE_CALLS: ${TRIAL_MAX_LIVE_CALLS:-2}
+      TRIAL_DAILY_MINUTES_CAP: ${TRIAL_DAILY_MINUTES_CAP:-150}
       CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost:3000}
       ENVIRONMENT: ${ENVIRONMENT:-local}
       # The URL browsers use to reach LiveKit (returned with each test-call token).
@@ -114,6 +126,8 @@ services:
     build: ../frontend
     image: ${WEB_IMAGE:-vap-web:local}
     environment:
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_REDIRECT_URL: ${GOOGLE_REDIRECT_URL:-}
       API_URL: http://api:8000
     depends_on:
       - api

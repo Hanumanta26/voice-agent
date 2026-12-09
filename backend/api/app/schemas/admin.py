@@ -308,6 +308,7 @@ class UserOrgRef(BaseModel):
 
 
 class AdminUserRow(BaseModel):
+    sign_in_method: str
     id: uuid.UUID
     email: str
     full_name: str

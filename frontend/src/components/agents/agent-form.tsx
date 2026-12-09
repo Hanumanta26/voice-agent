@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { LANGUAGES, type AgentConfig, type AgentVersion } from "@/lib/api/client";
+import { useVoices } from "@/lib/queries/agents";
+import { useOrg } from "@/lib/queries/org";
 import { useOrgId } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { useKnowledgeBases } from "@/lib/queries/knowledge";
@@ -51,7 +53,7 @@ export const TOOLS_EXAMPLE = JSON.stringify(
       parameters: [{ name: "order_id", description: "The order number", type: "string", required: true }],
     },
     { type: "transfer", name: "talk_to_human", description: "Hand the caller to a person", phone: "+919876543210" },
-    { type: "end_call", name: "end_call", description: "End the call when the conversation is finished" },
+    { type: "end_call", name: "finish_conversation", description: "End the call when the conversation is finished" },
   ],
   null,
   2,
@@ -101,7 +103,14 @@ export function AgentForm({
   const [flowText, setFlowText] = useState(initial?.flow_graph ? JSON.stringify(initial.flow_graph, null, 2) : STARTER_FLOW);
   const [flowError, setFlowError] = useState("");
   const orgId = useOrgId()!;
-  const { data: kbs } = useKnowledgeBases(orgId);
+  const {data: voices} = useVoices();
+  const {data: org} = useOrg(orgId);
+  const [customVoice,setCustomVoice] = useState(false);
+  const [spokenLanguage,setSpokenLanguage] = useState(initial?.language ?? "en-IN");
+  const [selectedVoice,setSelectedVoice] = useState(initial?.tts?.voice ?? "f786b574-daa5-4673-aa0c-cbe3e8534c02");
+  const listedVoices = voices?.filter(v=>v.languages.some(l=>l===spokenLanguage));
+  const trial = org?.plan === "TRIAL";
+  const { data: kbs } = useKnowledgeBases(orgId, !!org && !trial);
   const [kbIds, setKbIds] = useState<string[]>(initial?.kb_ids ?? []);
   const [toolsText, setToolsText] = useState(initial?.tools?.length ? JSON.stringify(initial.tools, null, 2) : "");
   const [toolsError, setToolsError] = useState("");
@@ -197,7 +206,7 @@ export function AgentForm({
         <Panel tab="prompt" current={tab}>
           <Field label="How it talks">
             <div className="grid gap-3 sm:grid-cols-2">
-              {MODES.map(({ value, title, text, icon: Icon }) => (
+              {MODES.filter(m=>!trial || m.value === "PROMPT").map(({ value, title, text, icon: Icon }) => (
                 <button
                   key={value}
                   type="button"
@@ -227,7 +236,7 @@ export function AgentForm({
               id="prompt"
               name="prompt"
               required={mode === "PROMPT"}
-              maxLength={20000}
+              maxLength={trial ? 4000 : 20000}
               rows={mode === "FLOW" ? 3 : 12}
               className={textareaClass}
               defaultValue={initial?.prompt ?? (mode === "FLOW" ? "" : STARTER_PROMPT)}
@@ -293,7 +302,7 @@ export function AgentForm({
           <p className="text-sm text-muted-foreground">Deepgram hears, Groq thinks, Cartesia speaks.</p>
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Language" htmlFor="language">
-              <select id="language" name="language" className={selectClass} defaultValue={initial?.language ?? "en-IN"}>
+              <select id="language" name="language" className={selectClass} value={spokenLanguage} onChange={e=>{setSpokenLanguage(e.target.value); if (voices?.some(v=>v.id===selectedVoice && !v.languages.some(l=>l===e.target.value))) setSelectedVoice("f786b574-daa5-4673-aa0c-cbe3e8534c02");}}>
                 {LANGUAGES.map((l) => (
                   <option key={l.value} value={l.value}>
                     {l.label}
@@ -302,17 +311,23 @@ export function AgentForm({
               </select>
             </Field>
             <Field
-              label="Cartesia voice id"
+              label="Cartesia voice"
               htmlFor="voice"
-              help="Copy a voice id from the Cartesia voice library. Pick a Hindi voice for Hindi or Hinglish."
+              help="Choose a voice for this agent."
             >
-              <Input
+              {org?.plan !== "TRIAL" && <label className="block text-xs"><input type="checkbox" checked={customVoice} onChange={e=>setCustomVoice(e.target.checked)}/> Enter a custom voice ID</label>}
+              {customVoice ? <Input
                 id="voice"
                 name="voice"
                 maxLength={80}
                 className="font-mono text-xs"
-                defaultValue={initial?.tts?.voice ?? "f786b574-daa5-4673-aa0c-cbe3e8534c02"}
-              />
+                defaultValue={initial?.tts?.voice ?? ""}
+              /> : <select id="voice" name="voice" className={selectClass} value={selectedVoice} onChange={e=>setSelectedVoice(e.target.value)}>
+                {initial?.tts?.voice && !voices?.some(v=>v.id===initial.tts?.voice) && <option value={initial.tts.voice}>Current voice</option>}
+                {(listedVoices?.length ? listedVoices : [{id:"f786b574-daa5-4673-aa0c-cbe3e8534c02",name:"Platform default"}]).map(v=><option key={v.id} value={v.id}>{v.name}</option>)}
+              </select>}
+              {!customVoice && listedVoices?.find(v=>v.id===selectedVoice)?.samples?.[spokenLanguage] &&
+                <audio controls className="max-w-full" src={listedVoices.find(v=>v.id===selectedVoice)?.samples?.[spokenLanguage]}/>}
             </Field>
           </div>
           <div className="rounded-xl border">
@@ -327,7 +342,7 @@ export function AgentForm({
             </button>
             <div className={advanced ? "grid gap-4 border-t p-4 sm:grid-cols-2" : "hidden"}>
               <Field label="Groq model" htmlFor="llm_model">
-                <Input id="llm_model" name="llm_model" defaultValue={initial?.llm?.model ?? "openai/gpt-oss-20b"} />
+                <Input readOnly={trial} id="llm_model" name="llm_model" defaultValue={initial?.llm?.model ?? "openai/gpt-oss-20b"} />
               </Field>
               <Field label="Temperature" htmlFor="temperature" help="Lower is steadier, higher is more varied.">
                 <Input
@@ -341,17 +356,17 @@ export function AgentForm({
                 />
               </Field>
               <Field label="Deepgram model" htmlFor="stt_model">
-                <Input id="stt_model" name="stt_model" defaultValue={initial?.stt?.model ?? "nova-3"} />
+                <Input readOnly={trial} id="stt_model" name="stt_model" defaultValue={initial?.stt?.model ?? "nova-3"} />
               </Field>
               <Field label="Cartesia model" htmlFor="tts_model">
-                <Input id="tts_model" name="tts_model" defaultValue={initial?.tts?.model ?? "sonic-3"} />
+                <Input readOnly={trial} id="tts_model" name="tts_model" defaultValue={initial?.tts?.model ?? "sonic-3"} />
               </Field>
             </div>
           </div>
         </Panel>
 
         <Panel tab="knowledge" current={tab}>
-          <Field label="Knowledge bases" help="The agent searches these when a caller asks something the prompt does not cover.">
+          {trial ? <p className="text-sm text-muted-foreground">Knowledge bases require a customer workspace. Trials can use the end-call tool.</p> : <Field label="Knowledge bases" help="The agent searches these when a caller asks something the prompt does not cover.">
             {kbs?.length === 0 ? (
               <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
                 No knowledge bases yet.{" "}
@@ -384,8 +399,9 @@ export function AgentForm({
                 })}
               </div>
             )}
-          </Field>
-          <Field
+          </Field>}
+          {trial ? <label className="flex items-center gap-2"><input type="checkbox" checked={!!toolsText.trim()}
+            onChange={e=>setToolsText(e.target.checked ? JSON.stringify([{type:"end_call",name:"finish_conversation",description:"End the call after saying goodbye."}]) : "")}/> Allow the agent to end the call</label> : <Field
             label="Tools (JSON list)"
             htmlFor="tools"
             error={toolsError}
@@ -400,7 +416,7 @@ export function AgentForm({
               placeholder={TOOLS_EXAMPLE}
               onChange={(e) => setToolsText(e.target.value)}
             />
-          </Field>
+          </Field>}
         </Panel>
 
         <Panel tab="analysis" current={tab}>

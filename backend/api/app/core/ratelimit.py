@@ -59,10 +59,12 @@ def _check_local(key: str, limit: int, window_s: float) -> None:
             _hits.pop(k, None)
 
 
-async def check(key: str, *, limit: int, window_s: float) -> None:
+async def check(key: str, *, limit: int, window_s: float, shared: bool = False) -> None:
     """Record one hit for `key`; raise 429 when it has more than `limit` hits in the last `window_s` seconds."""
     redis = get_redis()
     if redis is None:
+        if shared:
+            raise HTTPException(503, "Shared rate limits are unavailable. Try again later.")
         _check_local(key, limit, window_s)
         return
     now = time.time()
@@ -71,6 +73,8 @@ async def check(key: str, *, limit: int, window_s: float) -> None:
             _SCRIPT, 1, f"vap:rl:{key}", str(now), str(window_s), str(limit), f"{now}:{uuid.uuid4().hex}"
         )
     except Exception as exc:
+        if shared:
+            raise HTTPException(503, "Shared rate limits are unavailable. Try again later.") from exc
         logger.warning("rate limit falls back to this process; Redis failed: %s", exc)
         _check_local(key, limit, window_s)
         return

@@ -13,18 +13,21 @@ export const me: S["MeOut"] = {
   id: "44444444-4444-4444-8444-444444444444",
   email: "owner@example.com",
   full_name: "Asha Rao",
+  avatar_url: "",
   is_platform_admin: false,
   must_change_password: false,
-  memberships: [{ org: { id: ORG_ID, name: "Acme Homes", slug: "acme-homes" }, role: "OWNER" }],
+  memberships: [{ org: { plan: "CUSTOMER", id: ORG_ID, name: "Acme Homes", slug: "acme-homes" }, role: "OWNER" }],
 };
 
 export const org: S["OrgOut"] = {
+  plan: "CUSTOMER",
   id: ORG_ID,
   name: "Acme Homes",
   slug: "acme-homes",
   status: "ACTIVE",
   concurrency_limit: 5,
   retention_days: 0,
+  trial_seconds_limit: 0,
   created_at: NOW,
 };
 

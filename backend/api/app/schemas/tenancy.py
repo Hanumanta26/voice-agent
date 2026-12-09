@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.models.tenancy import OrgStatus, Role
+from app.models.tenancy import OrgStatus, Plan, Role
 
 
 class ORM(BaseModel):
@@ -35,6 +35,7 @@ class TokenPair(BaseModel):
 
 
 class OrgRef(ORM):
+    plan: Plan = Plan.CUSTOMER
     id: uuid.UUID
     name: str
     slug: str
@@ -49,6 +50,7 @@ class MeOut(ORM):
     id: uuid.UUID
     email: str
     full_name: str
+    avatar_url: str = ""
     is_platform_admin: bool
     must_change_password: bool = False
     memberships: list[MembershipOut]
@@ -80,6 +82,10 @@ class RetentionUpdate(BaseModel):
 
 
 class OrgOut(ORM):
+    plan: Plan = Plan.CUSTOMER
+    trial_ends_at: datetime | None = None
+    trial_seconds_left: int | None = None
+    trial_seconds_limit: int = 0
     id: uuid.UUID
     name: str
     slug: str

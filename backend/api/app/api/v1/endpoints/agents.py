@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
-from app.api.deps import CurrentUser, OrgContext, SessionDep, require_org_role
+from app.api.deps import OrgContext, SessionDep, require_customer, require_org_role
 from app.models.tenancy import Role
 from app.prompts.agent_templates import TEMPLATES, AgentTemplate
 from app.schemas.agent import (
@@ -15,6 +15,7 @@ from app.schemas.agent import (
     TestCallOut,
 )
 from app.schemas.call import CallOut, PhoneCallCreate
+from app.schemas.playground import VOICES, CallOverrides, Voice
 from app.services import agents as service
 from app.services import calls as calls_service
 
@@ -32,9 +33,15 @@ router = APIRouter(prefix="/orgs/{org_id}/agents", tags=["agents"])
 templates_router = APIRouter(prefix="/agent-templates", tags=["agents"])
 
 
+@templates_router.get("/voices", response_model=list[Voice])
+async def voices() -> list[Voice]:
+    """Public: the landing tour lets visitors listen before signing up."""
+    return VOICES
+
+
 @templates_router.get("", response_model=list[AgentTemplate])
-async def list_templates(_user: CurrentUser) -> list[AgentTemplate]:
-    """Starter agents for each use case. Load one into the builder, edit it, save."""
+async def list_templates() -> list[AgentTemplate]:
+    """Starter agents for each use case. Load one into the builder, edit it, save. Public, like the voices."""
     return TEMPLATES
 
 
@@ -80,13 +87,20 @@ async def list_versions(agent_id: uuid.UUID, ctx: AnyMember, session: SessionDep
 
 
 @router.post("/{agent_id}/test-call", response_model=TestCallOut, status_code=status.HTTP_201_CREATED)
-async def start_test_call(agent_id: uuid.UUID, ctx: Builder, session: SessionDep) -> TestCallOut:
+async def start_test_call(
+    agent_id: uuid.UUID, ctx: Builder, session: SessionDep, body: CallOverrides | None = None
+) -> TestCallOut:
     """Start a browser call with the agent's live version. Returns a LiveKit token for the browser."""
     agent = await service.get_agent(session, ctx.org.id, agent_id)
-    return await calls_service.start_test_call(session, agent, ctx.user)
+    return await calls_service.start_test_call(session, agent, ctx.user, body)
 
 
-@router.post("/{agent_id}/phone-call", response_model=CallOut, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "/{agent_id}/phone-call",
+    response_model=CallOut,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_customer)],
+)
 async def start_phone_call(agent_id: uuid.UUID, body: PhoneCallCreate, ctx: Builder, session: SessionDep) -> CallOut:
     """Call a phone number with the agent's live version, through the org's SIP trunk."""
     agent = await service.get_agent(session, ctx.org.id, agent_id)

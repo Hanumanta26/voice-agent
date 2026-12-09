@@ -10,6 +10,7 @@ from app.api.deps import (
     OrgContext,
     PlatformAdmin,
     SessionDep,
+    require_customer,
     require_org_role,
 )
 from app.models.tenancy import Membership, Organization, Role
@@ -78,17 +79,27 @@ def _member_out(m: Membership) -> MemberOut:
     )
 
 
-@router.get("/{org_id}/members", response_model=list[MemberOut], tags=["members"])
+@router.get(
+    "/{org_id}/members", response_model=list[MemberOut], tags=["members"], dependencies=[Depends(require_customer)]
+)
 async def list_members(ctx: AnyMember, session: SessionDep) -> list[MemberOut]:
     return [_member_out(m) for m in await service.list_members(session, ctx.org.id)]
 
 
-@router.post("/{org_id}/members", response_model=MemberOut, status_code=status.HTTP_201_CREATED, tags=["members"])
+@router.post(
+    "/{org_id}/members",
+    response_model=MemberOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["members"],
+    dependencies=[Depends(require_customer)],
+)
 async def add_member(body: MemberCreate, ctx: MemberManager, session: SessionDep) -> MemberOut:
     return _member_out(await service.add_member(session, ctx.org, body, ctx.user, ctx.role))
 
 
-@router.patch("/{org_id}/members/{user_id}", response_model=MemberOut, tags=["members"])
+@router.patch(
+    "/{org_id}/members/{user_id}", response_model=MemberOut, tags=["members"], dependencies=[Depends(require_customer)]
+)
 async def change_member_role(
     user_id: uuid.UUID, body: MemberUpdate, ctx: MemberManager, session: SessionDep
 ) -> MemberOut:
@@ -96,7 +107,12 @@ async def change_member_role(
     return _member_out(m)
 
 
-@router.delete("/{org_id}/members/{user_id}", status_code=status.HTTP_204_NO_CONTENT, tags=["members"])
+@router.delete(
+    "/{org_id}/members/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["members"],
+    dependencies=[Depends(require_customer)],
+)
 async def remove_member(user_id: uuid.UUID, ctx: MemberManager, session: SessionDep) -> None:
     await service.remove_member(session, ctx.org, user_id, ctx.user, ctx.role)
 
@@ -104,18 +120,28 @@ async def remove_member(user_id: uuid.UUID, ctx: MemberManager, session: Session
 # --- api keys -----------------------------------------------------------------------------------------
 
 
-@router.get("/{org_id}/api-keys", response_model=list[ApiKeyOut], tags=["api keys"])
+@router.get(
+    "/{org_id}/api-keys", response_model=list[ApiKeyOut], tags=["api keys"], dependencies=[Depends(require_customer)]
+)
 async def list_api_keys(ctx: KeyManager, session: SessionDep) -> list[ApiKeyOut]:
     return [ApiKeyOut.model_validate(k) for k in await service.list_api_keys(session, ctx.org.id)]
 
 
-@router.post("/{org_id}/api-keys", response_model=ApiKeyCreated, status_code=status.HTTP_201_CREATED, tags=["api keys"])
+@router.post(
+    "/{org_id}/api-keys",
+    response_model=ApiKeyCreated,
+    status_code=status.HTTP_201_CREATED,
+    tags=["api keys"],
+    dependencies=[Depends(require_customer)],
+)
 async def create_api_key(body: ApiKeyCreate, ctx: KeyManager, session: SessionDep) -> ApiKeyCreated:
     key, full_key = await service.create_api_key(session, ctx.org, body, ctx.user)
     return ApiKeyCreated(**ApiKeyOut.model_validate(key).model_dump(), key=full_key)
 
 
-@router.delete("/{org_id}/api-keys/{key_id}", response_model=ApiKeyOut, tags=["api keys"])
+@router.delete(
+    "/{org_id}/api-keys/{key_id}", response_model=ApiKeyOut, tags=["api keys"], dependencies=[Depends(require_customer)]
+)
 async def revoke_api_key(key_id: uuid.UUID, ctx: KeyManager, session: SessionDep) -> ApiKeyOut:
     return ApiKeyOut.model_validate(await service.revoke_api_key(session, ctx.org, key_id, ctx.user))
 

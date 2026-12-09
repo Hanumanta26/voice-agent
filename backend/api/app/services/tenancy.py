@@ -59,16 +59,20 @@ MAX_FAILED_LOGINS = 20
 LOCK_MINUTES = 15
 
 
-async def sign_in(session: AsyncSession, email: str, password: str, *, ip: str | None, user_agent: str) -> User:
+async def sign_in(
+    session: AsyncSession, email: str, password: str, *, ip: str | None, user_agent: str, commit_success: bool = True
+) -> User:
     """Check a password, keep the sign-in log, and lock the account for a while after repeated failures."""
     email = normalize_email(email)
-    user = await session.scalar(select(User).where(User.email == email))
+    user = await session.scalar(select(User).where(User.email == email).with_for_update())
     now = utcnow()
     failure = ""
     if user is None:
         failure = "unknown_email"
     elif user.locked_until is not None and _aware(user.locked_until) > now:
         failure = "locked"
+    elif user.password_hash is None:
+        failure = "google_only"
     elif not verify_password(password, user.password_hash):
         failure = "wrong_password"
         user.failed_logins += 1
@@ -100,7 +104,8 @@ async def sign_in(session: AsyncSession, email: str, password: str, *, ip: str |
     user.failed_logins = 0
     user.locked_until = None
     user.last_login_at = now
-    await session.commit()
+    if commit_success:
+        await session.commit()
     return user
 
 
@@ -109,6 +114,8 @@ def _aware(dt: datetime) -> datetime:
 
 
 async def change_password(session: AsyncSession, user: User, current: str, new: str) -> User:
+    if user.password_hash is None:
+        raise HTTPException(400, "This account signs in with Google.")
     if not verify_password(current, user.password_hash):
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong")
     if current == new:
@@ -132,7 +139,9 @@ async def load_user_with_memberships(session: AsyncSession, user_id: uuid.UUID) 
     return user
 
 
-async def get_or_create_user(session: AsyncSession, *, email: str, full_name: str, password: str | None) -> User:
+async def get_or_create_user(
+    session: AsyncSession, *, email: str, full_name: str, password: str | None, temporary: bool = False
+) -> User:
     email = normalize_email(email)
     user = await session.scalar(select(User).where(User.email == email))
     if user is not None:
@@ -142,7 +151,7 @@ async def get_or_create_user(session: AsyncSession, *, email: str, full_name: st
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             f"{email} has no account yet; give an initial password (min 8 characters)",
         )
-    user = User(email=email, full_name=full_name, password_hash=hash_password(password))
+    user = User(email=email, full_name=full_name, password_hash=hash_password(password), must_change_password=temporary)
     session.add(user)
     await session.flush()
     return user
@@ -152,6 +161,9 @@ async def create_platform_admin(session: AsyncSession, *, email: str, password: 
     """Create a platform admin, or promote an existing user. Safe to run again: an existing admin is left as is."""
     user = await get_or_create_user(session, email=email, full_name=full_name, password=password)
     if not user.is_platform_admin:
+        if not user.password_hash:
+            raise HTTPException(409, "Platform administrators need a password account.")
+        user.token_version += 1
         user.is_platform_admin = True
         audit(session, action="platform_admin.granted", actor=None, target=user.email)
     await session.commit()
@@ -237,7 +249,9 @@ async def add_member(
     session: AsyncSession, org: Organization, data: MemberCreate, actor: User, actor_role: Role
 ) -> Membership:
     _check_can_assign(actor_role, data.role)
-    user = await get_or_create_user(session, email=data.email, full_name=data.full_name, password=data.password)
+    user = await get_or_create_user(
+        session, email=data.email, full_name=data.full_name, password=data.password, temporary=True
+    )
     existing = await session.scalar(
         select(Membership).where(Membership.org_id == org.id, Membership.user_id == user.id)
     )

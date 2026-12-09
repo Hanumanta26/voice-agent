@@ -18,6 +18,7 @@ from app.schemas.tenancy import (
     RefreshRequest,
     TokenPair,
 )
+from app.services import google_auth
 from app.services import tenancy as service
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -39,6 +40,22 @@ async def login(body: LoginRequest, request: Request, session: SessionDep) -> To
         session, body.email, body.password, ip=ip, user_agent=request.headers.get("user-agent", "")
     )
     return _tokens(user)
+
+
+@router.post("/google", response_model=TokenPair)
+async def google(body: google_auth.GoogleCode, request: Request, session: SessionDep) -> TokenPair:
+    return _tokens(
+        await google_auth.authenticate(
+            session, body, ratelimit.client_ip(request), request.headers.get("user-agent", "")
+        )
+    )
+
+
+@router.post("/google/link", response_model=TokenPair)
+async def link_google(body: google_auth.GoogleLink, request: Request, session: SessionDep) -> TokenPair:
+    return _tokens(
+        await google_auth.link(session, body, ratelimit.client_ip(request), request.headers.get("user-agent", ""))
+    )
 
 
 @router.post("/refresh", response_model=TokenPair)
@@ -63,6 +80,7 @@ async def me(user: CurrentUser, session: SessionDep) -> MeOut:
         id=full.id,
         email=full.email,
         full_name=full.full_name,
+        avatar_url=full.avatar_url,
         is_platform_admin=full.is_platform_admin,
         must_change_password=full.must_change_password,
         memberships=[

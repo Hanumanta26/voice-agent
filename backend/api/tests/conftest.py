@@ -38,6 +38,9 @@ async def fresh_db() -> AsyncIterator[None]:
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
     async with get_sessionmaker()() as session:
+        from app.models.tenancy import TrialControls
+
+        session.add(TrialControls(id=1))
         await create_platform_admin(session, email=ADMIN_EMAIL, password=ADMIN_PASSWORD, full_name="Admin")
     yield
 

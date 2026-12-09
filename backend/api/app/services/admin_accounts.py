@@ -327,7 +327,19 @@ async def restore_org(session: AsyncSession, org_id: uuid.UUID, actor: User, ip:
 
 async def purge_deleted_orgs(session: AsyncSession) -> int:
     """Erase organizations deleted more than PURGE_AFTER_DAYS ago, with everything they own (FK cascades)."""
+    from app.models.tenancy import Plan
+
     cutoff = utcnow() - timedelta(days=PURGE_AFTER_DAYS)
+    expired = await session.scalars(
+        select(Organization)
+        .where(Organization.plan == Plan.TRIAL, Organization.deleted_at.is_(None), Organization.trial_ends_at < cutoff)
+        .with_for_update(skip_locked=True)
+    )
+    for org in expired:
+        org.deleted_at = utcnow()
+        org.status = OrgStatus.SUSPENDED
+        audit(session, action="trial.expired_deleted", actor=None, org_id=org.id)
+    await session.commit()
     orgs = list(await session.scalars(select(Organization).where(Organization.deleted_at < cutoff).limit(20)))
     for org in orgs:
         audit(session, action="org.purged", actor=None, target=org.slug, details={"org_id": str(org.id)})
@@ -345,6 +357,7 @@ def _user_row(u: User) -> AdminUserRow:
     return AdminUserRow(
         id=u.id,
         email=u.email,
+        sign_in_method=("Google and password" if u.identities else "Password") if u.password_hash else "Google",
         full_name=u.full_name,
         is_platform_admin=u.is_platform_admin,
         is_active=u.is_active,
@@ -383,13 +396,20 @@ async def list_users(
         where.append(User.id.in_(select(Membership.user_id).where(Membership.org_id == org_id)))
     total = await session.scalar(select(func.count()).select_from(User).where(*where)) or 0
     users = await session.scalars(
-        select(User).where(*where).options(_with_orgs()).order_by(User.created_at.desc()).limit(limit).offset(offset)
+        select(User)
+        .where(*where)
+        .options(_with_orgs(), selectinload(User.identities))
+        .order_by(User.created_at.desc())
+        .limit(limit)
+        .offset(offset)
     )
     return UserPage(items=[_user_row(u) for u in users], total=total)
 
 
 async def get_user(session: AsyncSession, user_id: uuid.UUID) -> User:
-    user = await session.scalar(select(User).where(User.id == user_id).options(_with_orgs()))
+    user = await session.scalar(
+        select(User).where(User.id == user_id).options(_with_orgs(), selectinload(User.identities))
+    )
     if user is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
     return user
@@ -476,6 +496,8 @@ async def user_action(
     elif action == "sign_out":
         user.token_version += 1
     elif action == "reset_password":
+        if user.password_hash is None:
+            raise HTTPException(409, "This account signs in with Google.")
         temp = generate_temp_password()
         user.password_hash = hash_password(temp)
         user.must_change_password = True
@@ -494,6 +516,8 @@ async def set_platform_admin(
     session: AsyncSession, user_id: uuid.UUID, value: bool, actor: User, reason: str, ip: str | None
 ) -> AdminUserRow:
     user = await get_user(session, user_id)
+    if value and not user.password_hash:
+        raise HTTPException(409, "Platform administrators need a password account.")
     if user.is_platform_admin == value:
         return _user_row(user)
     if not value:

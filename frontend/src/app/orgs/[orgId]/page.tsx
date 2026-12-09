@@ -14,6 +14,7 @@ import { humanize, percent } from "@/lib/format";
 import { useMyRole, useOrgId } from "@/lib/hooks";
 import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
+import { TrialBalance } from "@/components/agents/trial-balance";
 import { useOrg } from "@/lib/queries/org";
 import { useCallAnalytics, useRecentCalls } from "@/lib/queries/calls";
 import { useAgents } from "@/lib/queries/agents";
@@ -77,6 +78,7 @@ export default function OrgDashboard() {
         }
       />
 
+      <TrialBalance orgId={orgId}/>
       {nothingYet ? (
         <div className="space-y-6">
           <EmptyState
@@ -84,7 +86,7 @@ export default function OrgDashboard() {
             title="No calls yet"
             description="Build an agent and talk to it in the browser. Phone calls and campaigns show up here once they run."
           />
-          <NextSteps orgId={orgId} />
+          <NextSteps orgId={orgId} trial={org?.plan === 'TRIAL'} />
         </div>
       ) : (
         <div className="space-y-6">
@@ -238,10 +240,11 @@ function Waveform() {
   );
 }
 
-function NextSteps({ orgId }: { orgId: string }) {
+function NextSteps({ orgId, trial }: { orgId: string; trial:boolean }) {
+  const steps = trial ? [NEXT_STEPS[0], {href:"/playground", title:"Try the playground",text:"Talk to your agent in the browser.",icon:PhoneCall}] : NEXT_STEPS;
   return (
     <div className="grid gap-4 md:grid-cols-3">
-      {NEXT_STEPS.map(({ href, title, text, icon: Icon }) => (
+      {steps.map(({ href, title, text, icon: Icon }) => (
         <Link
           key={href}
           href={`/orgs/${orgId}${href}`}

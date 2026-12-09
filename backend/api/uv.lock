@@ -2192,6 +2192,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "email-validator" },
     { name = "fastapi" },
+    { name = "httpx" },
     { name = "livekit-api" },
     { name = "pgvector" },
     { name = "pydantic" },
@@ -2207,7 +2208,6 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "aiosqlite" },
-    { name = "httpx" },
     { name = "mypy" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
@@ -2223,6 +2223,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=51.0.0" },
     { name = "email-validator", specifier = ">=2.2" },
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "httpx", specifier = ">=0.28" },
     { name = "livekit-api", specifier = ">=2.0.0,<3" },
     { name = "pgvector", specifier = ">=0.4" },
     { name = "pydantic", specifier = ">=2.9" },
@@ -2238,7 +2239,6 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "aiosqlite", specifier = ">=0.20" },
-    { name = "httpx", specifier = ">=0.28" },
     { name = "mypy", specifier = ">=1.13" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.24" },

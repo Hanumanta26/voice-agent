@@ -19,18 +19,18 @@ import { TranscriptView } from "@/components/calls/transcript";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { api, unwrap } from "@/lib/api/client";
+import { api, unwrap, type Schemas } from "@/lib/api/client";
 import { clockFrom } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { qk } from "@/lib/queries/keys";
 
-type Session = { callId: string; url: string; token: string };
+type Session = { callId: string; url: string; limit: number; token: string };
 
 // How long to wait for the agent runtime to join before telling the user it is not running.
 const AGENT_JOIN_TIMEOUT_MS = 15_000;
 
 /** Talk to an agent's live version from the browser over LiveKit WebRTC. */
-export function TestCall({ orgId, agentId, disabled }: { orgId: string; agentId: string; disabled?: boolean }) {
+export function TestCall({ orgId, agentId, disabled, overrides }: { orgId: string; agentId: string; disabled?: boolean; overrides?: Schemas["CallOverrides"] }) {
   const qc = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [lastCallId, setLastCallId] = useState<string | null>(null);
@@ -39,10 +39,13 @@ export function TestCall({ orgId, agentId, disabled }: { orgId: string; agentId:
     mutationFn: async () =>
       unwrap(
         await api.POST("/v1/orgs/{org_id}/agents/{agent_id}/test-call", {
-          params: { path: { org_id: orgId, agent_id: agentId } },
+          params: { path: { org_id: orgId, agent_id: agentId } }, body: overrides,
         }),
       ),
-    onSuccess: (r) => setSession({ callId: r.call_id, url: r.livekit_url, token: r.token }),
+    onSuccess: (r) => {
+      setSession({ callId: r.call_id, url: r.livekit_url, token: r.token, limit: r.max_duration_s });
+      void qc.invalidateQueries({ queryKey: qk.org.detail(orgId) });
+    },
     onError: (e) => toast.error(e.message),
   });
 
@@ -52,6 +55,7 @@ export function TestCall({ orgId, agentId, disabled }: { orgId: string; agentId:
     setSession(null);
     setLastCallId(callId);
     await api.POST("/v1/orgs/{org_id}/calls/{call_id}/hangup", { params: { path: { org_id: orgId, call_id: callId } } });
+    void qc.invalidateQueries({queryKey:qk.org.detail(orgId)});
     // The agent posts the transcript as it shuts down; refresh a moment later to pick it up.
     setTimeout(() => qc.invalidateQueries({ queryKey: qk.calls.all(orgId) }), 1500);
   }
@@ -73,16 +77,18 @@ export function TestCall({ orgId, agentId, disabled }: { orgId: string; agentId:
             audio
             video={false}
             onDisconnected={end}
-            onError={(e) => toast.error(e.message)}
+            onError={(e) => {toast.error(e.message); void end();}}
+            onMediaDeviceFailure={() => toast.error("Microphone unavailable. Allow microphone access in your browser and try again.")}
           >
             <RoomAudioRenderer />
-            <InCall />
+            <InCall limit={session.limit} />
           </LiveKitRoom>
         ) : (
           <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-8 text-center">
             <span className="grid size-14 place-items-center rounded-full bg-primary/10 text-primary">
               <Mic className="size-6" />
             </span>
+            <p className="text-sm text-muted-foreground">Your microphone audio is processed by AI providers and a transcript is saved in your workspace.</p>
             <Button size="lg" onClick={() => start.mutate()} disabled={disabled || start.isPending}>
               {start.isPending ? <Loader2 className="animate-spin" /> : <Mic />}
               {start.isPending ? "Starting…" : "Start test call"}
@@ -115,7 +121,7 @@ const STATE_TEXT: Record<string, { label: string; tone: string }> = {
   disconnected: { label: "Disconnected", tone: "text-muted-foreground" },
 };
 
-function InCall() {
+export function InCall({limit}: {limit:number}) {
   const room = useRoomContext();
   const { state, audioTrack, agent } = useVoiceAssistant();
   const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
@@ -161,7 +167,7 @@ function InCall() {
             {shown.label}
           </span>
           <span className="font-mono text-muted-foreground tabular-nums">
-            {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")}
+            {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")} of {Math.floor(limit/60)}:{String(limit%60).padStart(2,"0")}
           </span>
         </div>
         <div className="my-3 h-16 text-primary [&_.lk-audio-bar]:w-2.5 [&_.lk-audio-bar]:min-h-2.5 [&_.lk-audio-bar]:rounded-full [&_.lk-audio-bar]:bg-current [&_.lk-audio-bar]:opacity-25 [&_.lk-audio-bar]:transition-all [&_.lk-audio-bar[data-lk-highlighted=true]]:opacity-100">

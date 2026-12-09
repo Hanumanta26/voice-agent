@@ -49,7 +49,16 @@ class CallResultOut(ORM):
     outcome: str
 
 
+class PlaygroundMetrics(ORM):
+    avg_reply_ms: float | None
+    p95_reply_ms: float | None
+    avg_llm_ttft_ms: float | None
+    avg_tts_ttfb_ms: float | None
+    interruptions: int
+
+
 class CallDetail(CallOut):
+    metrics: PlaygroundMetrics | None = None
     agent_name: str | None
     events: list[CallEventOut]
     # Built from transcript events while the call runs; from call_results once it has ended.

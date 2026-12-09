@@ -96,6 +96,88 @@
         }
       }
     },
+    "/v1/auth/google": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Google",
+        "operationId": "google_v1_auth_google_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleCode"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/auth/google/link": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Link Google",
+        "operationId": "link_google_v1_auth_google_link_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GoogleLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/auth/refresh": {
       "post": {
         "tags": [
@@ -208,6 +290,236 @@
             "HTTPBearer": []
           }
         ]
+      }
+    },
+    "/v1/public/options": {
+      "get": {
+        "tags": [
+          "trials"
+        ],
+        "summary": "Public Options",
+        "operationId": "public_options_v1_public_options_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PublicOptions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/public/demo-calls": {
+      "post": {
+        "tags": [
+          "trials"
+        ],
+        "summary": "Demo Call",
+        "operationId": "demo_call_v1_public_demo_calls_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCallOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/trials": {
+      "get": {
+        "tags": [
+          "trials"
+        ],
+        "summary": "Overview",
+        "operationId": "overview_v1_admin_trials_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrialsOverview"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/trials/controls": {
+      "patch": {
+        "tags": [
+          "trials"
+        ],
+        "summary": "Switches",
+        "operationId": "switches_v1_admin_trials_controls_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Switches"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/trials/{org_id}": {
+      "post": {
+        "tags": [
+          "trials"
+        ],
+        "summary": "Trial Action",
+        "operationId": "trial_action_v1_admin_trials__org_id__post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrialAction"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/trials/{org_id}/history": {
+      "get": {
+        "tags": [
+          "trials"
+        ],
+        "summary": "Trial History",
+        "operationId": "trial_history_v1_admin_trials__org_id__history_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/CreditEvent"
+                  },
+                  "title": "Response Trial History V1 Admin Trials  Org Id  History Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/v1/orgs": {
@@ -1407,6 +1719,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/CallOverrides"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": "Successful Response",
@@ -1569,13 +1898,39 @@
         }
       }
     },
+    "/v1/agent-templates/voices": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Voices",
+        "description": "Public: the landing tour lets visitors listen before signing up.",
+        "operationId": "voices_v1_agent_templates_voices_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Voice"
+                  },
+                  "type": "array",
+                  "title": "Response Voices V1 Agent Templates Voices Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/agent-templates": {
       "get": {
         "tags": [
           "agents"
         ],
         "summary": "List Templates",
-        "description": "Starter agents for each use case. Load one into the builder, edit it, save.",
+        "description": "Starter agents for each use case. Load one into the builder, edit it, save. Public, like the voices.",
         "operationId": "list_templates_v1_agent_templates_get",
         "responses": {
           "200": {
@@ -1592,12 +1947,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "HTTPBearer": []
-          }
-        ]
+        }
       }
     },
     "/v1/orgs/{org_id}/calls": {
@@ -6443,6 +6793,10 @@
       },
       "AdminUserDetail": {
         "properties": {
+          "sign_in_method": {
+            "type": "string",
+            "title": "Sign In Method"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -6529,6 +6883,7 @@
         },
         "type": "object",
         "required": [
+          "sign_in_method",
           "id",
           "email",
           "full_name",
@@ -6548,6 +6903,10 @@
       },
       "AdminUserRow": {
         "properties": {
+          "sign_in_method": {
+            "type": "string",
+            "title": "Sign In Method"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -6604,6 +6963,7 @@
         },
         "type": "object",
         "required": [
+          "sign_in_method",
           "id",
           "email",
           "full_name",
@@ -7769,6 +8129,16 @@
             ],
             "title": "Analyzed At"
           },
+          "metrics": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaygroundMetrics"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "agent_name": {
             "anyOf": [
               {
@@ -8009,6 +8379,43 @@
           "analyzed_at"
         ],
         "title": "CallOut"
+      },
+      "CallOverrides": {
+        "properties": {
+          "voice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 80,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "en-IN",
+                  "en-US",
+                  "hi",
+                  "multi"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "CallOverrides"
       },
       "CallPage": {
         "properties": {
@@ -8498,6 +8905,45 @@
         ],
         "title": "ContactStatus"
       },
+      "CreditEvent": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "action": {
+            "type": "string",
+            "title": "Action"
+          },
+          "by": {
+            "type": "string",
+            "title": "By"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "seconds": {
+            "type": "integer",
+            "title": "Seconds",
+            "default": 0
+          },
+          "days": {
+            "type": "integer",
+            "title": "Days",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "action",
+          "by",
+          "reason"
+        ],
+        "title": "CreditEvent"
+      },
       "DayCount": {
         "properties": {
           "day": {
@@ -8738,6 +9184,47 @@
         ],
         "title": "DeliveryStatus"
       },
+      "DemoAgent": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "DemoAgent"
+      },
+      "DemoRequest": {
+        "properties": {
+          "agent_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Agent Id"
+          },
+          "turnstile_token": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Turnstile Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "agent_id",
+          "turnstile_token"
+        ],
+        "title": "DemoRequest"
+      },
       "DndIn": {
         "properties": {
           "phones": {
@@ -8918,6 +9405,57 @@
           "question"
         ],
         "title": "FlowStep"
+      },
+      "GoogleCode": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 4096,
+            "minLength": 1,
+            "title": "Code"
+          },
+          "verifier": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 43,
+            "pattern": "^[A-Za-z0-9._~-]+$",
+            "title": "Verifier"
+          },
+          "nonce": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 16,
+            "title": "Nonce"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "verifier",
+          "nonce"
+        ],
+        "title": "GoogleCode"
+      },
+      "GoogleLink": {
+        "properties": {
+          "link_token": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Link Token"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 1024,
+            "minLength": 1,
+            "title": "Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "link_token",
+          "password"
+        ],
+        "title": "GoogleLink"
       },
       "HTTPValidationError": {
         "properties": {
@@ -9366,6 +9904,11 @@
             "type": "string",
             "title": "Full Name"
           },
+          "avatar_url": {
+            "type": "string",
+            "title": "Avatar Url",
+            "default": ""
+          },
           "is_platform_admin": {
             "type": "boolean",
             "title": "Is Platform Admin"
@@ -9742,6 +10285,38 @@
       },
       "OrgOut": {
         "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/Plan",
+            "default": "CUSTOMER"
+          },
+          "trial_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Ends At"
+          },
+          "trial_seconds_left": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Seconds Left"
+          },
+          "trial_seconds_limit": {
+            "type": "integer",
+            "title": "Trial Seconds Limit",
+            "default": 0
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -9786,6 +10361,10 @@
       },
       "OrgRef": {
         "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/Plan",
+            "default": "CUSTOMER"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -10249,6 +10828,15 @@
         ],
         "title": "PhoneNumberOut"
       },
+      "Plan": {
+        "type": "string",
+        "enum": [
+          "CUSTOMER",
+          "TRIAL",
+          "DEMO"
+        ],
+        "title": "Plan"
+      },
       "PlatformAdminChange": {
         "properties": {
           "reason": {
@@ -10311,6 +10899,67 @@
           "numbers_free"
         ],
         "title": "PlatformCounts"
+      },
+      "PlaygroundMetrics": {
+        "properties": {
+          "avg_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Reply Ms"
+          },
+          "p95_reply_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Reply Ms"
+          },
+          "avg_llm_ttft_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Llm Ttft Ms"
+          },
+          "avg_tts_ttfb_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Tts Ttfb Ms"
+          },
+          "interruptions": {
+            "type": "integer",
+            "title": "Interruptions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "avg_reply_ms",
+          "p95_reply_ms",
+          "avg_llm_ttft_ms",
+          "avg_tts_ttfb_ms",
+          "interruptions"
+        ],
+        "title": "PlaygroundMetrics"
       },
       "PublicCall": {
         "properties": {
@@ -10550,6 +11199,52 @@
         ],
         "title": "PublicCallCreate"
       },
+      "PublicOptions": {
+        "properties": {
+          "signup": {
+            "type": "boolean",
+            "title": "Signup"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          },
+          "site_key": {
+            "type": "string",
+            "title": "Site Key"
+          },
+          "agents": {
+            "items": {
+              "$ref": "#/components/schemas/DemoAgent"
+            },
+            "type": "array",
+            "title": "Agents"
+          },
+          "google_client_id": {
+            "type": "string",
+            "title": "Google Client Id",
+            "default": ""
+          },
+          "google_redirect_url": {
+            "type": "string",
+            "title": "Google Redirect Url",
+            "default": ""
+          },
+          "trial_minutes": {
+            "type": "integer",
+            "title": "Trial Minutes",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "signup",
+          "demo",
+          "site_key",
+          "agents"
+        ],
+        "title": "PublicOptions"
+      },
       "QualityDay": {
         "properties": {
           "day": {
@@ -10788,6 +11483,81 @@
         "type": "object",
         "title": "SttConfig"
       },
+      "Switches": {
+        "properties": {
+          "signup_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Enabled"
+          },
+          "demo_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Demo Enabled"
+          },
+          "calls_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calls Enabled"
+          },
+          "signup_seconds": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 86400.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Seconds"
+          },
+          "signup_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Signup Days"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reason"
+        ],
+        "title": "Switches"
+      },
       "TempPassword": {
         "properties": {
           "user": {
@@ -10808,6 +11578,11 @@
       },
       "TestCallOut": {
         "properties": {
+          "max_duration_s": {
+            "type": "integer",
+            "title": "Max Duration S",
+            "default": 1200
+          },
           "call_id": {
             "type": "string",
             "format": "uuid",
@@ -11096,6 +11871,217 @@
         ],
         "title": "TranscriptLine"
       },
+      "TrialAction": {
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "credit",
+              "extend",
+              "block",
+              "unblock",
+              "approve"
+            ],
+            "title": "Action"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Reason"
+          },
+          "days": {
+            "type": "integer",
+            "maximum": 365.0,
+            "minimum": 0.0,
+            "title": "Days",
+            "default": 0
+          },
+          "seconds": {
+            "type": "integer",
+            "maximum": 86400.0,
+            "minimum": -86400.0,
+            "title": "Seconds",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "action",
+          "reason"
+        ],
+        "title": "TrialAction",
+        "description": "credit: add (or with a negative number take back) call seconds and/or days.\nblock/unblock: stop or restore the workspace. approve: make it a customer with every feature."
+      },
+      "TrialRow": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "user": {
+            "type": "string",
+            "title": "User"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name",
+            "default": ""
+          },
+          "workspace": {
+            "type": "string",
+            "title": "Workspace",
+            "default": ""
+          },
+          "google": {
+            "type": "boolean",
+            "title": "Google",
+            "default": false
+          },
+          "last_login": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Login"
+          },
+          "calls": {
+            "type": "integer",
+            "title": "Calls",
+            "default": 0
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "trial_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trial Ends At"
+          },
+          "seconds_used": {
+            "type": "integer",
+            "title": "Seconds Used"
+          },
+          "seconds_limit": {
+            "type": "integer",
+            "title": "Seconds Limit"
+          },
+          "last_call": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Call"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrgStatus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "user",
+          "created_at",
+          "trial_ends_at",
+          "seconds_used",
+          "seconds_limit",
+          "last_call",
+          "status"
+        ],
+        "title": "TrialRow"
+      },
+      "TrialsOverview": {
+        "properties": {
+          "trials": {
+            "items": {
+              "$ref": "#/components/schemas/TrialRow"
+            },
+            "type": "array",
+            "title": "Trials"
+          },
+          "signup": {
+            "type": "boolean",
+            "title": "Signup"
+          },
+          "demo": {
+            "type": "boolean",
+            "title": "Demo"
+          },
+          "calls_enabled": {
+            "type": "boolean",
+            "title": "Calls Enabled"
+          },
+          "today_seconds": {
+            "type": "integer",
+            "title": "Today Seconds"
+          },
+          "cap_seconds": {
+            "type": "integer",
+            "title": "Cap Seconds"
+          },
+          "demo_calls": {
+            "type": "integer",
+            "title": "Demo Calls"
+          },
+          "signups": {
+            "type": "integer",
+            "title": "Signups"
+          },
+          "first_calls": {
+            "type": "integer",
+            "title": "First Calls"
+          },
+          "approvals": {
+            "type": "integer",
+            "title": "Approvals"
+          },
+          "free_minutes": {
+            "type": "integer",
+            "title": "Free Minutes"
+          },
+          "free_days": {
+            "type": "integer",
+            "title": "Free Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "trials",
+          "signup",
+          "demo",
+          "calls_enabled",
+          "today_seconds",
+          "cap_seconds",
+          "demo_calls",
+          "signups",
+          "first_calls",
+          "approvals",
+          "free_minutes",
+          "free_days"
+        ],
+        "title": "TrialsOverview"
+      },
       "TtsConfig": {
         "properties": {
           "provider": {
@@ -11315,6 +12301,56 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "Voice": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "gender": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gender"
+          },
+          "languages": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "en-IN",
+                "en-US",
+                "hi",
+                "multi"
+              ]
+            },
+            "type": "array",
+            "title": "Languages"
+          },
+          "samples": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Samples"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "languages"
+        ],
+        "title": "Voice"
       },
       "WebhookCreate": {
         "properties": {

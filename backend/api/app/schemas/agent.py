@@ -112,6 +112,7 @@ class AgentOut(ORM):
 
 
 class TestCallOut(BaseModel):
+    max_duration_s: int = 1200
     call_id: uuid.UUID
     room_name: str
     livekit_url: str

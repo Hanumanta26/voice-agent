@@ -29,6 +29,7 @@ export const ORG_NAV: { group: string | null; items: NavItem[] }[] = [
   {
     group: "Build",
     items: [
+      { href: "/playground", label: "Playground", icon: PhoneCall },
       { href: "/agents", label: "Agents", icon: Bot },
       { href: "/knowledge", label: "Knowledge", icon: Library },
     ],
@@ -67,6 +68,7 @@ export const ADMIN_NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: "Customers",
     items: [
+      { href: "/admin/trials", label: "Trials", icon: Users },
       { href: "/admin/orgs", label: "Organizations", icon: Building2 },
       { href: "/admin/users", label: "Users", icon: UserCog },
       { href: "/admin/campaigns", label: "Campaigns", icon: Megaphone },

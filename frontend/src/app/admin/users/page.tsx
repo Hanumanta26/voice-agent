@@ -130,7 +130,7 @@ export default function UsersPage() {
                         {u.full_name || u.email}
                       </button>
                       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                        {u.full_name && <span>{u.email}</span>}
+                        {u.full_name && <span>{u.email}</span>} <span>{u.sign_in_method}</span>
                         {u.is_platform_admin && (
                           <span className="inline-flex items-center gap-0.5 rounded bg-primary/10 px-1.5 py-0.5 font-medium text-primary">
                             <ShieldCheck className="size-3" /> Platform admin

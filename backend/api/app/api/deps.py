@@ -13,6 +13,7 @@ from app.core.config import get_settings
 from app.core.db import get_session, utcnow
 from app.core.security import decode_token, hash_api_key, parse_api_key_lookup
 from app.models.tenancy import ApiKey, Membership, Organization, OrgStatus, Role, User
+from app.services.entitlements import customer_only
 
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
@@ -87,6 +88,10 @@ def require_org_role(*allowed: Role) -> Callable[..., Coroutine[Any, Any, OrgCon
     return dependency
 
 
+async def require_customer(ctx: Annotated[OrgContext, Depends(require_org_role())]) -> None:
+    customer_only(ctx.org)
+
+
 @dataclass
 class ApiKeyContext:
     org: Organization
@@ -107,6 +112,7 @@ async def require_api_key(
     org = await session.get(Organization, key.org_id)
     if org is None or org.status != OrgStatus.ACTIVE:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Organization is suspended")
+    customer_only(org)
     key.last_used_at = utcnow()
     await session.commit()
     return ApiKeyContext(org=org, key=key)

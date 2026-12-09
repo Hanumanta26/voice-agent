@@ -8,6 +8,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { AgentForm, type AgentFormValues } from "@/components/agents/agent-form";
+import { useOrg } from '@/lib/queries/org';
 import { PhoneCall } from "@/components/agents/phone-call";
 import { TestCall } from "@/components/agents/test-call";
 import { CallStatusBadge, formatDuration } from "@/components/calls/call-status";
@@ -33,6 +34,7 @@ export default function AgentPage() {
   const qc = useQueryClient();
   const confirm = useConfirm();
   const role = useMyRole(orgId);
+  const {data:org} = useOrg(orgId);
   const canBuild = canBuildAgents(role);
   const path = { org_id: orgId, agent_id: agentId };
   const [tryWith, setTryWith] = useState<"browser" | "phone">("browser");
@@ -170,7 +172,7 @@ export default function AgentPage() {
         <div className="space-y-4 lg:sticky lg:top-20">
           {canBuild ? (
             <>
-              <Segmented
+              {org?.plan !== "TRIAL" && <Segmented
                 label="Try the agent"
                 value={tryWith}
                 onChange={setTryWith}
@@ -179,13 +181,13 @@ export default function AgentPage() {
                   { value: "browser", label: <><Headphones className="size-4" /> In the browser</> },
                   { value: "phone", label: <><PhoneOutgoing className="size-4" /> On a phone</> },
                 ]}
-              />
+              />}
               {/* Both stay mounted, so switching does not drop a call in progress. */}
               <div className={cn(tryWith !== "browser" && "hidden")}>
                 <TestCall orgId={orgId} agentId={agent.id} disabled={!v} />
               </div>
               <div className={cn(tryWith !== "phone" && "hidden")}>
-                <PhoneCall orgId={orgId} agentId={agent.id} disabled={!v} />
+                {org?.plan !== "TRIAL" && <PhoneCall orgId={orgId} agentId={agent.id} disabled={!v} />}
               </div>
             </>
           ) : (

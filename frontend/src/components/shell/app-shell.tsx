@@ -103,6 +103,7 @@ function NavLink({
 function SidebarNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: () => void }) {
   const pathname = usePathname();
   const orgId = useOrgId();
+  const {data:workspace} = useOrg(orgId ?? "", {enabled:!!orgId});
   const live = useLiveCallCount(orgId);
   const adminLive = useAdminLiveCount(isAdmin);
   const base = orgId ? `/orgs/${orgId}` : "";
@@ -114,6 +115,8 @@ function SidebarNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: ()
           <div key={group ?? "top"} className="pb-1">
             {group && <div className="px-3 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">{group}</div>}
             {items.map((item) => {
+              if (workspace?.plan === "TRIAL" && ["/knowledge","/campaigns","/numbers","/team","/developers"].includes(item.href))
+                return <span key={item.href} className="block px-3 py-2 text-sm text-muted-foreground" title="Upgrade to a customer workspace">{item.label} · Locked</span>;
               const href = `${base}${item.href}`;
               const active = item.href === "" ? pathname === base : pathname.startsWith(href);
               return (
@@ -180,7 +183,7 @@ function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
             inAdmin ? "bg-primary text-primary-foreground" : "bg-muted",
           )}
         >
-          {inAdmin ? <ShieldCheck className="size-4" /> : (current?.name ?? "?").slice(0, 2).toUpperCase()}
+          {inAdmin ? <ShieldCheck className="size-4" /> : (current?.name ?? "—").slice(0, 2).toUpperCase()}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{title}</span>
@@ -233,7 +236,7 @@ function UserMenu() {
         aria-label="Account menu"
         className="grid size-9 place-items-center rounded-full bg-primary/12 font-heading text-xs font-bold text-primary outline-none hover:bg-primary/20 focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {initials || "?"}
+        {initials || "—"}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <DropdownMenuGroup>

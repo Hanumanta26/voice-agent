@@ -4,12 +4,39 @@ from fastapi import HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.models.agent import Agent, AgentVersion
+from app.models.agent import Agent, AgentMode, AgentVersion
 from app.models.knowledge import KnowledgeBase
-from app.models.tenancy import Organization, User
-from app.schemas.agent import AgentConfig, AgentCreate, AgentOut, AgentUpdate, AgentVersionOut
+from app.models.tenancy import Organization, Plan, User
+from app.schemas.agent import (
+    AgentConfig,
+    AgentCreate,
+    AgentOut,
+    AgentUpdate,
+    AgentVersionOut,
+    LlmConfig,
+    SttConfig,
+    TtsConfig,
+)
 from app.schemas.agent_tools import seal
+from app.schemas.playground import VOICES
+from app.services.entitlements import denied
 from app.services.tenancy import audit
+
+
+def validate_plan(org: Organization, config: AgentConfig | AgentVersionOut) -> None:
+    if org.plan == Plan.CUSTOMER:
+        return
+    if (
+        config.mode != AgentMode.PROMPT
+        or len(config.prompt) > 4000
+        or config.kb_ids
+        or any(tool.type != "end_call" or org.plan == Plan.DEMO for tool in config.tools)
+        or config.stt.model != SttConfig().model
+        or config.llm.model != LlmConfig().model
+        or config.tts.model != TtsConfig().model
+        or config.tts.voice not in {v.id for v in VOICES if config.language in v.languages}
+    ):
+        raise denied("PLAN_FEATURE", "Choose a supported prompt, model, voice and tools for this plan.")
 
 
 async def get_agent(session: AsyncSession, org_id: uuid.UUID, agent_id: uuid.UUID) -> Agent:
@@ -52,7 +79,10 @@ async def _check_kbs(session: AsyncSession, org_id: uuid.UUID, kb_ids: list[uuid
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Unknown knowledge base")
 
 
-async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig, actor: User) -> AgentVersion:
+async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig, actor: User | None) -> AgentVersion:
+    org = await session.get(Organization, agent.org_id)
+    assert org is not None
+    validate_plan(org, config)
     previous = await current_version(session, agent)
     last = await session.scalar(select(func.max(AgentVersion.version)).where(AgentVersion.agent_id == agent.id))
     sealed = seal(config.tools, previous.tools if previous else [])
@@ -76,7 +106,7 @@ async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig,
         analysis_fields=[f.model_dump() for f in config.analysis_fields],
         kb_ids=[str(k) for k in config.kb_ids],
         tools=sealed,
-        created_by=actor.id,
+        created_by=actor.id if actor else None,
     )
     session.add(version)
     await session.flush()
@@ -84,12 +114,35 @@ async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig,
     return version
 
 
-async def create_agent(session: AsyncSession, org: Organization, body: AgentCreate, actor: User) -> Agent:
-    agent = Agent(org_id=org.id, name=body.name.strip(), use_case=body.use_case, created_by=actor.id)
+async def stage_agent(
+    session: AsyncSession,
+    org: Organization,
+    body: AgentCreate,
+    actor: User | None,
+    *,
+    agent_id: uuid.UUID | None = None,
+) -> Agent:
+    if org.plan == Plan.TRIAL:
+        await session.refresh(org, with_for_update=True)
+        count = await session.scalar(select(func.count(Agent.id)).where(Agent.org_id == org.id))
+        if (count or 0) >= 2:
+            raise denied("PLAN_FEATURE", "A trial workspace can have two agents.")
+    agent = Agent(
+        id=agent_id or uuid.uuid4(),
+        org_id=org.id,
+        name=body.name.strip(),
+        use_case=body.use_case,
+        created_by=actor.id if actor else None,
+    )
     session.add(agent)
     await session.flush()
     await _add_version(session, agent, body.config, actor)
     audit(session, action="agent.create", actor=actor, org_id=org.id, target=str(agent.id))
+    return agent
+
+
+async def create_agent(session: AsyncSession, org: Organization, body: AgentCreate, actor: User) -> Agent:
+    agent = await stage_agent(session, org, body, actor)
     await session.commit()
     return agent
 
@@ -123,6 +176,9 @@ async def activate_version(session: AsyncSession, agent: Agent, version_id: uuid
     )
     if version is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Version not found")
+    org = await session.get(Organization, agent.org_id)
+    assert org is not None
+    validate_plan(org, AgentVersionOut.model_validate(version))
     agent.current_version_id = version.id
     audit(
         session,

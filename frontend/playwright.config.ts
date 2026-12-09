@@ -26,6 +26,7 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 240_000,
     // Its own build folder, so a running `next dev` is never disturbed. The API address is never reached.
-    env: { NEXT_DIST_DIR: ".next-e2e", API_URL: "http://127.0.0.1:9" },
+    env: { NEXT_DIST_DIR: ".next-e2e", API_URL: "http://127.0.0.1:9",
+      GOOGLE_CLIENT_ID: "playwright-client", GOOGLE_REDIRECT_URL: `http://localhost:${PORT}/api/auth/google/callback` },
   },
 });

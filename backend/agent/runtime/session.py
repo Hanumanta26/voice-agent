@@ -62,11 +62,17 @@ async def run_call(ctx: JobContext) -> None:
             await api.aclose()
             return
         try:
+            await ctx.connect()
             cfg = await api.get_config(call_id)
         except Exception as exc:
             logger.exception("call %s: could not load agent config", call_id)
             await CallReporter.send_once(api, call_id, "error", {"message": f"could not load agent config: {exc}"})
             await api.aclose()
+            # An ended call's token can still recreate its room; close it so nobody sits in an empty room.
+            try:
+                await ctx.delete_room()
+            except Exception:
+                logger.warning("call %s: could not close the room after a config error", call_id, exc_info=True)
             ctx.shutdown("config_error")
             return
 
@@ -122,7 +128,6 @@ async def run_call(ctx: JobContext) -> None:
         reporter.send("metrics", latency.summary())
         reporter.send("ended", {"reason": str(getattr(ev.reason, "value", ev.reason))})
 
-    await ctx.connect()
     if cfg.direction == "INBOUND":
         reporter.send("ringing", {"from": cfg.from_number})
     elif cfg.direction == "OUTBOUND":
@@ -160,4 +165,23 @@ async def run_call(ctx: JobContext) -> None:
         agent = PromptAgent(cfg, tools=tools)
     await session.start(agent=agent, room=ctx.room, room_options=room_options)
     reporter.send("answered", {"agent_version_id": str(cfg.agent_version_id)})
+
+    async def end_on_time() -> None:
+        await asyncio.sleep(max(0, cfg.max_call_s - 10))
+        try:
+            session.say("Our time is up. Thank you for calling. Goodbye!", allow_interruptions=False)
+        finally:
+            await asyncio.sleep(min(10, cfg.max_call_s))
+            try:
+                await ctx.delete_room()
+            finally:
+                ctx.shutdown("time_limit")
+
+    timer = asyncio.create_task(end_on_time())
+
+    async def cancel_timer() -> None:
+        timer.cancel()
+        await asyncio.gather(timer, return_exceptions=True)
+
+    ctx.add_shutdown_callback(cancel_timer)
     logger.info("call %s: agent live (version %s, language %s)", call_id, cfg.agent_version_id, cfg.language)

@@ -55,6 +55,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/google": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Google */
+        post: operations["google_v1_auth_google_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/auth/google/link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Link Google */
+        post: operations["link_google_v1_auth_google_link_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -101,6 +135,108 @@ export interface paths {
         };
         /** Me */
         get: operations["me_v1_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public Options */
+        get: operations["public_options_v1_public_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/public/demo-calls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Demo Call */
+        post: operations["demo_call_v1_public_demo_calls_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/trials": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_v1_admin_trials_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/trials/controls": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Switches */
+        patch: operations["switches_v1_admin_trials_controls_patch"];
+        trace?: never;
+    };
+    "/v1/admin/trials/{org_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Trial Action */
+        post: operations["trial_action_v1_admin_trials__org_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/trials/{org_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trial History */
+        get: operations["trial_history_v1_admin_trials__org_id__history_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -407,6 +543,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/agent-templates/voices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Voices
+         * @description Public: the landing tour lets visitors listen before signing up.
+         */
+        get: operations["voices_v1_agent_templates_voices_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/agent-templates": {
         parameters: {
             query?: never;
@@ -416,7 +572,7 @@ export interface paths {
         };
         /**
          * List Templates
-         * @description Starter agents for each use case. Load one into the builder, edit it, save.
+         * @description Starter agents for each use case. Load one into the builder, edit it, save. Public, like the voices.
          */
         get: operations["list_templates_v1_agent_templates_get"];
         put?: never;
@@ -1697,6 +1853,8 @@ export interface components {
         };
         /** AdminUserDetail */
         AdminUserDetail: {
+            /** Sign In Method */
+            sign_in_method: string;
             /**
              * Id
              * Format: uuid
@@ -1734,6 +1892,8 @@ export interface components {
         };
         /** AdminUserRow */
         AdminUserRow: {
+            /** Sign In Method */
+            sign_in_method: string;
             /**
              * Id
              * Format: uuid
@@ -2218,6 +2378,7 @@ export interface components {
             end_reason: string;
             /** Analyzed At */
             analyzed_at: string | null;
+            metrics?: components["schemas"]["PlaygroundMetrics"] | null;
             /** Agent Name */
             agent_name: string | null;
             /** Events */
@@ -2287,6 +2448,13 @@ export interface components {
             end_reason: string;
             /** Analyzed At */
             analyzed_at: string | null;
+        };
+        /** CallOverrides */
+        CallOverrides: {
+            /** Voice */
+            voice?: string | null;
+            /** Language */
+            language?: ("en-IN" | "en-US" | "hi" | "multi") | null;
         };
         /** CallPage */
         CallPage: {
@@ -2512,6 +2680,30 @@ export interface components {
          * @enum {string}
          */
         ContactStatus: "PENDING" | "CALLING" | "DONE" | "EXHAUSTED" | "DND" | "SKIPPED";
+        /** CreditEvent */
+        CreditEvent: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Action */
+            action: string;
+            /** By */
+            by: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+            /**
+             * Days
+             * @default 0
+             */
+            days: number;
+        };
         /** DayCount */
         DayCount: {
             /** Day */
@@ -2600,6 +2792,26 @@ export interface components {
          * @enum {string}
          */
         DeliveryStatus: "PENDING" | "DELIVERED" | "FAILED";
+        /** DemoAgent */
+        DemoAgent: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+        };
+        /** DemoRequest */
+        DemoRequest: {
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
+            /** Turnstile Token */
+            turnstile_token: string;
+        };
         /** DndIn */
         DndIn: {
             /** Phones */
@@ -2689,6 +2901,22 @@ export interface components {
              * @default false
              */
             hangup: boolean;
+        };
+        /** GoogleCode */
+        GoogleCode: {
+            /** Code */
+            code: string;
+            /** Verifier */
+            verifier: string;
+            /** Nonce */
+            nonce: string;
+        };
+        /** GoogleLink */
+        GoogleLink: {
+            /** Link Token */
+            link_token: string;
+            /** Password */
+            password: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2902,6 +3130,11 @@ export interface components {
             email: string;
             /** Full Name */
             full_name: string;
+            /**
+             * Avatar Url
+             * @default
+             */
+            avatar_url: string;
             /** Is Platform Admin */
             is_platform_admin: boolean;
             /**
@@ -3058,6 +3291,17 @@ export interface components {
         };
         /** OrgOut */
         OrgOut: {
+            /** @default CUSTOMER */
+            plan: components["schemas"]["Plan"];
+            /** Trial Ends At */
+            trial_ends_at?: string | null;
+            /** Trial Seconds Left */
+            trial_seconds_left?: number | null;
+            /**
+             * Trial Seconds Limit
+             * @default 0
+             */
+            trial_seconds_limit: number;
             /**
              * Id
              * Format: uuid
@@ -3083,6 +3327,8 @@ export interface components {
         };
         /** OrgRef */
         OrgRef: {
+            /** @default CUSTOMER */
+            plan: components["schemas"]["Plan"];
             /**
              * Id
              * Format: uuid
@@ -3278,6 +3524,11 @@ export interface components {
              */
             created_at: string;
         };
+        /**
+         * Plan
+         * @enum {string}
+         */
+        Plan: "CUSTOMER" | "TRIAL" | "DEMO";
         /** PlatformAdminChange */
         PlatformAdminChange: {
             /** Reason */
@@ -3301,6 +3552,19 @@ export interface components {
             numbers_assigned: number;
             /** Numbers Free */
             numbers_free: number;
+        };
+        /** PlaygroundMetrics */
+        PlaygroundMetrics: {
+            /** Avg Reply Ms */
+            avg_reply_ms: number | null;
+            /** P95 Reply Ms */
+            p95_reply_ms: number | null;
+            /** Avg Llm Ttft Ms */
+            avg_llm_ttft_ms: number | null;
+            /** Avg Tts Ttfb Ms */
+            avg_tts_ttfb_ms: number | null;
+            /** Interruptions */
+            interruptions: number;
         };
         /**
          * PublicCall
@@ -3393,6 +3657,32 @@ export interface components {
              */
             webhook_url?: string | null;
         };
+        /** PublicOptions */
+        PublicOptions: {
+            /** Signup */
+            signup: boolean;
+            /** Demo */
+            demo: boolean;
+            /** Site Key */
+            site_key: string;
+            /** Agents */
+            agents: components["schemas"]["DemoAgent"][];
+            /**
+             * Google Client Id
+             * @default
+             */
+            google_client_id: string;
+            /**
+             * Google Redirect Url
+             * @default
+             */
+            google_redirect_url: string;
+            /**
+             * Trial Minutes
+             * @default 0
+             */
+            trial_minutes: number;
+        };
         /** QualityDay */
         QualityDay: {
             /** Day */
@@ -3483,6 +3773,21 @@ export interface components {
              */
             model: string;
         };
+        /** Switches */
+        Switches: {
+            /** Signup Enabled */
+            signup_enabled?: boolean | null;
+            /** Demo Enabled */
+            demo_enabled?: boolean | null;
+            /** Calls Enabled */
+            calls_enabled?: boolean | null;
+            /** Signup Seconds */
+            signup_seconds?: number | null;
+            /** Signup Days */
+            signup_days?: number | null;
+            /** Reason */
+            reason: string;
+        };
         /** TempPassword */
         TempPassword: {
             user: components["schemas"]["AdminUserRow"];
@@ -3494,6 +3799,11 @@ export interface components {
         };
         /** TestCallOut */
         TestCallOut: {
+            /**
+             * Max Duration S
+             * @default 1200
+             */
+            max_duration_s: number;
             /**
              * Call Id
              * Format: uuid
@@ -3611,6 +3921,103 @@ export interface components {
              */
             at: string;
         };
+        /**
+         * TrialAction
+         * @description credit: add (or with a negative number take back) call seconds and/or days.
+         *     block/unblock: stop or restore the workspace. approve: make it a customer with every feature.
+         */
+        TrialAction: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "credit" | "extend" | "block" | "unblock" | "approve";
+            /** Reason */
+            reason: string;
+            /**
+             * Days
+             * @default 0
+             */
+            days: number;
+            /**
+             * Seconds
+             * @default 0
+             */
+            seconds: number;
+        };
+        /** TrialRow */
+        TrialRow: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** User */
+            user: string;
+            /**
+             * Name
+             * @default
+             */
+            name: string;
+            /**
+             * Workspace
+             * @default
+             */
+            workspace: string;
+            /**
+             * Google
+             * @default false
+             */
+            google: boolean;
+            /** Last Login */
+            last_login?: string | null;
+            /**
+             * Calls
+             * @default 0
+             */
+            calls: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Trial Ends At */
+            trial_ends_at: string | null;
+            /** Seconds Used */
+            seconds_used: number;
+            /** Seconds Limit */
+            seconds_limit: number;
+            /** Last Call */
+            last_call: string | null;
+            status: components["schemas"]["OrgStatus"];
+        };
+        /** TrialsOverview */
+        TrialsOverview: {
+            /** Trials */
+            trials: components["schemas"]["TrialRow"][];
+            /** Signup */
+            signup: boolean;
+            /** Demo */
+            demo: boolean;
+            /** Calls Enabled */
+            calls_enabled: boolean;
+            /** Today Seconds */
+            today_seconds: number;
+            /** Cap Seconds */
+            cap_seconds: number;
+            /** Demo Calls */
+            demo_calls: number;
+            /** Signups */
+            signups: number;
+            /** First Calls */
+            first_calls: number;
+            /** Approvals */
+            approvals: number;
+            /** Free Minutes */
+            free_minutes: number;
+            /** Free Days */
+            free_days: number;
+        };
         /** TtsConfig */
         TtsConfig: {
             /**
@@ -3723,6 +4130,21 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** Voice */
+        Voice: {
+            /** Id */
+            id: string;
+            /** Name */
+            name: string;
+            /** Gender */
+            gender?: string | null;
+            /** Languages */
+            languages: ("en-IN" | "en-US" | "hi" | "multi")[];
+            /** Samples */
+            samples?: {
+                [key: string]: string;
+            };
         };
         /** WebhookCreate */
         WebhookCreate: {
@@ -3875,6 +4297,72 @@ export interface operations {
             };
         };
     };
+    google_v1_auth_google_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleCode"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_google_v1_auth_google_link_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GoogleLink"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     refresh_v1_auth_refresh_post: {
         parameters: {
             query?: never;
@@ -3957,6 +4445,174 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    public_options_v1_public_options_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicOptions"];
+                };
+            };
+        };
+    };
+    demo_call_v1_public_demo_calls_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestCallOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_v1_admin_trials_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrialsOverview"];
+                };
+            };
+        };
+    };
+    switches_v1_admin_trials_controls_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Switches"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trial_action_v1_admin_trials__org_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrialAction"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trial_history_v1_admin_trials__org_id__history_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreditEvent"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -4651,7 +5307,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CallOverrides"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             201: {
@@ -4738,6 +5398,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    voices_v1_agent_templates_voices_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Voice"][];
                 };
             };
         };

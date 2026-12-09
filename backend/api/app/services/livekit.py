@@ -14,7 +14,9 @@ def ensure_livekit_configured() -> None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, detail)
 
 
-def participant_token(*, room: str, identity: str, name: str, agent_metadata: dict[str, Any]) -> str:
+def participant_token(
+    *, room: str, identity: str, name: str, agent_metadata: dict[str, Any], ttl_minutes: int = 30
+) -> str:
     """A token that lets one person join `room` and dispatches our agent runtime into it.
 
     No call to the LiveKit server is needed: LiveKit creates the room on first join and reads
@@ -25,7 +27,7 @@ def participant_token(*, room: str, identity: str, name: str, agent_metadata: di
         lk.AccessToken(settings.livekit_api_key, settings.livekit_api_secret)
         .with_identity(identity)
         .with_name(name)
-        .with_ttl(timedelta(minutes=30))
+        .with_ttl(timedelta(minutes=ttl_minutes))
         .with_grants(lk.VideoGrants(room_join=True, room=room, can_publish=True, can_subscribe=True))
         .with_room_config(
             lk.RoomConfiguration(

@@ -16,12 +16,16 @@ from typing import Any
 
 from arq import cron
 from arq.connections import RedisSettings
+from fastapi import HTTPException
+from sqlalchemy import select
 
 from app.core import job_heartbeat
 from app.core.config import get_settings
-from app.core.db import get_sessionmaker
+from app.core.db import get_sessionmaker, utcnow
+from app.models.call import Call, CallStatus
+from app.models.tenancy import Organization, OrgStatus, TrialControls
 from app.services import call_retention as retention
-from app.services import campaigns
+from app.services import calls, campaigns
 from app.services.admin_accounts import purge_deleted_orgs
 from app.services.call_finalize import finalize_due
 from app.services.webhooks import deliver_due
@@ -67,6 +71,40 @@ async def purge_expired(ctx: Ctx) -> int:
     return purged
 
 
+async def enforce_call_limits(ctx: Ctx) -> int:
+    ended = 0
+    async with get_sessionmaker()() as session:
+        controls = await session.get(TrialControls, 1)
+        live = await session.scalars(
+            select(Call).where(Call.status.in_(calls.LIVE_STATUSES), Call.max_duration_s.is_not(None))
+        )
+        for call in live.all():
+            org = await session.get(Organization, call.org_id) if call.reserved_s else None
+            paused = org and (org.status != OrgStatus.ACTIVE or not controls or not controls.calls_enabled)
+            since = call.started_at or call.created_at
+            limit = (
+                call.max_duration_s
+                if call.started_at
+                else (60 if call.status == CallStatus.QUEUED else get_settings().sip_ring_timeout_s + 60)
+            )
+            if paused or (limit and (utcnow() - calls._aware(since)).total_seconds() >= limit):
+                await session.refresh(call, with_for_update=True)
+                if call.started_at != since and call.started_at is not None:
+                    continue
+                try:
+                    reason = "trial_paused" if paused else ("time_limit" if call.started_at else "agent_did_not_join")
+                    await calls.cancel_call(session, call, reason)
+                except HTTPException:
+                    logger.warning("Call %s still needs room shutdown", call.id)
+                    # Release the row lock without expiring every object in this batch.
+                    await session.commit()
+                    continue
+                ended += 1
+    if "redis" in ctx:
+        await job_heartbeat.record(ctx["redis"], "enforce_call_limits")
+    return ended
+
+
 def _every(seconds: int) -> set[int]:
     """Cron seconds for 'every N seconds' (N is rounded to a divisor of 60 so the gap stays even across minutes)."""
     n = max(1, min(60, seconds))
@@ -78,6 +116,7 @@ def _every(seconds: int) -> set[int]:
 def _cron_jobs() -> list[Any]:
     tick = _every(get_settings().jobs_interval_s)
     return [
+        cron(enforce_call_limits, second={0, 30}, timeout=120),
         cron(campaign_tick, second=tick, run_at_startup=True, timeout=120),
         cron(finalize_calls, second=tick, run_at_startup=True, timeout=300),
         cron(deliver_webhooks, second=tick, run_at_startup=True, timeout=120),

@@ -7,13 +7,19 @@ export function proxy(request: NextRequest) {
   const hasSession = request.cookies.has("vap_refresh");
   const isLogin = request.nextUrl.pathname === "/login";
 
-  if (!hasSession && !isLogin) {
+  const publicPages = ["/", "/login", "/login/link", "/demo", "/demo/call", "/privacy", "/terms"];
+  if (!hasSession && !publicPages.includes(request.nextUrl.pathname) && !request.nextUrl.pathname.startsWith("/voices/")) {
     return NextResponse.redirect(new URL("/login", request.url));
   }
   if (hasSession && isLogin) {
     return NextResponse.redirect(new URL("/", request.url));
   }
-  return NextResponse.next();
+  const response = NextResponse.next();
+  if (request.nextUrl.pathname === "/demo" && !request.cookies.has("vap_demo")) {
+    response.cookies.set("vap_demo", crypto.randomUUID(), { httpOnly: true, sameSite: "lax", path: "/",
+      secure: request.nextUrl.protocol === "https:", maxAge: 86400 });
+  }
+  return response;
 }
 
 export const config = {

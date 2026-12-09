@@ -26,7 +26,7 @@ def test_every_keeps_an_even_gap() -> None:
 
 def test_worker_schedules_every_job() -> None:
     names = {c.name for c in jobs.WorkerSettings.cron_jobs}
-    assert {f"cron:{n}" for n in (*job_heartbeat.FREQUENT_JOBS, "purge_expired")} == names
+    assert {f"cron:{n}" for n in (*job_heartbeat.FREQUENT_JOBS, "purge_expired", "enforce_call_limits")} == names
 
 
 async def test_jobs_run_and_leave_a_heartbeat() -> None:
