@@ -90,6 +90,7 @@ export async function mockApi(page: Page, handlers: Record<string, Handler | unk
   const seen: { method: string; path: string; body: unknown }[] = [];
   const defaults: Record<string, Handler | unknown> = {
     "GET /v1/auth/me": me,
+    "GET /v1/admin/live-calls": { calls: [] },
     "GET /v1/orgs/:id": org,
     "GET /v1/orgs/:id/calls/analytics/summary": analytics,
     "GET /v1/orgs/:id/calls": [],

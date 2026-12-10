@@ -29,8 +29,8 @@ export const ORG_NAV: { group: string | null; items: NavItem[] }[] = [
   {
     group: "Build",
     items: [
-      { href: "/playground", label: "Playground", icon: PhoneCall },
       { href: "/agents", label: "Agents", icon: Bot },
+      { href: "/playground", label: "Playground", icon: PhoneCall },
       { href: "/knowledge", label: "Knowledge", icon: Library },
     ],
   },
@@ -68,14 +68,14 @@ export const ADMIN_NAV_GROUPS: { group: string; items: NavItem[] }[] = [
   {
     group: "Customers",
     items: [
-      { href: "/admin/trials", label: "Trials", icon: Users },
+      { href: "/admin/trials", label: "Trials and credit", icon: Users },
       { href: "/admin/orgs", label: "Organizations", icon: Building2 },
       { href: "/admin/users", label: "Users", icon: UserCog },
       { href: "/admin/campaigns", label: "Campaigns", icon: Megaphone },
       { href: "/admin/numbers", label: "Phone numbers", icon: Phone },
     ],
   },
-  { group: "Money", items: [{ href: "/admin/billing", label: "Billing", icon: ReceiptText }] },
+  { group: "Billing", items: [{ href: "/admin/billing", label: "Billing", icon: ReceiptText }] },
   {
     group: "Govern",
     items: [
@@ -86,6 +86,18 @@ export const ADMIN_NAV_GROUPS: { group: string; items: NavItem[] }[] = [
 ];
 
 export const ADMIN_NAV: NavItem[] = ADMIN_NAV_GROUPS.flatMap((g) => g.items);
+export const WORKSPACE_NAV = ORG_NAV.flatMap((g) => g.items);
+
+const CUSTOMER_PAGES = new Set(["/knowledge", "/campaigns", "/numbers", "/team", "/developers"]);
+
+export function isTrialLocked(href: string, plan: string | undefined): boolean {
+  return plan === "TRIAL" && CUSTOMER_PAGES.has(href);
+}
+
+export function isWorkspaceActive(pathname: string, base: string, href: string): boolean {
+  const target = base + href;
+  return pathname === target || (href !== "" && pathname.startsWith(`${target}/`));
+}
 
 /** Is `href` the active admin page? "/admin" matches only itself; the rest match their subpages too. */
 export function isAdminActive(pathname: string, href: string): boolean {

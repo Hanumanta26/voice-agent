@@ -5,11 +5,12 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
-import { ADMIN_NAV, ORG_NAV } from "@/components/shell/nav";
+import { ADMIN_NAV, ORG_NAV, isTrialLocked } from "@/components/shell/nav";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { canBuildAgents, logout, useMe, useMyRole, useOrgId } from "@/lib/hooks";
 import { cn } from "@/lib/utils";
 import { useAgents } from "@/lib/queries/agents";
+import { useOrg } from "@/lib/queries/org";
 
 type Command = { id: string; group: string; label: string; hint?: string; keywords?: string; icon: LucideIcon; run: () => void };
 
@@ -56,6 +57,8 @@ function CommandList({ close }: { close: () => void }) {
   const listId = useId();
 
   const { data: agents } = useAgents(orgId);
+  const { data: workspace } = useOrg(orgId ?? "", { enabled: !!orgId });
+  const plan = workspace?.plan ?? me?.memberships.find(({ org }) => org.id === orgId)?.org.plan;
 
   const commands = useMemo<Command[]>(() => {
     const go = (href: string) => () => {
@@ -67,6 +70,7 @@ function CommandList({ close }: { close: () => void }) {
     if (orgId) {
       for (const { group, items } of ORG_NAV) {
         for (const item of items) {
+          if (isTrialLocked(item.href, plan)) continue;
           list.push({ id: `nav${item.href}`, group: "Pages", label: item.label, hint: group ?? undefined, icon: item.icon, run: go(`${base}${item.href}`) });
         }
       }
@@ -107,7 +111,7 @@ function CommandList({ close }: { close: () => void }) {
     list.push(theme("light", "Light theme", Sun), theme("dark", "Dark theme", Moon), theme("system", "Match system theme", Monitor));
     list.push({ id: "logout", group: "Actions", label: "Sign out", keywords: "log out logout", icon: LogOut, run: logout });
     return list;
-  }, [orgId, role, me, agents, router, setTheme, close]);
+  }, [orgId, role, me, agents, plan, router, setTheme, close]);
 
   const needle = query.trim().toLowerCase();
   const shown = needle
@@ -153,7 +157,7 @@ function CommandList({ close }: { close: () => void }) {
             setActive(0);
           }}
           onKeyDown={onKeyDown}
-          className="h-12 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+          className="h-12 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground sm:text-sm"
         />
         <kbd className="hidden rounded border px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground sm:block">Esc</kbd>
       </div>

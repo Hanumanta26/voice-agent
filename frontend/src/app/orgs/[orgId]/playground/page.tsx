@@ -1,13 +1,18 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
+import { AudioLines, Bot, Plus, SlidersHorizontal } from "lucide-react";
 import { TestCall } from "@/components/agents/test-call";
 import { TrialBalance } from "@/components/agents/trial-balance";
-import { PageHeader } from "@/components/shell/app-shell";
+import { EmptyState, LoadError, PageHeader } from "@/components/shell/app-shell";
+import { buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { LANGUAGES, type Schemas } from "@/lib/api/client";
-import { useOrgId } from "@/lib/hooks";
+import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
 import { useAgents, useVoices } from "@/lib/queries/agents";
 import { useCall, useCalls } from "@/lib/queries/calls";
+import { useOrg } from "@/lib/queries/org";
 import { selectClass } from "@/components/ui/fields";
 
 function Comparison({ orgId, id }: { orgId: string; id: string }) {
@@ -51,10 +56,11 @@ function Comparison({ orgId, id }: { orgId: string; id: string }) {
           </p>
         ))}
       </details>
-      <label>
+      <label className="flex items-center gap-3 text-sm">
         Rating{" "}
         <select
           aria-label="Call rating"
+          className={`${selectClass} max-w-28`}
           value={rating}
           onChange={(e) => {
             const value = Number(e.target.value);
@@ -76,71 +82,84 @@ function Comparison({ orgId, id }: { orgId: string; id: string }) {
 
 export default function Playground() {
   const orgId = useOrgId()!;
-  const { data: agents } = useAgents(orgId);
-  const { data: voices } = useVoices();
+  const role = useMyRole(orgId);
+  const canTest = canBuildAgents(role);
+  const { data: workspace } = useOrg(orgId);
+  const agentQuery = useAgents(orgId);
+  const voiceQuery = useVoices();
   const { data: calls } = useCalls(orgId);
   const [selected, setSelected] = useState("");
-  const [language, setLanguage] = useState<NonNullable<Schemas["CallOverrides"]["language"]>>("en-IN");
-  const [voice, setVoice] = useState("");
-  const agentId = selected || agents?.[0]?.id;
-  const available = voices?.filter((v) => v.languages.includes(language)) ?? [];
-  const current = available.find((v) => v.id === voice) || available[0];
+  const [languageOverride, setLanguageOverride] = useState<NonNullable<Schemas["CallOverrides"]["language"]> | "">("");
+  const [voiceOverride, setVoiceOverride] = useState("");
+  const agents = agentQuery.data?.filter((a) => a.current_version);
+  const agent = agents?.find((a) => a.id === selected) ?? agents?.[0];
+  const language = languageOverride || agent?.current_version?.language || "en-IN";
+  const available = voiceQuery.data?.filter((v) => v.languages.some((supported) => supported === language)) ?? [];
+  const voice = available.find((v) => v.id === voiceOverride);
+  const savedVoice = available.find((v) => v.id === agent?.current_version?.tts.voice);
+  const fallbackVoice = !savedVoice && (languageOverride || workspace?.plan === "TRIAL") ? available[0] : undefined;
+  const selectedVoice = voice ?? fallbackVoice ?? savedVoice;
   const recent = calls?.filter((c) => c.direction === "WEB" && c.ended_at).slice(0, 2) ?? [];
   return (
     <>
-      <PageHeader title="Playground" description="Try your agent, then compare its conversations." />
+      <PageHeader title="Playground" description="Test a conversation in your browser and compare transcripts and response times." />
       <TrialBalance orgId={orgId} />
-      <div className="grid gap-6 md:grid-cols-[minmax(200px,1fr)_2fr]">
-        <section className="space-y-4 rounded-xl border p-5">
-          <label className="block">
-            Agent
-            <select
-              className={selectClass}
-              value={agentId ?? ""}
-              onChange={(e) => setSelected(e.target.value)}
-            >
-              {agents?.map((a) => (
-                <option value={a.id} key={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Link href={`/orgs/${orgId}/agents/new`} className="text-sm text-primary">
-            Create from a template
-          </Link>
-          <label className="block">
-            Language
-            <select
-              className={selectClass}
-              value={language}
-              onChange={(e) => setLanguage(e.target.value as typeof language)}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block">
-            Voice
-            <select
-              className={selectClass}
-              value={current?.id ?? ""}
-              onChange={(e) => setVoice(e.target.value)}
-            >
-              {available.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          {current?.samples?.[language] && <audio controls src={current.samples[language]} />}
-        </section>
-        {agentId && <TestCall orgId={orgId} agentId={agentId} overrides={{ language, voice: current?.id }} />}
-      </div>
+      {!agentQuery.data && agentQuery.isError ? (
+        <LoadError title="Agents couldn’t load." retry={() => void agentQuery.refetch()} />
+      ) : !agents || !role ? (
+        <Skeleton className="h-64 rounded-xl" />
+      ) : !canTest ? (
+        <EmptyState icon={AudioLines} title="Test calls require a build role" description="Owners, admins and builders can start test calls." />
+      ) : !agent ? (
+        <EmptyState
+          icon={Bot}
+          title={agentQuery.data?.length ? "No saved agent versions" : "Create an agent to start testing"}
+          description={agentQuery.data?.length ? "Open an agent and save a version to make it available here." : "Choose a template and save your agent before starting a browser call."}
+          action={agentQuery.data?.length
+            ? <Link className={buttonVariants()} href={`/orgs/${orgId}/agents`}>Open agents</Link>
+            : <Link className={buttonVariants()} href={`/orgs/${orgId}/agents/new`}><Plus /> New agent</Link>}
+        />
+      ) : (
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 font-semibold"><SlidersHorizontal className="size-4 text-primary" /> Call setup</CardTitle>
+            </CardHeader>
+            <CardContent className="grid gap-4 sm:grid-cols-3 xl:grid-cols-1">
+              <label className="grid min-w-0 gap-1.5 font-medium">
+                Agent
+                <select className={selectClass} value={agent.id} onChange={(e) => {
+                  setSelected(e.target.value);
+                  setLanguageOverride("");
+                  setVoiceOverride("");
+                }}>
+                  {agents.map((a) => <option value={a.id} key={a.id}>{a.name}</option>)}
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1.5 font-medium">
+                Language
+                <select className={selectClass} value={languageOverride} onChange={(e) => {
+                  setLanguageOverride(e.target.value as typeof languageOverride);
+                  setVoiceOverride("");
+                }}>
+                  <option value="">Agent default</option>
+                  {LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
+                </select>
+              </label>
+              <label className="grid min-w-0 gap-1.5 font-medium">
+                Voice
+                <select className={selectClass} value={voice?.id ?? ""} onChange={(e) => setVoiceOverride(e.target.value)} disabled={!available.length}>
+                  <option value="">{fallbackVoice ? `Auto · ${fallbackVoice.name}` : savedVoice ? `Agent default · ${savedVoice.name}` : "Agent default"}</option>
+                  {available.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
+                </select>
+              </label>
+              {voiceQuery.isError && !voiceQuery.data && <div className="sm:col-span-3 xl:col-span-1"><LoadError title="Voice options couldn’t load." retry={() => void voiceQuery.refetch()} /></div>}
+              {selectedVoice?.samples?.[language] && <audio className="w-full sm:col-span-3 xl:col-span-1" aria-label="Voice preview" controls src={selectedVoice.samples[language]} />}
+            </CardContent>
+          </Card>
+          <TestCall orgId={orgId} agentId={agent.id} overrides={{ language: languageOverride || undefined, voice: (voice ?? fallbackVoice)?.id }} />
+        </div>
+      )}
       {!!recent.length && (
         <section className="mt-8">
           <h2 className="mb-3 text-xl font-semibold">Recent browser calls</h2>

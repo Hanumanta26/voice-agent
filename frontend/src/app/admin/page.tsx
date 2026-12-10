@@ -6,7 +6,8 @@ import Link from "next/link";
 import { severityStyle, UpdatedAt } from "@/components/admin/admin-ui";
 import { HourlyOutcomes, Meter } from "@/components/admin/charts";
 import { StatTile } from "@/components/charts/stats";
-import { PageHeader } from "@/components/shell/app-shell";
+import { LoadError, PageHeader } from "@/components/shell/app-shell";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -20,7 +21,7 @@ function change(now: number | null | undefined, before: number | null | undefine
 
 /** Platform command center: is the calling service healthy right now, and who needs a look. */
 export default function CommandCenter() {
-  const { data, isLoading, dataUpdatedAt } = useAdminOverview();
+  const { data, isError, refetch, dataUpdatedAt } = useAdminOverview();
   const t = data?.last_24h;
   const p = data?.previous_24h;
 
@@ -28,11 +29,13 @@ export default function CommandCenter() {
     <>
       <PageHeader
         title="Command center"
-        description="The whole calling platform at a glance: live load, the last 24 hours, and what needs attention."
-        action={<UpdatedAt at={dataUpdatedAt} every="15 s" />}
+        description="Monitor platform health, call traffic and customer activity."
+        action={<Link className={buttonVariants({ size: "lg" })} href="/admin/live"><Radio /> View live calls</Link>}
       />
 
-      {isLoading || !data || !t || !p ? (
+      {!data && isError ? (
+        <LoadError title="Platform metrics couldn’t load." retry={() => void refetch()} />
+      ) : !data || !t || !p ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-[118px] rounded-xl" />
@@ -40,6 +43,10 @@ export default function CommandCenter() {
         </div>
       ) : (
         <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold">Platform performance</h2>
+            <UpdatedAt at={dataUpdatedAt} every="15 s" />
+          </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatTile
               label="Calls running now"
@@ -67,23 +74,6 @@ export default function CommandCenter() {
               label="Failure rate"
               value={<span className={cn((t.failure_rate ?? 0) >= 0.1 && "text-destructive")}>{rate(t.failure_rate)}</span>}
               hint={`${num(t.failed)} calls failed · was ${rate(p.failure_rate)}`}
-            />
-            <StatTile
-              label="Reply time (95%)"
-              value={<span className={cn((t.p95_reply_ms ?? 0) > 2000 && "text-destructive")}>{ms(t.p95_reply_ms)}</span>}
-              hint={`Median ${ms(t.p50_reply_ms)} · target under 1.2 s`}
-            />
-            <StatTile
-              label="Minutes talked (24 h)"
-              value={num(t.minutes)}
-              change={change(t.minutes, p.minutes)}
-              hint="vs the 24 h before"
-            />
-            <StatTile label="Provider cost (24 h)" value={usd(t.cost_usd)} change={change(t.cost_usd, p.cost_usd)} hint="estimated, USD" />
-            <StatTile
-              label="Customers"
-              value={data.counts.orgs_active}
-              hint={`${data.counts.orgs_suspended} suspended · ${num(data.counts.users)} users`}
             />
           </div>
 
@@ -132,6 +122,26 @@ export default function CommandCenter() {
                 <HourlyOutcomes data={data.hourly} />
               </CardContent>
             </Card>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <StatTile
+              label="Reply time (95%)"
+              value={<span className={cn((t.p95_reply_ms ?? 0) > 2000 && "text-destructive")}>{ms(t.p95_reply_ms)}</span>}
+              hint={`Median ${ms(t.p50_reply_ms)} · target under 1.2 s`}
+            />
+            <StatTile
+              label="Minutes talked (24 h)"
+              value={num(t.minutes)}
+              change={change(t.minutes, p.minutes)}
+              hint="vs the 24 h before"
+            />
+            <StatTile label="Provider cost (24 h)" value={usd(t.cost_usd)} change={change(t.cost_usd, p.cost_usd)} hint="estimated, USD" />
+            <StatTile
+              label="Customers"
+              value={data.counts.orgs_active}
+              hint={`${data.counts.orgs_suspended} suspended · ${num(data.counts.users)} users`}
+            />
           </div>
 
           <div className="grid gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">

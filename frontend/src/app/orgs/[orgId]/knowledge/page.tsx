@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { textareaClass } from "@/components/ui/fields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -169,7 +169,6 @@ function KbCard({ kb, orgId, canBuild, onChange }: { kb: KnowledgeBase; orgId: s
       setPasting(false);
       toast.success("Text added");
     },
-    onError: (e) => toast.error(e.message),
   });
 
   const removeDoc = useMutation({
@@ -298,37 +297,39 @@ function KbCard({ kb, orgId, canBuild, onChange }: { kb: KnowledgeBase; orgId: s
                 />
               </label>
 
-              {pasting ? (
-                <form
-                  className="space-y-2 rounded-xl border p-3"
-                  onSubmit={(e: FormEvent<HTMLFormElement>) => {
+              <Dialog open={pasting} onOpenChange={(open) => {
+                if (!addText.isPending) {
+                  addText.reset();
+                  setPasting(open);
+                }
+              }}>
+                <DialogTrigger render={<Button variant="outline" size="sm" />}>
+                  <Type /> Paste text instead
+                </DialogTrigger>
+                <DialogContent className="sm:max-w-lg">
+                  <DialogHeader className="pr-8">
+                    <DialogTitle>Add text</DialogTitle>
+                    <DialogDescription className="break-words">Add a document to {kb.name}.</DialogDescription>
+                  </DialogHeader>
+                  <form className="grid gap-4" onSubmit={(e) => {
                     e.preventDefault();
                     addText.mutate(new FormData(e.currentTarget));
-                  }}
-                >
-                  <Input name="title" required maxLength={300} placeholder="Title, e.g. Opening hours" aria-label="Title" />
-                  <textarea
-                    name="text"
-                    required
-                    rows={5}
-                    aria-label="Text"
-                    className={textareaClass}
-                    placeholder={"Q: What are your opening hours?\nA: Monday to Saturday, 9 to 6."}
-                  />
-                  <div className="flex justify-end gap-2">
-                    <Button type="button" variant="ghost" size="sm" onClick={() => setPasting(false)}>
-                      Cancel
-                    </Button>
-                    <Button type="submit" size="sm" disabled={addText.isPending}>
-                      Add text
-                    </Button>
-                  </div>
-                </form>
-              ) : (
-                <Button variant="outline" size="sm" onClick={() => setPasting(true)}>
-                  <Type /> Paste text instead
-                </Button>
-              )}
+                  }}>
+                    <label className="grid gap-1">Title
+                      <Input name="title" required maxLength={300} placeholder="Opening hours" />
+                    </label>
+                    <label className="grid gap-1">Text
+                      <textarea name="text" required rows={6} className={textareaClass}
+                        placeholder={"Q: What are your opening hours?\nA: Monday to Saturday, 9 to 6."} />
+                    </label>
+                    {addText.error && <p role="alert" className="text-destructive">{addText.error.message}</p>}
+                    <DialogFooter>
+                      <DialogClose render={<Button type="button" variant="outline" disabled={addText.isPending} />}>Cancel</DialogClose>
+                      <Button type="submit" disabled={addText.isPending}>Add text</Button>
+                    </DialogFooter>
+                  </form>
+                </DialogContent>
+              </Dialog>
             </>
           )}
         </div>

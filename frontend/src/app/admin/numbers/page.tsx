@@ -1,13 +1,14 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Trash2 } from "lucide-react";
-import { type FormEvent } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { selectClass } from "@/components/ui/fields";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +23,7 @@ import { qk } from "@/lib/queries/keys";
 /** Platform admin: the pool of Jio DIDs and which organization each one belongs to. */
 export default function AdminNumbersPage() {
   const confirm = useConfirm();
+  const [adding, setAdding] = useState(false);
   const { data: me } = useMe();
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: qk.admin.numbers });
@@ -33,9 +35,9 @@ export default function AdminNumbersPage() {
     mutationFn: async (body: { e164: string; label: string }) => unwrap(await api.POST("/v1/admin/phone-numbers", { body })),
     onSuccess: (n) => {
       toast.success(`${n.e164} added`);
+      setAdding(false);
       refresh();
     },
-    onError: (e) => toast.error(e.message),
   });
   const assign = useMutation({
     mutationFn: async ({ id, org_id }: { id: string; org_id: string | null }) =>
@@ -52,44 +54,47 @@ export default function AdminNumbersPage() {
 
   function onAdd(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const f = new FormData(form);
-    add.mutate(
-      { e164: String(f.get("e164")).replace(/[\s-]/g, ""), label: String(f.get("label") ?? "") },
-      { onSuccess: () => form.reset() },
-    );
+    const f = new FormData(event.currentTarget);
+    add.mutate({ e164: String(f.get("e164")).replace(/[\s-]/g, ""), label: String(f.get("label") ?? "") });
   }
 
   if (me && !me.is_platform_admin) return <p className="text-sm text-muted-foreground">Platform admins only.</p>;
 
   return (
     <>
-      <PageHeader
-        title="Phone numbers"
-        description="Jio DIDs on our trunk. Give a number to an organization; the organization picks the agent that answers it."
-      />
-
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="text-base">Add a number</CardTitle>
-          <CardDescription>Our block is +91 22 3534 6102 to 6130. Check a number is not used by another service first.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={onAdd} className="flex flex-wrap items-end gap-3">
+      <Dialog open={adding} onOpenChange={(open) => {
+        if (!add.isPending) {
+          add.reset();
+          setAdding(open);
+        }
+      }}>
+        <PageHeader
+          title="Phone numbers"
+          description="Assign a Jio number to an organization. The organization chooses which agent answers it."
+          action={<DialogTrigger render={<Button />}><Plus /> Add number</DialogTrigger>}
+        />
+        <DialogContent>
+          <DialogHeader className="pr-8">
+            <DialogTitle>Add a number</DialogTitle>
+            <DialogDescription>Our block is +91 22 3534 6102 to 6130. Check that the number is available first.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={onAdd} className="grid gap-4">
             <div className="space-y-1">
               <Label htmlFor="e164">Number</Label>
               <Input id="e164" name="e164" required placeholder="+912235346110" pattern="\+[1-9][0-9 \-]{6,18}" />
             </div>
-            <div className="min-w-48 flex-1 space-y-1">
+            <div className="space-y-1">
               <Label htmlFor="label">Label</Label>
               <Input id="label" name="label" maxLength={120} placeholder="Acme support line" />
             </div>
-            <Button type="submit" disabled={add.isPending}>
-              Add number
-            </Button>
+            {add.error && <p role="alert" className="text-destructive">{add.error.message}</p>}
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="outline" disabled={add.isPending} />}>Cancel</DialogClose>
+              <Button type="submit" disabled={add.isPending}>Add number</Button>
+            </DialogFooter>
           </form>
-        </CardContent>
-      </Card>
+        </DialogContent>
+      </Dialog>
 
       <Card className="overflow-hidden p-0">
         <Table>

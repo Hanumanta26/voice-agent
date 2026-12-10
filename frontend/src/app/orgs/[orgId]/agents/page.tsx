@@ -3,7 +3,7 @@
 import { Bot, Plus, Workflow } from "lucide-react";
 import Link from "next/link";
 
-import { EmptyState, PageHeader } from "@/components/shell/app-shell";
+import { EmptyState, LoadError, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,7 +21,7 @@ export default function AgentsPage() {
   const role = useMyRole(orgId);
   const canBuild = canBuildAgents(role);
 
-  const { data: agents, isLoading } = useAgents(orgId);
+  const { data: agents, isPending, isError, refetch } = useAgents(orgId);
   const { data: calls } = useCalls(orgId);
 
   // Calls come newest first, so the first one seen per agent is its last call.
@@ -48,7 +48,8 @@ export default function AgentsPage() {
         description="Each agent is a prompt, a language and a voice. Test it in the browser before it takes real calls."
         action={agents?.length ? newButton : undefined}
       />
-      {isLoading && (
+      {!agents && isError && <LoadError title="Agents couldn’t load." retry={() => void refetch()} />}
+      {isPending && (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 3 }, (_, i) => (
             <Skeleton key={i} className="h-44 rounded-xl" />

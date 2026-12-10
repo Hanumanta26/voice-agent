@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORG_ID, mockApi, org, signIn } from "./mock-api";
+import { ORG_ID, me, mockApi, org, signIn } from "./mock-api";
 
 test("visitors can explore the sample dashboard without customer API access @mobile", async ({ page }) => {
   const seen = await mockApi(page);
@@ -46,3 +46,54 @@ test("trial playground displays balance, audio notice and access limits @mobile"
   await expect(page.getByText(/transcript is saved/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Start test call" })).toBeEnabled();
 });
+
+for (const device of ["desktop", "@mobile"]) {
+  test(`manage trial credit from the selected row ${device}`, async ({ page, context }) => {
+    await signIn(context);
+    const trial = {
+      id: ORG_ID, name: "Riya", user: "riya@example.com", workspace: "Riya's trial",
+      seconds_limit: 900, seconds_used: 0, status: "ACTIVE", created_at: new Date().toISOString(),
+      calls: 0, google: true,
+    };
+    const seen = await mockApi(page, {
+      "GET /v1/auth/me": { ...me, is_platform_admin: true },
+      "GET /v1/admin/trials": () => ({
+        trials: [trial], free_minutes: 15, free_days: 7, today_seconds: 0, cap_seconds: 3600,
+        signups: 1, first_calls: 0, approvals: 0, demo_calls: 0,
+      }),
+      "POST /v1/admin/trials/:id": () => {
+        trial.seconds_limit += 900;
+        return {};
+      },
+    });
+    await page.goto("/admin/trials");
+    const manage = page.getByRole("button", { name: "Manage credit for riya@example.com" });
+    await expect(manage).toBeVisible();
+    if (device === "@mobile") {
+      const bounds = await manage.boundingBox();
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
+    await manage.click();
+    const dialog = page.getByRole("dialog", { name: "Manage credit for Riya", exact: true });
+    await dialog.getByRole("button", { name: "+15 min", exact: true }).click();
+    await expect(dialog.getByText(/30 of 30 minutes left/)).toBeVisible();
+    await dialog.getByRole("button", { name: "Block", exact: true }).click();
+    await page.getByRole("dialog", { name: "Block Riya?" }).getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(manage).toBeFocused();
+    const edit = page.getByRole("button", { name: "Edit sign-up credit" });
+    await edit.click();
+    const defaults = page.getByRole("dialog", { name: "Edit sign-up credit" });
+    await defaults.getByLabel("Minutes", { exact: true }).fill("45");
+    await defaults.getByRole("button", { name: "Cancel" }).click();
+    await expect(edit).toBeFocused();
+    await edit.click();
+    await expect(defaults.getByLabel("Minutes", { exact: true })).toHaveValue("15");
+    expect(seen.filter((request) => request.method === "POST")).toEqual([{
+      method: "POST", path: `/v1/admin/trials/${ORG_ID}`,
+      body: { action: "credit", seconds: 900, days: 0, reason: "Added 15 minutes" },
+    }]);
+  });
+}

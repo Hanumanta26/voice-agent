@@ -1,6 +1,81 @@
 import { expect, test } from "@playwright/test";
 
-import { AGENT_ID, agent, CALL_ID, mockApi, ORG_ID, signIn, version } from "./mock-api";
+import { AGENT_ID, agent, CALL_ID, me, mockApi, org, ORG_ID, signIn, version } from "./mock-api";
+
+test("a new trial workspace starts with agent setup and hides locked search results", async ({ page, context }) => {
+  await signIn(context);
+  await mockApi(page, {
+    "GET /v1/orgs/:id": { ...org, plan: "TRIAL" },
+    "GET /v1/orgs/:id/agents": [],
+  });
+  await page.goto(`/orgs/${ORG_ID}`);
+  await expect(page.getByRole("link", { name: "Create an agent" })).toHaveAttribute("href", `/orgs/${ORG_ID}/agents/new`);
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Knowledge" })).toHaveCount(0);
+  await page.keyboard.press("Control+k");
+  await page.getByRole("combobox").fill("knowledge");
+  await expect(page.getByRole("option")).toHaveCount(0);
+  await expect(page.getByText(/Nothing matches/)).toBeVisible();
+});
+
+test("searches calls by agent and keeps the status within the mobile viewport @mobile", async ({ page, context }) => {
+  await signIn(context);
+  await mockApi(page, {
+    "GET /v1/orgs/:id/calls": [{
+      id: CALL_ID, agent_id: AGENT_ID, created_at: new Date().toISOString(),
+      direction: "OUTBOUND", status: "COMPLETED", to_number: "+919876543210", duration_s: 30,
+    }],
+  });
+  await page.goto(`/orgs/${ORG_ID}/calls`);
+  const call = page.getByRole("row").filter({ hasText: "Lead qualifier" });
+  await expect(call).toBeVisible();
+  expect(await call.evaluate((row) => row.getBoundingClientRect().right <= window.innerWidth)).toBe(true);
+  const search = page.getByRole("textbox", { name: "Search by agent, number or call ID" });
+  await search.fill("no matching agent");
+  await expect(call).toHaveCount(0);
+  await search.fill("lead qualifier");
+  await expect(call).toBeVisible();
+});
+
+test("adds a phone number from the admin dialog", async ({ page, context }) => {
+  await signIn(context);
+  const seen = await mockApi(page, {
+    "GET /v1/auth/me": { ...me, is_platform_admin: true },
+    "POST /v1/admin/phone-numbers": { e164: "+912235346110" },
+  });
+  await page.goto("/admin/numbers");
+  const open = page.getByRole("button", { name: "Add number", exact: true });
+  await open.click();
+  const dialog = page.getByRole("dialog", { name: "Add a number" });
+  await dialog.getByLabel("Number", { exact: true }).fill("+91 22 3534 6110");
+  await dialog.getByLabel("Label").fill("Support");
+  await dialog.getByRole("button", { name: "Add number" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(open).toBeFocused();
+  expect(seen).toContainEqual({
+    method: "POST", path: "/v1/admin/phone-numbers", body: { e164: "+912235346110", label: "Support" },
+  });
+});
+
+test("pastes a document into the selected knowledge base @mobile", async ({ page, context }) => {
+  await signIn(context);
+  const kb = { id: "faq", name: "Customer FAQ", documents: [], embedding_model: "local" };
+  const seen = await mockApi(page, {
+    "GET /v1/orgs/:id/knowledge-bases": [kb],
+    "POST /v1/orgs/:id/knowledge-bases/:id/text": {},
+  });
+  await page.goto(`/orgs/${ORG_ID}/knowledge`);
+  await page.getByRole("button", { name: "Paste text instead" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add text" });
+  await expect(dialog.getByText("Add a document to Customer FAQ.")).toBeVisible();
+  await dialog.getByLabel("Title").fill("Opening hours");
+  await dialog.getByLabel("Text", { exact: true }).fill("Weekdays from 9 to 6.");
+  await dialog.getByRole("button", { name: "Add text" }).click();
+  await expect(dialog).toBeHidden();
+  expect(seen).toContainEqual({
+    method: "POST", path: `/v1/orgs/${ORG_ID}/knowledge-bases/faq/text`,
+    body: { title: "Opening hours", text: "Weekdays from 9 to 6." },
+  });
+});
 
 test.describe("login", () => {
   test("signs in and lands on the organization dashboard", async ({ page }) => {

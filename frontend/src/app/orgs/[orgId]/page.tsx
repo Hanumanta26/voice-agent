@@ -1,17 +1,17 @@
 "use client";
 
-import { ArrowRight, Bot, KeyRound, PhoneCall, Radio, Users } from "lucide-react";
+import { ArrowRight, AudioLines, Bot, PhoneCall, Plus, Radio } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { CallStatusBadge, formatDuration, LIVE_STATUSES } from "@/components/calls/call-status";
 import { DayColumns, HBar, StatTile } from "@/components/charts/stats";
-import { EmptyState, PageHeader } from "@/components/shell/app-shell";
-import { Badge } from "@/components/ui/badge";
+import { LoadError, PageHeader } from "@/components/shell/app-shell";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { humanize, percent } from "@/lib/format";
-import { useMyRole, useOrgId } from "@/lib/hooks";
+import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
 import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
 import { TrialBalance } from "@/components/agents/trial-balance";
@@ -20,11 +20,6 @@ import { useCallAnalytics, useRecentCalls } from "@/lib/queries/calls";
 import { useAgents } from "@/lib/queries/agents";
 
 const PERIODS = [7, 30, 90] as const;
-const NEXT_STEPS = [
-  { href: "/agents", title: "Build your first agent", text: "Start from a template, then test it in the browser.", icon: Bot },
-  { href: "/team", title: "Invite your team", text: "Add people and give each a role.", icon: Users },
-  { href: "/developers", title: "Create an API key", text: "Let your systems start calls and read results.", icon: KeyRound },
-];
 const DIRECTION: Record<string, string> = { WEB: "Browser test", OUTBOUND: "Outbound", INBOUND: "Inbound" };
 
 function change(now: number, before: number): number | null {
@@ -37,10 +32,12 @@ export default function OrgDashboard() {
   const [days, setDays] = useState<number>(30);
 
   const { data: org } = useOrg(orgId);
-  const { data: stats, isLoading } = useCallAnalytics(orgId, days);
+  const analytics = useCallAnalytics(orgId, days);
+  const stats = analytics.data;
   // Twice the period, so the previous period is the difference.
   const { data: wide } = useCallAnalytics(orgId, days * 2);
-  const { data: calls } = useRecentCalls(orgId);
+  const recentCalls = useRecentCalls(orgId);
+  const calls = recentCalls.data;
   const { data: agents } = useAgents(orgId);
   const agentName = (id: string | null) => agents?.find((a) => a.id === id)?.name ?? "Deleted agent";
 
@@ -48,48 +45,76 @@ export default function OrgDashboard() {
   const recent = calls?.filter((c) => !LIVE_STATUSES.has(c.status)).slice(0, 6) ?? [];
   const t = stats?.totals;
   const prev = t && wide ? { calls: wide.totals.calls - t.calls, connected: wide.totals.connected - t.connected } : null;
-  const nothingYet = !isLoading && t?.calls === 0 && (calls?.length ?? 0) === 0;
+  const nothingYet = t?.calls === 0 && calls?.length === 0;
+  const hasAgent = agents?.some((agent) => agent.current_version);
+  const next = hasAgent
+    ? { label: "Open playground", href: "playground", icon: AudioLines }
+    : agents?.length
+      ? { label: "Open agents", href: "agents", icon: Bot }
+      : { label: "Create an agent", href: "agents/new", icon: Plus };
+  const canStart = canBuildAgents(role) && !!agents;
 
   return (
     <>
       <PageHeader
         title={org?.name ?? "Dashboard"}
-        description="How your calls are going."
-        action={
-          <div className="flex items-center gap-3">
-            {role && <Badge variant="secondary">{humanize(role.toLowerCase())}</Badge>}
-            <div role="radiogroup" aria-label="Period" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
-              {PERIODS.map((p) => (
-                <button
-                  key={p}
-                  role="radio"
-                  aria-checked={days === p}
-                  onClick={() => setDays(p)}
-                  className={cn(
-                    "min-h-8 rounded-md px-3 text-sm text-muted-foreground transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                    days === p && "bg-background font-medium text-foreground shadow-xs",
-                  )}
+        description="Track call performance and see what’s running in your workspace."
+        action={!nothingYet && canStart && (
+          <Link className={cn(buttonVariants({ size: "lg" }), "max-md:min-h-11")} href={`/orgs/${orgId}/${next.href}`}>
+            <next.icon /> {next.label}
+          </Link>
+        )}
+      />
+
+      <TrialBalance orgId={orgId} />
+      {nothingYet ? (
+        <section className="grid items-center gap-7 rounded-2xl border bg-card p-5 sm:p-8 lg:grid-cols-[1.2fr_1fr]">
+          <div>
+            <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
+              <AudioLines className="size-6" aria-hidden="true" />
+            </span>
+            <h2 className="font-heading text-2xl font-bold sm:text-3xl">
+              {canStart
+                ? (hasAgent ? "Run your first test call" : agents.length ? "Get your agent ready to test" : "Set up your first voice agent")
+                : "No calls yet"}
+            </h2>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-muted-foreground">
+              {canStart
+                ? (hasAgent
+                  ? "Choose your agent in the playground and speak to it in your browser."
+                  : agents.length
+                    ? "Save a version of an agent to make it available for test calls."
+                    : "Start with a template, then make the conversation your own.")
+                : "Call activity will appear here once someone in your workspace starts a call."}
+            </p>
+            {canStart && (
+              <Link className={cn(buttonVariants({ size: "lg" }), "mt-5 max-md:min-h-11")} href={`/orgs/${orgId}/${next.href}`}>
+                <next.icon /> {next.label}
+              </Link>
+            )}
+          </div>
+          <ul className="divide-y rounded-xl border bg-muted/50 px-4">
+            <li className="flex items-center gap-3 py-3.5 text-sm"><Bot className="size-4 shrink-0 text-primary" /> Build an agent</li>
+            <li className="flex items-center gap-3 py-3.5 text-sm"><AudioLines className="size-4 shrink-0 text-primary" /> Test the conversation in your browser</li>
+            <li className="flex items-center gap-3 py-3.5 text-sm"><PhoneCall className="size-4 shrink-0 text-primary" /> Review the transcript in Calls</li>
+          </ul>
+        </section>
+      ) : !stats && analytics.isError ? (
+        <LoadError title="Call performance couldn’t load." retry={() => void analytics.refetch()} />
+      ) : (
+        <div className="space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-heading text-lg font-semibold">Call performance</h2>
+            <div role="group" aria-label="Reporting period" className="flex rounded-lg border bg-card p-0.5">
+              {PERIODS.map((period) => (
+                <button key={period} type="button" aria-pressed={days === period} onClick={() => setDays(period)}
+                  className={cn("min-h-9 rounded-md px-3 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring", days === period && "bg-primary/10 font-semibold text-primary")}
                 >
-                  {p} days
+                  {period} days
                 </button>
               ))}
             </div>
           </div>
-        }
-      />
-
-      <TrialBalance orgId={orgId}/>
-      {nothingYet ? (
-        <div className="space-y-6">
-          <EmptyState
-            icon={PhoneCall}
-            title="No calls yet"
-            description="Build an agent and talk to it in the browser. Phone calls and campaigns show up here once they run."
-          />
-          <NextSteps orgId={orgId} trial={org?.plan === 'TRIAL'} />
-        </div>
-      ) : (
-        <div className="space-y-6">
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {t ? (
               <>
@@ -161,7 +186,8 @@ export default function OrgDashboard() {
                 {live.length > 0 && <span className="text-xs text-muted-foreground">Updates every 10 s</span>}
               </CardHeader>
               <CardContent>
-                {live.length === 0 ? (
+                {!calls && recentCalls.isError ? <LoadError title="Live calls couldn’t load." retry={() => void recentCalls.refetch()} /> : !calls ? <Skeleton className="h-9" /> :
+                live.length === 0 ? (
                   <p className="text-sm text-muted-foreground">No calls running right now.</p>
                 ) : (
                   <ul className="divide-y">
@@ -189,7 +215,8 @@ export default function OrgDashboard() {
                 </Link>
               </CardHeader>
               <CardContent>
-                {recent.length === 0 ? (
+                {!calls && recentCalls.isError ? <LoadError title="Recent calls couldn’t load." retry={() => void recentCalls.refetch()} /> : !calls ? <Skeleton className="h-9" /> :
+                recent.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Finished calls show up here.</p>
                 ) : (
                   <ul className="divide-y">
@@ -237,29 +264,5 @@ function Waveform() {
         />
       ))}
     </span>
-  );
-}
-
-function NextSteps({ orgId, trial }: { orgId: string; trial:boolean }) {
-  const steps = trial ? [NEXT_STEPS[0], {href:"/playground", title:"Try the playground",text:"Talk to your agent in the browser.",icon:PhoneCall}] : NEXT_STEPS;
-  return (
-    <div className="grid gap-4 md:grid-cols-3">
-      {steps.map(({ href, title, text, icon: Icon }) => (
-        <Link
-          key={href}
-          href={`/orgs/${orgId}${href}`}
-          className="group rounded-xl border bg-card p-5 transition-colors hover:border-primary/40 hover:bg-primary/[0.03]"
-        >
-          <span className="mb-3 grid size-9 place-items-center rounded-lg bg-primary/10 text-primary">
-            <Icon className="size-4" />
-          </span>
-          <h3 className="font-heading font-bold">{title}</h3>
-          <p className="mt-1 text-sm text-muted-foreground">{text}</p>
-          <span className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary">
-            Open <ArrowRight className="size-3.5 transition-transform group-hover:translate-x-0.5" />
-          </span>
-        </Link>
-      ))}
-    </div>
   );
 }
