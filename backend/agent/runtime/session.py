@@ -19,9 +19,9 @@ from livekit.agents.voice import room_io
 
 from modes.flow_mode import FlowAgent
 from modes.prompt_mode import PromptAgent
-from providers import build_llm, build_stt, build_tts
+from providers import build_llm, build_realtime, build_stt, build_tts
 from runtime.api_client import CallReporter, PlatformApi
-from runtime.config import get_settings
+from runtime.config import AgentRuntimeConfig, get_settings
 from runtime.dialing import PHONE_IDENTITY, dial
 from runtime.latency import LatencyTracker
 from tools import build_tools
@@ -64,6 +64,20 @@ def turn_handling() -> TurnHandlingOptions:
             "max_retries": 3,
         },
     }
+
+
+def build_session(cfg: AgentRuntimeConfig, vad: object) -> AgentSession:
+    """Standard calls chain STT, LLM and TTS; speech-to-speech calls use one realtime model, which also decides
+    when the caller has finished speaking."""
+    if cfg.engine == "realtime":
+        return AgentSession(llm=build_realtime(cfg), turn_handling={"turn_detection": "realtime_llm"})
+    return AgentSession(
+        stt=build_stt(cfg),
+        llm=build_llm(cfg),
+        tts=build_tts(cfg),
+        vad=vad,  # type: ignore[arg-type]
+        turn_handling=turn_handling(),
+    )
 
 
 async def run_call(ctx: JobContext) -> None:
@@ -124,13 +138,7 @@ async def run_call(ctx: JobContext) -> None:
     ctx.add_shutdown_callback(cleanup)
 
     try:
-        session: AgentSession = AgentSession(
-            stt=build_stt(cfg),
-            llm=build_llm(cfg),
-            tts=build_tts(cfg),
-            vad=ctx.proc.userdata["vad"],
-            turn_handling=turn_handling(),
-        )
+        session = build_session(cfg, ctx.proc.userdata["vad"])
     except Exception as exc:  # usually a missing provider API key
         logger.exception("call %s: could not set up STT/LLM/TTS", call_id)
         reporter.send("error", {"message": f"could not set up voice providers: {exc}"})
@@ -217,7 +225,11 @@ async def run_call(ctx: JobContext) -> None:
     async def end_on_time() -> None:
         await asyncio.sleep(max(0, cfg.max_call_s - 10))
         try:
-            session.say("Our time is up. Thank you for calling. Goodbye!", allow_interruptions=False)
+            goodbye = "Our time is up. Thank you for calling. Goodbye!"
+            if cfg.engine == "realtime":
+                session.generate_reply(instructions=f'Say exactly: "{goodbye}"', allow_interruptions=False)
+            else:
+                session.say(goodbye, allow_interruptions=False)
         finally:
             await asyncio.sleep(min(10, cfg.max_call_s))
             try:

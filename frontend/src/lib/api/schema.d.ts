@@ -683,6 +683,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org_id}/agent-designs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Design Agent
+         * @description Describe the agent you need; get a complete draft to review. Nothing is saved until you create it.
+         */
+        post: operations["design_agent_v1_orgs__org_id__agent_designs_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/agents/{agent_id}/redesign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redesign Agent
+         * @description Say what to change ("ask the budget first"); get the updated draft. Saving it makes a new version.
+         */
+        post: operations["redesign_agent_v1_orgs__org_id__agents__agent_id__redesign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org_id}/calls": {
         parameters: {
             query?: never;
@@ -2053,6 +2093,14 @@ export interface components {
             stt?: components["schemas"]["SttConfig"];
             llm?: components["schemas"]["LlmConfig"];
             tts?: components["schemas"]["TtsConfig"];
+            /**
+             * Engine
+             * @description pipeline: STT, LLM and TTS. realtime: speech-to-speech
+             * @default pipeline
+             * @enum {string}
+             */
+            engine: "pipeline" | "realtime";
+            realtime?: components["schemas"]["RealtimeConfig"];
             /** Analysis Fields */
             analysis_fields?: components["schemas"]["AnalysisField"][];
             /**
@@ -2160,6 +2208,13 @@ export interface components {
             stt: components["schemas"]["SttConfig"];
             llm: components["schemas"]["LlmConfig"];
             tts: components["schemas"]["TtsConfig"];
+            /**
+             * Engine
+             * @default pipeline
+             * @enum {string}
+             */
+            engine: "pipeline" | "realtime";
+            realtime?: components["schemas"]["RealtimeConfig"];
             /** Analysis Fields */
             analysis_fields: components["schemas"]["AnalysisField"][];
             /** Kb Ids */
@@ -2555,6 +2610,10 @@ export interface components {
             voice?: string | null;
             /** Language */
             language?: ("en-IN" | "en-US" | "hi" | "multi") | null;
+            /** Engine */
+            engine?: ("pipeline" | "realtime") | null;
+            /** Realtime Voice */
+            realtime_voice?: ("marin" | "cedar" | "coral" | "ash") | null;
         };
         /** CallPage */
         CallPage: {
@@ -2911,6 +2970,55 @@ export interface components {
             agent_id: string;
             /** Turnstile Token */
             turnstile_token: string;
+        };
+        /**
+         * DesignOut
+         * @description A draft agent for the person to review. `config` saves as is through the normal agent endpoints.
+         */
+        DesignOut: {
+            /** Name */
+            name: string;
+            /**
+             * Summary
+             * @description What the agent will do, in plain words
+             */
+            summary: string;
+            /**
+             * Changes
+             * @description Redesign only: what changed
+             */
+            changes?: string[];
+            /**
+             * Questions
+             * @description Answer these to get a better agent
+             */
+            questions?: string[];
+            config: components["schemas"]["AgentConfig"];
+        };
+        /** DesignRequest */
+        DesignRequest: {
+            /**
+             * Description
+             * @description What the agent should do, in plain words
+             */
+            description: string;
+            /**
+             * Script
+             * @description An existing call script or notes, if any
+             * @default
+             */
+            script: string;
+            /**
+             * Answers
+             * @description Answers to the designer's earlier questions
+             * @default
+             */
+            answers: string;
+            /**
+             * Business Name
+             * @default
+             */
+            business_name: string;
         };
         /** DndIn */
         DndIn: {
@@ -3904,6 +4012,29 @@ export interface components {
             worst_agents: components["schemas"]["AgentQuality"][];
         };
         /**
+         * RealtimeConfig
+         * @description Speech-to-speech: one model hears the caller and speaks back, with no separate STT or TTS.
+         */
+        RealtimeConfig: {
+            /**
+             * Provider
+             * @default openai
+             * @constant
+             */
+            provider: "openai";
+            /**
+             * Model
+             * @default gpt-realtime
+             */
+            model: string;
+            /**
+             * Voice
+             * @default marin
+             * @enum {string}
+             */
+            voice: "marin" | "cedar" | "coral" | "ash";
+        };
+        /**
          * Reason
          * @description Why a platform admin did something sensitive. Stored in the audit log.
          */
@@ -3917,6 +4048,14 @@ export interface components {
             reason: string;
             /** Count */
             count: number;
+        };
+        /** RedesignRequest */
+        RedesignRequest: {
+            /**
+             * Instruction
+             * @description What to change, in plain words
+             */
+            instruction: string;
         };
         /** RefreshRequest */
         RefreshRequest: {
@@ -5846,6 +5985,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VerifiedPhone"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    design_agent_v1_orgs__org_id__agent_designs_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DesignRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    redesign_agent_v1_orgs__org_id__agents__agent_id__redesign_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedesignRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesignOut"];
                 };
             };
             /** @description Validation Error */

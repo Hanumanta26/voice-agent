@@ -11,7 +11,7 @@ import { codeAreaClass, selectClass, textareaClass } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
-import { LANGUAGES, type AgentConfig, type AgentVersion } from "@/lib/api/client";
+import { ENGINES, LANGUAGES, REALTIME_VOICES, type AgentConfig, type AgentVersion } from "@/lib/api/client";
 import { useVoices } from "@/lib/queries/agents";
 import { useOrg } from "@/lib/queries/org";
 import { useOrgId } from "@/lib/hooks";
@@ -108,6 +108,8 @@ export function AgentForm({
   const [customVoice,setCustomVoice] = useState(false);
   const [spokenLanguage,setSpokenLanguage] = useState(initial?.language ?? "en-IN");
   const [selectedVoice,setSelectedVoice] = useState(initial?.tts?.voice ?? "f786b574-daa5-4673-aa0c-cbe3e8534c02");
+  const [engine, setEngine] = useState<AgentConfig["engine"]>(initial?.engine ?? "pipeline");
+  const [realtimeVoice, setRealtimeVoice] = useState(initial?.realtime?.voice ?? "marin");
   const listedVoices = voices?.filter(v=>v.languages.some(l=>l===spokenLanguage));
   const trial = org?.plan === "TRIAL";
   const { data: kbs } = useKnowledgeBases(orgId, !!org && !trial);
@@ -157,6 +159,8 @@ export function AgentForm({
           temperature: Number(text("temperature") || 0.6),
         },
         tts: { provider: "cartesia", model: text("tts_model") || "sonic-3", voice: text("voice") },
+        engine: mode === "FLOW" ? "pipeline" : engine,
+        realtime: { provider: "openai", model: initial?.realtime?.model ?? "gpt-realtime", voice: realtimeVoice },
         analysis_fields: fields,
         kb_ids: kbIds,
         tools,
@@ -299,7 +303,23 @@ export function AgentForm({
         </Panel>
 
         <Panel tab="voice" current={tab}>
-          <p className="text-sm text-muted-foreground">Deepgram hears, Groq thinks, Cartesia speaks.</p>
+          <Field label="Voice engine" htmlFor="engine" help={mode === "FLOW" ? "Step-by-step flows use the standard engine." : ENGINES.find((e) => e.value === engine)?.hint}>
+            <select id="engine" className={selectClass} value={mode === "FLOW" ? "pipeline" : engine} disabled={mode === "FLOW"} onChange={(e) => setEngine(e.target.value as AgentConfig["engine"])}>
+              {ENGINES.map((e) => <option key={e.value} value={e.value}>{e.label}</option>)}
+            </select>
+          </Field>
+          {engine === "realtime" && mode !== "FLOW" && (
+            <Field label="Speech-to-speech voice" htmlFor="realtime_voice">
+              <select id="realtime_voice" className={selectClass} value={realtimeVoice} onChange={(e) => setRealtimeVoice(e.target.value as typeof realtimeVoice)}>
+                {REALTIME_VOICES.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+              </select>
+            </Field>
+          )}
+          <p className="text-sm text-muted-foreground">
+            {engine === "realtime" && mode !== "FLOW"
+              ? "The language below still sets how the agent speaks. The voice below is used on the standard engine."
+              : "Deepgram hears, Groq thinks, Cartesia speaks."}
+          </p>
           <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Language" htmlFor="language">
               <select id="language" name="language" className={selectClass} value={spokenLanguage} onChange={e=>{setSpokenLanguage(e.target.value); if (voices?.some(v=>v.id===selectedVoice && !v.languages.some(l=>l===e.target.value))) setSelectedVoice("f786b574-daa5-4673-aa0c-cbe3e8534c02");}}>

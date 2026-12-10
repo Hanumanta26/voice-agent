@@ -2233,6 +2233,134 @@
         }
       }
     },
+    "/v1/orgs/{org_id}/agent-designs": {
+      "post": {
+        "tags": [
+          "agent designer"
+        ],
+        "summary": "Design Agent",
+        "description": "Describe the agent you need; get a complete draft to review. Nothing is saved until you create it.",
+        "operationId": "design_agent_v1_orgs__org_id__agent_designs_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DesignRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/agents/{agent_id}/redesign": {
+      "post": {
+        "tags": [
+          "agent designer"
+        ],
+        "summary": "Redesign Agent",
+        "description": "Say what to change (\"ask the budget first\"); get the updated draft. Saving it makes a new version.",
+        "operationId": "redesign_agent_v1_orgs__org_id__agents__agent_id__redesign_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Agent Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RedesignRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesignOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org_id}/calls": {
       "get": {
         "tags": [
@@ -7315,6 +7443,19 @@
           "tts": {
             "$ref": "#/components/schemas/TtsConfig"
           },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "pipeline",
+              "realtime"
+            ],
+            "title": "Engine",
+            "description": "pipeline: STT, LLM and TTS. realtime: speech-to-speech",
+            "default": "pipeline"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/RealtimeConfig"
+          },
           "analysis_fields": {
             "items": {
               "$ref": "#/components/schemas/AnalysisField"
@@ -7582,6 +7723,18 @@
           },
           "tts": {
             "$ref": "#/components/schemas/TtsConfig"
+          },
+          "engine": {
+            "type": "string",
+            "enum": [
+              "pipeline",
+              "realtime"
+            ],
+            "title": "Engine",
+            "default": "pipeline"
+          },
+          "realtime": {
+            "$ref": "#/components/schemas/RealtimeConfig"
           },
           "analysis_fields": {
             "items": {
@@ -8694,6 +8847,38 @@
               }
             ],
             "title": "Language"
+          },
+          "engine": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "pipeline",
+                  "realtime"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Engine"
+          },
+          "realtime_voice": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "marin",
+                  "cedar",
+                  "coral",
+                  "ash"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Realtime Voice"
           }
         },
         "additionalProperties": false,
@@ -9507,6 +9692,82 @@
           "turnstile_token"
         ],
         "title": "DemoRequest"
+      },
+      "DesignOut": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "summary": {
+            "type": "string",
+            "title": "Summary",
+            "description": "What the agent will do, in plain words"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Changes",
+            "description": "Redesign only: what changed"
+          },
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Questions",
+            "description": "Answer these to get a better agent"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AgentConfig"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "summary",
+          "config"
+        ],
+        "title": "DesignOut",
+        "description": "A draft agent for the person to review. `config` saves as is through the normal agent endpoints."
+      },
+      "DesignRequest": {
+        "properties": {
+          "description": {
+            "type": "string",
+            "maxLength": 3000,
+            "minLength": 10,
+            "title": "Description",
+            "description": "What the agent should do, in plain words"
+          },
+          "script": {
+            "type": "string",
+            "maxLength": 15000,
+            "title": "Script",
+            "description": "An existing call script or notes, if any",
+            "default": ""
+          },
+          "answers": {
+            "type": "string",
+            "maxLength": 3000,
+            "title": "Answers",
+            "description": "Answers to the designer's earlier questions",
+            "default": ""
+          },
+          "business_name": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Business Name",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "description"
+        ],
+        "title": "DesignRequest"
       },
       "DndIn": {
         "properties": {
@@ -11797,6 +12058,36 @@
         ],
         "title": "QualityOut"
       },
+      "RealtimeConfig": {
+        "properties": {
+          "provider": {
+            "type": "string",
+            "const": "openai",
+            "title": "Provider",
+            "default": "openai"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 80,
+            "title": "Model",
+            "default": "gpt-realtime"
+          },
+          "voice": {
+            "type": "string",
+            "enum": [
+              "marin",
+              "cedar",
+              "coral",
+              "ash"
+            ],
+            "title": "Voice",
+            "default": "marin"
+          }
+        },
+        "type": "object",
+        "title": "RealtimeConfig",
+        "description": "Speech-to-speech: one model hears the caller and speaks back, with no separate STT or TTS."
+      },
       "Reason": {
         "properties": {
           "reason": {
@@ -11830,6 +12121,22 @@
           "count"
         ],
         "title": "ReasonCount"
+      },
+      "RedesignRequest": {
+        "properties": {
+          "instruction": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 3,
+            "title": "Instruction",
+            "description": "What to change, in plain words"
+          }
+        },
+        "type": "object",
+        "required": [
+          "instruction"
+        ],
+        "title": "RedesignRequest"
       },
       "RefreshRequest": {
         "properties": {

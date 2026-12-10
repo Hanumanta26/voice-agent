@@ -70,5 +70,8 @@ class AgentRuntimeConfig(BaseModel):
     stt: dict[str, Any]
     llm: dict[str, Any]
     tts: dict[str, Any]
+    # "pipeline": STT -> LLM -> TTS. "realtime": one speech-to-speech model, settings in `realtime`.
+    engine: str = "pipeline"
+    realtime: dict[str, Any] = {}
     # Say the first message, then hang up without listening (phone verification codes).
     announce_only: bool = False

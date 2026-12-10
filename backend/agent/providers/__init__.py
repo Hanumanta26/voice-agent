@@ -3,7 +3,7 @@
 from livekit.agents import llm as lk_llm
 from livekit.agents import stt as lk_stt
 from livekit.agents import tts as lk_tts
-from livekit.plugins import cartesia, deepgram, groq
+from livekit.plugins import cartesia, deepgram, groq, openai
 
 from runtime.config import AgentRuntimeConfig
 
@@ -42,6 +42,16 @@ def build_llm(cfg: AgentRuntimeConfig) -> lk_llm.LLM:
             return groq.LLM(model=model, temperature=temperature, reasoning_effort="low")
         return groq.LLM(model=model, temperature=temperature)
     raise UnsupportedProvider(f"LLM provider {provider!r}")
+
+
+def build_realtime(cfg: AgentRuntimeConfig) -> lk_llm.RealtimeModel:
+    """Speech-to-speech: the model hears the caller and answers in its own voice (reads OPENAI_API_KEY)."""
+    provider = cfg.realtime.get("provider", "openai")
+    if provider == "openai":
+        return openai.realtime.RealtimeModel(
+            model=cfg.realtime.get("model", "gpt-realtime"), voice=cfg.realtime.get("voice", "marin")
+        )
+    raise UnsupportedProvider(f"speech-to-speech provider {provider!r}")
 
 
 def build_tts(cfg: AgentRuntimeConfig) -> lk_tts.TTS:

@@ -10,7 +10,7 @@ import { EmptyState, LoadError, PageHeader } from "@/components/shell/app-shell"
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { LANGUAGES, type Schemas } from "@/lib/api/client";
+import { ENGINES, LANGUAGES, REALTIME_VOICES, type Schemas } from "@/lib/api/client";
 import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
 import { useAgents, useVoices } from "@/lib/queries/agents";
 import { useCall, useCalls } from "@/lib/queries/calls";
@@ -96,9 +96,12 @@ export default function Playground() {
   const welcome = params.get("welcome") === "1";
   const [languageOverride, setLanguageOverride] = useState<NonNullable<Schemas["CallOverrides"]["language"]> | "">("");
   const [voiceOverride, setVoiceOverride] = useState("");
+  const [engineOverride, setEngineOverride] = useState<Schemas["CallOverrides"]["engine"] | "">("");
+  const [realtimeVoice, setRealtimeVoice] = useState<Schemas["CallOverrides"]["realtime_voice"] | "">("");
   const agents = agentQuery.data?.filter((a) => a.current_version);
   const agent = agents?.find((a) => a.id === selected) ?? agents?.[0];
   const language = languageOverride || agent?.current_version?.language || "en-IN";
+  const engine = engineOverride || agent?.current_version?.engine || "pipeline";
   const available = voiceQuery.data?.filter((v) => v.languages.some((supported) => supported === language)) ?? [];
   const voice = available.find((v) => v.id === voiceOverride);
   const savedVoice = available.find((v) => v.id === agent?.current_version?.tts.voice);
@@ -148,10 +151,32 @@ export default function Playground() {
                   setSelected(e.target.value);
                   setLanguageOverride("");
                   setVoiceOverride("");
+                  setEngineOverride("");
+                  setRealtimeVoice("");
                 }}>
                   {agents.map((a) => <option value={a.id} key={a.id}>{a.name}</option>)}
                 </select>
               </label>
+              <label className="grid min-w-0 gap-1.5 font-medium">
+                Voice engine
+                <select className={selectClass} value={engineOverride ?? ""} onChange={(e) => setEngineOverride(e.target.value as typeof engineOverride)}>
+                  <option value="">Agent default · {ENGINES.find((x) => x.value === (agent.current_version?.engine ?? "pipeline"))?.label}</option>
+                  {ENGINES.map((x) => (
+                    <option key={x.value} value={x.value} disabled={x.value === "realtime" && agent.current_version?.mode === "FLOW"}>
+                      {x.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="text-xs font-normal text-muted-foreground">{ENGINES.find((x) => x.value === engine)?.hint}</span>
+              </label>
+              {engine === "realtime" && (
+                <label className="grid min-w-0 gap-1.5 font-medium">
+                  Speech-to-speech voice
+                  <select className={selectClass} value={realtimeVoice || agent.current_version?.realtime?.voice || "marin"} onChange={(e) => setRealtimeVoice(e.target.value as typeof realtimeVoice)}>
+                    {REALTIME_VOICES.map((v) => <option key={v.value} value={v.value}>{v.label}</option>)}
+                  </select>
+                </label>
+              )}
               <label className="grid min-w-0 gap-1.5 font-medium">
                 Language
                 <select className={selectClass} value={languageOverride} onChange={(e) => {
@@ -175,7 +200,12 @@ export default function Playground() {
           </Card>
           <CallMyPhone orgId={orgId} agentId={agent.id} />
           </div>
-          <TestCall orgId={orgId} agentId={agent.id} overrides={{ language: languageOverride || undefined, voice: (voice ?? fallbackVoice)?.id }} />
+          <TestCall orgId={orgId} agentId={agent.id} overrides={{
+            language: languageOverride || undefined,
+            voice: (voice ?? fallbackVoice)?.id,
+            engine: engineOverride || undefined,
+            realtime_voice: engine === "realtime" ? realtimeVoice || undefined : undefined,
+          }} />
         </div>
       )}
       {!!recent.length && (

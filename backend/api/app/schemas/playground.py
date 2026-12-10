@@ -1,6 +1,6 @@
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.schemas.agent import Language, TtsConfig
+from app.schemas.agent import Engine, Language, RealtimeVoice, TtsConfig
 
 
 class Voice(BaseModel):
@@ -34,6 +34,9 @@ class CallOverrides(BaseModel):
     model_config = ConfigDict(extra="forbid")
     voice: str | None = Field(default=None, min_length=1, max_length=80)
     language: Language | None = None
+    # Try the same agent on the other engine: speech-to-speech, with one of its voices.
+    engine: Engine | None = None
+    realtime_voice: RealtimeVoice | None = None
 
     @model_validator(mode="after")
     def known_voice(self) -> "CallOverrides":

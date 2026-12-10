@@ -65,6 +65,8 @@ async def start_test_call(
     version = await current_version(session, agent)
     if version is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Agent has no saved config yet")
+    if overrides and overrides.engine == "realtime" and version.mode != "PROMPT":
+        raise HTTPException(422, "Speech-to-speech works with prompt-mode agents only.")
     if overrides and (overrides.voice or reservation):
         voice = overrides.voice or version.tts.get("voice")
         if not any(v.id == voice and (overrides.language or version.language) in v.languages for v in VOICES):
@@ -374,6 +376,8 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
         stt=v.stt,
         llm=v.llm,
         tts=v.tts,
+        engine=overrides.get("engine", v.engine) if v.mode == "PROMPT" else "pipeline",
+        realtime=v.realtime.model_copy(update={"voice": overrides.get("realtime_voice", v.realtime.voice)}),
     )
 
 

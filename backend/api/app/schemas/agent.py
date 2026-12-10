@@ -31,6 +31,19 @@ class TtsConfig(BaseModel):
     voice: str = Field(default="f786b574-daa5-4673-aa0c-cbe3e8534c02", max_length=80, description="Cartesia voice id")
 
 
+# OpenAI Realtime voices offered for speech-to-speech agents (a subset that suits phone calls).
+RealtimeVoice = Literal["marin", "cedar", "coral", "ash"]
+Engine = Literal["pipeline", "realtime"]
+
+
+class RealtimeConfig(BaseModel):
+    """Speech-to-speech: one model hears the caller and speaks back, with no separate STT or TTS."""
+
+    provider: Literal["openai"] = "openai"
+    model: str = Field(default="gpt-realtime", max_length=80)
+    voice: RealtimeVoice = "marin"
+
+
 class AnalysisField(BaseModel):
     """One value to pull out of every call, e.g. "budget" (number) or "interested" (boolean)."""
 
@@ -54,6 +67,8 @@ class AgentConfig(BaseModel):
     stt: SttConfig = Field(default_factory=SttConfig)
     llm: LlmConfig = Field(default_factory=LlmConfig)
     tts: TtsConfig = Field(default_factory=TtsConfig)
+    engine: Engine = Field(default="pipeline", description="pipeline: STT, LLM and TTS. realtime: speech-to-speech")
+    realtime: RealtimeConfig = Field(default_factory=RealtimeConfig)
     analysis_fields: list[AnalysisField] = Field(default_factory=list, max_length=30)
     kb_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10, description="Knowledge bases to search")
     tools: list[ToolConfig] = Field(default_factory=list, max_length=12)
@@ -69,6 +84,8 @@ class AgentConfig(BaseModel):
             raise ValueError("prompt is required in prompt mode")
         if self.mode == AgentMode.FLOW and self.flow_graph is None:
             raise ValueError("flow_graph is required in flow mode")
+        if self.mode == AgentMode.FLOW and self.engine == "realtime":
+            raise ValueError("speech-to-speech works with prompt mode only")
         if self.mode == AgentMode.PROMPT:
             self.flow_graph = None
         return self
@@ -97,6 +114,8 @@ class AgentVersionOut(ToolsOutMixin, ORM):
     stt: SttConfig
     llm: LlmConfig
     tts: TtsConfig
+    engine: Engine = "pipeline"
+    realtime: RealtimeConfig = Field(default_factory=RealtimeConfig)
     analysis_fields: list[AnalysisField]
     kb_ids: list[uuid.UUID]
     tools: list[ToolConfig]

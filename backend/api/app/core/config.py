@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -72,6 +73,11 @@ class Settings(BaseSettings):
     turnstile_secret_key: str = ""
     jobs_interval_s: int = 3
     webhook_timeout_s: float = 10.0
+
+    # AI agent designer: builds an agent from a plain-language description. "openai" uses OPENAI_API_KEY, "groq"
+    # uses GROQ_API_KEY. DESIGNER_MODEL empty = the provider's default below.
+    designer_provider: Literal["openai", "groq"] = "openai"
+    designer_model: str = ""
 
     # Knowledge base embeddings: OpenAI when a key is set, otherwise a local hashed bag-of-words.
     openai_api_key: str = ""

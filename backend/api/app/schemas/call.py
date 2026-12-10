@@ -5,7 +5,7 @@ from typing import Any, Literal
 from pydantic import AnyHttpUrl, BaseModel, Field
 
 from app.models.call import CallDirection, CallStatus
-from app.schemas.agent import LlmConfig, SttConfig, TtsConfig
+from app.schemas.agent import Engine, LlmConfig, RealtimeConfig, SttConfig, TtsConfig
 from app.schemas.agent_tools import RuntimeTool
 from app.schemas.tenancy import ORM
 
@@ -99,6 +99,8 @@ class AgentRuntimeConfig(BaseModel):
     stt: SttConfig
     llm: LlmConfig
     tts: TtsConfig
+    engine: Engine = "pipeline"
+    realtime: RealtimeConfig = Field(default_factory=RealtimeConfig)
     # Say the first message, then hang up without listening (phone verification codes).
     announce_only: bool = False
 

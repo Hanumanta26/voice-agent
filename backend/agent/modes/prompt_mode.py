@@ -45,6 +45,12 @@ def instructions_for(cfg: AgentRuntimeConfig) -> str:
 def opening(cfg: AgentRuntimeConfig) -> tuple[str, str] | None:
     """How the agent opens the call: ("say", text) word for word, ("generate", instructions), or None to listen."""
     if cfg.first_message.strip():
+        if cfg.engine == "realtime":
+            # A speech-to-speech model has no separate voice to read text aloud: it says the line itself.
+            return (
+                "generate",
+                f'Start the call by saying exactly this, in this language: "{cfg.first_message.strip()}"',
+            )
         return ("say", cfg.first_message.strip())
     if cfg.direction == "OUTBOUND":
         return ("generate", OUTBOUND_GREETING)

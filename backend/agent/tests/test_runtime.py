@@ -140,6 +140,22 @@ async def test_announce_waits_for_the_line_then_hangs_up() -> None:
     assert order == ["played", "hung up", "announced"]
 
 
+async def test_speech_to_speech_session_and_opening(monkeypatch: pytest.MonkeyPatch) -> None:
+    from livekit.plugins import openai
+
+    from modes.prompt_mode import opening
+    from runtime.session import build_session
+
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-test")
+    cfg = _cfg(engine="realtime", realtime={"provider": "openai", "model": "gpt-realtime", "voice": "cedar"})
+    session = build_session(cfg, vad=None)
+    assert isinstance(session.llm, openai.realtime.RealtimeModel) and session.tts is None and session.stt is None
+    # No separate TTS: the model itself says the first line.
+    kind, text = opening(cfg)  # type: ignore[misc]
+    assert kind == "generate" and "Hello!" in text
+    assert opening(_cfg())[0] == "say"  # type: ignore[index]
+
+
 @pytest.mark.parametrize(
     ("code", "reason"),
     [

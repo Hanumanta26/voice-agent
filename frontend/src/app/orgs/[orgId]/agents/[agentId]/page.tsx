@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { AgentForm, type AgentFormValues } from "@/components/agents/agent-form";
 import { useOrg } from '@/lib/queries/org';
 import { PhoneCall } from "@/components/agents/phone-call";
+import { ChangeWithAi } from "@/components/agents/change-with-ai";
 import { TestCall } from "@/components/agents/test-call";
 import { CallStatusBadge, formatDuration } from "@/components/calls/call-status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -172,6 +173,7 @@ export default function AgentPage() {
         <div className="space-y-4 lg:sticky lg:top-20">
           {canBuild ? (
             <>
+              {v && <ChangeWithAi orgId={orgId} agentId={agent.id} nextVersion={nextVersion} />}
               {org?.plan !== "TRIAL" && <Segmented
                 label="Try the agent"
                 value={tryWith}

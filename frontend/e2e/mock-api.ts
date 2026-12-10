@@ -49,6 +49,8 @@ export function version(overrides: Partial<S["AgentVersionOut"]> = {}): S["Agent
     stt: { provider: "deepgram", model: "nova-3" },
     llm: { provider: "groq", model: "openai/gpt-oss-20b", temperature: 0.6 },
     tts: { provider: "cartesia", model: "sonic-3", voice: "f786b574-daa5-4673-aa0c-cbe3e8534c02" },
+    engine: "pipeline",
+    realtime: { provider: "openai", model: "gpt-realtime", voice: "marin" },
     analysis_fields: [],
     kb_ids: [],
     tools: [],
@@ -73,6 +75,7 @@ export const templates: S["AgentTemplate"][] = [
       first_message: "Hi! Shall we find you a time?",
       call_flow: "ivr_ai",
       language: "en-IN",
+      engine: "pipeline",
     },
   },
 ];

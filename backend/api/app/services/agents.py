@@ -14,6 +14,7 @@ from app.schemas.agent import (
     AgentUpdate,
     AgentVersionOut,
     LlmConfig,
+    RealtimeConfig,
     SttConfig,
     TtsConfig,
 )
@@ -34,6 +35,7 @@ def validate_plan(org: Organization, config: AgentConfig | AgentVersionOut) -> N
         or config.stt.model != SttConfig().model
         or config.llm.model != LlmConfig().model
         or config.tts.model != TtsConfig().model
+        or config.realtime.model != RealtimeConfig().model
         or config.tts.voice not in {v.id for v in VOICES if config.language in v.languages}
     ):
         raise denied("PLAN_FEATURE", "Choose a supported prompt, model, voice and tools for this plan.")
@@ -103,6 +105,8 @@ async def _add_version(session: AsyncSession, agent: Agent, config: AgentConfig,
         stt=config.stt.model_dump(),
         llm=config.llm.model_dump(),
         tts=config.tts.model_dump(),
+        engine=config.engine,
+        realtime=config.realtime.model_dump(),
         analysis_fields=[f.model_dump() for f in config.analysis_fields],
         kb_ids=[str(k) for k in config.kb_ids],
         tools=sealed,

@@ -51,6 +51,9 @@ class AgentVersion(IdMixin, TimestampMixin, Base):
     stt: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     llm: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     tts: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
+    # "pipeline": STT -> LLM -> TTS. "realtime": one speech-to-speech model (realtime settings), no STT/TTS.
+    engine: Mapped[str] = mapped_column(String(16), default="pipeline", server_default="pipeline")
+    realtime: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     # Fields the LLM fills from the transcript after each call: [{"name", "description", "type", "options"}]
     analysis_fields: Mapped[list[dict[str, Any]]] = mapped_column(JSON, default=list)
     created_by: Mapped[uuid.UUID | None] = mapped_column(

@@ -54,6 +54,18 @@ export const LANGUAGES: { value: AgentConfig["language"]; label: string }[] = [
   { value: "multi", label: "Hinglish (mixed Hindi + English)" },
 ];
 
+export const ENGINES: { value: AgentConfig["engine"]; label: string; hint: string }[] = [
+  { value: "pipeline", label: "Standard", hint: "Separate hearing, thinking and speaking. Indian voices, lowest cost." },
+  { value: "realtime", label: "Speech-to-speech", hint: "One OpenAI model hears and speaks. Most natural tone; costs more." },
+];
+
+export const REALTIME_VOICES: { value: Schemas["RealtimeConfig"]["voice"]; label: string }[] = [
+  { value: "marin", label: "Marin (female)" },
+  { value: "cedar", label: "Cedar (male)" },
+  { value: "coral", label: "Coral (female)" },
+  { value: "ash", label: "Ash (male)" },
+];
+
 export type KnowledgeBase = Schemas["KbOut"];
 export type Campaign = Schemas["CampaignOut"];
 export type Contact = Schemas["ContactOut"];
