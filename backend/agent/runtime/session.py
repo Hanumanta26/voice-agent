@@ -11,7 +11,9 @@ from livekit.agents import (
     ErrorEvent,
     JobContext,
     MetricsCollectedEvent,
+    TurnHandlingOptions,
     UserStateChangedEvent,
+    inference,
 )
 from livekit.agents.voice import room_io
 
@@ -27,6 +29,26 @@ from tools import build_tools
 logger = logging.getLogger("vap.agent")
 
 ROLES = {"assistant": "agent", "user": "user"}
+
+
+def turn_handling() -> TurnHandlingOptions:
+    """How the agent decides the caller has finished, set here so an SDK upgrade cannot change it unnoticed.
+
+    The turn detector model (bundled, runs on CPU) listens to how the caller speaks, not only for silence, so the
+    agent neither cuts people off mid-sentence nor waits out a long pause. It supports Hindi; Deepgram labels
+    Hinglish "multi", which falls back to the English threshold (0.250 against Hindi's 0.246, close enough).
+    The LLM starts on each final transcript before the turn is confirmed (preemptive generation) and is discarded
+    if the caller keeps talking; TTS waits for the confirmation, so a discarded guess is never spoken.
+    """
+    return {
+        "turn_detection": inference.TurnDetector(),
+        "preemptive_generation": {
+            "enabled": True,
+            "preemptive_tts": False,
+            "max_speech_duration": 10.0,
+            "max_retries": 3,
+        },
+    }
 
 
 async def run_call(ctx: JobContext) -> None:
@@ -88,7 +110,11 @@ async def run_call(ctx: JobContext) -> None:
 
     try:
         session: AgentSession = AgentSession(
-            stt=build_stt(cfg), llm=build_llm(cfg), tts=build_tts(cfg), vad=ctx.proc.userdata["vad"]
+            stt=build_stt(cfg),
+            llm=build_llm(cfg),
+            tts=build_tts(cfg),
+            vad=ctx.proc.userdata["vad"],
+            turn_handling=turn_handling(),
         )
     except Exception as exc:  # usually a missing provider API key
         logger.exception("call %s: could not set up STT/LLM/TTS", call_id)
@@ -100,6 +126,9 @@ async def run_call(ctx: JobContext) -> None:
     def _on_item(ev: ConversationItemAddedEvent) -> None:
         role = ROLES.get(getattr(ev.item, "role", ""))
         text = getattr(ev.item, "text_content", None)
+        if role == "agent":
+            # The SDK's own measure of this reply: caller went quiet -> agent started speaking.
+            latency.add_reply((getattr(ev.item, "metrics", None) or {}).get("e2e_latency"))
         if role and text:
             payload: dict[str, object] = {"role": role, "text": text}
             if getattr(ev.item, "interrupted", False):

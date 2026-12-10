@@ -3,6 +3,7 @@ import uuid
 
 import httpx
 import pytest
+from livekit.agents import inference
 
 from modes.prompt_mode import VOICE_RULES, instructions_for
 from providers import LANGUAGES, build_llm, build_stt, build_tts
@@ -88,6 +89,32 @@ def test_latency_turn_samples_add_up_per_turn() -> None:
     tracker.llm_ttft = [0.5, 0.6, 0.2]  # third turn has no matching EOU/TTS metric yet
     tracker.tts_ttfb = [0.2, 0.25]
     assert tracker.summary()["reply_samples_ms"] == [1000, 1250, 200]
+
+
+def test_measured_replies_replace_the_stage_sum() -> None:
+    tracker = LatencyTracker()
+    tracker.eou, tracker.llm_ttft, tracker.tts_ttfb = [0.5, 0.6], [0.4, 0.4], [0.2, 0.2]
+    # With preemptive generation the stages overlap: the measured wait is shorter than their sum.
+    for value in (0.72, 0.81, None, -1, "x", 500):
+        tracker.add_reply(value)
+    summary = tracker.summary()
+    assert summary["reply_samples_ms"] == [720, 810] and summary["avg_reply_ms"] == 765
+    assert summary["reply_measured"] is True and summary["turns"] == 2
+    assert summary["avg_end_of_utterance_ms"] == 550
+
+
+def test_turn_handling_is_explicit() -> None:
+    from livekit.agents.language import LanguageCode
+
+    from runtime.session import turn_handling
+
+    options = turn_handling()
+    assert options["preemptive_generation"]["enabled"] and not options["preemptive_generation"]["preemptive_tts"]
+    detector = options["turn_detection"]
+    assert isinstance(detector, inference.TurnDetector)
+    # Hindi and Hinglish ("multi") calls get the model, not silence-only turn taking.
+    for code in ("hi", "multi", "en"):
+        assert detector._opts.thresholds.supports(LanguageCode(code))
 
 
 @pytest.mark.parametrize(
