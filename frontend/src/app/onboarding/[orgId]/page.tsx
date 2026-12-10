@@ -20,6 +20,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { MeLoadError } from "@/components/shell/me-load-error";
 import { Segmented } from "@/components/ui/segmented";
 import { api, errorMessage, type Schemas } from "@/lib/api/client";
 import { logout, useMe } from "@/lib/hooks";
@@ -54,7 +55,7 @@ export default function Onboarding() {
   const { orgId } = useParams<{ orgId: string }>();
   const router = useRouter();
   const qc = useQueryClient();
-  const { data: me, error: meError } = useMe();
+  const { data: me, error: meError, refetch: refetchMe, isFetching: meFetching } = useMe();
   const membership = me?.memberships.find((m) => m.org.id === orgId);
   const [useCase, setUseCase] = useState<Form["use_case"] | "">("");
   const [language, setLanguage] = useState<Form["language"]>("multi");
@@ -101,14 +102,8 @@ export default function Onboarding() {
     router.replace(`/orgs/${orgId}/playground?agent=${data.agent_id}&welcome=1`);
   }
 
-  if (meError) {
-    return (
-      <Centered>
-        <p>Your session has expired.</p>
-        <Button onClick={logout}>Sign in again</Button>
-      </Centered>
-    );
-  }
+  // A real 401 never gets here: useMe sends it to the sign-in page.
+  if (meError && !me) return <MeLoadError onRetry={() => refetchMe()} retrying={meFetching} />;
   if (!me || done) return <Centered>Loading…</Centered>;
   if (!membership || membership.role !== "OWNER") {
     return (

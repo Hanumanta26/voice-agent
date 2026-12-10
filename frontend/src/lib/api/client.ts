@@ -4,7 +4,26 @@ import type { components, paths } from "./schema";
 
 // Typed client generated from FastAPI's OpenAPI spec (npm run gen:api).
 // All calls go through our own /api/backend route, which adds the auth token.
-export const api = createClient<paths>({ baseUrl: "/api/backend" });
+export const api = createClient<paths>({ baseUrl: "/api/backend", fetch: fetchWithTimeout });
+
+// A little longer than the /api/backend route's own 90 s limit, so its clearer answer normally arrives first.
+const BROWSER_TIMEOUT_MS = 100_000;
+
+/**
+ * fetch that always ends: if this web server is down or hangs, the call fails with a readable message (in FastAPI's
+ * error shape, so errorMessage shows it) instead of leaving the page on "Loading…" or showing "Failed to fetch".
+ */
+async function fetchWithTimeout(request: Request): Promise<Response> {
+  try {
+    return await fetch(request, { signal: AbortSignal.any([request.signal, AbortSignal.timeout(BROWSER_TIMEOUT_MS)]) });
+  } catch (err) {
+    // Cancelled on purpose (the page went away, or the query was replaced): let the caller see the abort.
+    if (request.signal.aborted) throw err;
+    const timedOut = err instanceof DOMException && err.name === "TimeoutError";
+    const detail = timedOut ? "The server took too long to answer. Try again." : "Can't reach the server. Check your connection and try again.";
+    return Response.json({ detail }, { status: timedOut ? 504 : 503 });
+  }
+}
 
 export type Schemas = components["schemas"];
 export type Me = Schemas["MeOut"];

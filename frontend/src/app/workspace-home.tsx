@@ -1,15 +1,17 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
+import { MeLoadError } from "@/components/shell/me-load-error";
 import { Button } from "@/components/ui/button";
 import { logout, useMe } from "@/lib/hooks";
 
 // Landing after login: go to the user's first org, or the admin area for platform admins.
 export default function Home() {
   const router = useRouter();
-  const { data: me, error } = useMe();
+  const { data: me, error, refetch, isFetching } = useMe();
 
   useEffect(() => {
     if (!me) return;
@@ -20,14 +22,8 @@ export default function Home() {
     else if (first) router.replace(`/orgs/${first.org.id}${first.org.plan === "TRIAL" ? "/playground" : ""}`);
   }, [me, router]);
 
-  if (error) {
-    return (
-      <Centered>
-        <p>Your session has expired.</p>
-        <Button onClick={logout}>Sign in again</Button>
-      </Centered>
-    );
-  }
+  // A real 401 never gets here: useMe sends it to the sign-in page.
+  if (error && !me) return <MeLoadError onRetry={() => refetch()} retrying={isFetching} />;
   if (me && me.memberships.length === 0 && !me.is_platform_admin) {
     return (
       <Centered>
@@ -38,7 +34,33 @@ export default function Home() {
       </Centered>
     );
   }
-  return <Centered>Loading…</Centered>;
+  return <Opening slowHint={!!me} />;
+}
+
+// How long before "Opening…" offers a reload. The first visit to a page in local development compiles it first,
+// which can take a while; in production this only shows if something is wrong.
+const SLOW_AFTER_MS = 15_000;
+
+function Opening({ slowHint }: { slowHint: boolean }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), SLOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <Centered>
+      <Loader2 className="size-5 animate-spin" aria-hidden />
+      <p role="status">{slowHint ? "Opening your workspace…" : "Loading…"}</p>
+      {slow && (
+        <>
+          <p className="max-w-sm text-sm">This is taking longer than usual.</p>
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Reload page
+          </Button>
+        </>
+      )}
+    </Centered>
+  );
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
