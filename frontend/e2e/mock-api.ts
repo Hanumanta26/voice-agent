@@ -16,7 +16,8 @@ export const me: S["MeOut"] = {
   avatar_url: "",
   is_platform_admin: false,
   must_change_password: false,
-  memberships: [{ org: { plan: "CUSTOMER", id: ORG_ID, name: "Acme Homes", slug: "acme-homes" }, role: "OWNER" }],
+  has_password: true,
+  memberships: [{ org: { plan: "CUSTOMER", needs_onboarding: false, id: ORG_ID, name: "Acme Homes", slug: "acme-homes" }, role: "OWNER" }],
 };
 
 export const org: S["OrgOut"] = {
@@ -28,6 +29,9 @@ export const org: S["OrgOut"] = {
   concurrency_limit: 5,
   retention_days: 0,
   trial_seconds_limit: 0,
+  needs_onboarding: false,
+  use_case: "",
+  business_description: "",
   created_at: NOW,
 };
 

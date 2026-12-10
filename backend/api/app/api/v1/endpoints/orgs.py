@@ -22,16 +22,20 @@ from app.schemas.tenancy import (
     MemberCreate,
     MemberOut,
     MemberUpdate,
+    OnboardingIn,
+    OnboardingOut,
     OrgCreate,
     OrgOut,
     OrgUpdate,
     RetentionUpdate,
 )
+from app.services import onboarding
 from app.services import tenancy as service
 
 AnyMember = Annotated[OrgContext, Depends(require_org_role())]
 MemberManager = Annotated[OrgContext, Depends(require_org_role(Role.OWNER, Role.ADMIN))]
 KeyManager = Annotated[OrgContext, Depends(require_org_role(Role.OWNER, Role.ADMIN, Role.DEVELOPER))]
+Owner = Annotated[OrgContext, Depends(require_org_role(Role.OWNER))]
 
 
 # --- organizations ------------------------------------------------------------------------------------
@@ -52,6 +56,15 @@ async def list_orgs(session: SessionDep, user: CurrentUser) -> list[OrgOut]:
 @router.get("/{org_id}", response_model=OrgOut)
 async def get_org(ctx: AnyMember) -> OrgOut:
     return OrgOut.model_validate(ctx.org)
+
+
+@router.post("/{org_id}/onboarding", response_model=OnboardingOut)
+async def complete_onboarding(body: OnboardingIn, ctx: Owner, session: SessionDep) -> OnboardingOut:
+    """The owner's one-time workspace form after sign-up. Returns the starter agent, ready for the playground."""
+    if ctx.user.is_platform_admin:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the workspace owner fills in this form.")
+    agent = await onboarding.complete(session, ctx.org, ctx.user, body)
+    return OnboardingOut(org=OrgOut.model_validate(ctx.org), agent_id=agent.id)
 
 
 @router.patch("/{org_id}", response_model=OrgOut)

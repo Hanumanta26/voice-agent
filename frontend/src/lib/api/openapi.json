@@ -266,6 +266,53 @@
         ]
       }
     },
+    "/v1/auth/set-password": {
+      "post": {
+        "tags": [
+          "auth"
+        ],
+        "summary": "Set Password",
+        "description": "Add a password to an account that signs in with Google only, so it can also sign in by email.",
+        "operationId": "set_password_v1_auth_set_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenPair"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/v1/auth/me": {
       "get": {
         "tags": [
@@ -683,6 +730,65 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/OrgOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/onboarding": {
+      "post": {
+        "tags": [
+          "organizations"
+        ],
+        "summary": "Complete Onboarding",
+        "description": "The owner's one-time workspace form after sign-up. Returns the starter agent, ready for the playground.",
+        "operationId": "complete_onboarding_v1_orgs__org_id__onboarding_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardingIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OnboardingOut"
                 }
               }
             }
@@ -9918,6 +10024,11 @@
             "title": "Must Change Password",
             "default": false
           },
+          "has_password": {
+            "type": "boolean",
+            "title": "Has Password",
+            "default": true
+          },
           "memberships": {
             "items": {
               "$ref": "#/components/schemas/MembershipOut"
@@ -10032,6 +10143,114 @@
           "role"
         ],
         "title": "MembershipOut"
+      },
+      "OnboardingIn": {
+        "properties": {
+          "org_name": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Org Name"
+          },
+          "use_case": {
+            "type": "string",
+            "enum": [
+              "sales",
+              "support",
+              "booking",
+              "reminders",
+              "screening",
+              "other"
+            ],
+            "title": "Use Case"
+          },
+          "language": {
+            "type": "string",
+            "enum": [
+              "en-IN",
+              "en-US",
+              "hi",
+              "multi"
+            ],
+            "title": "Language",
+            "default": "en-IN"
+          },
+          "business_description": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Business Description",
+            "default": ""
+          },
+          "company_size": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "1-10",
+                  "11-50",
+                  "51-200",
+                  "201-1000",
+                  "1000+"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Company Size"
+          },
+          "website": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Website",
+            "default": ""
+          },
+          "job_title": {
+            "type": "string",
+            "maxLength": 100,
+            "title": "Job Title",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 32,
+            "pattern": "^$|^\\+?[0-9 ()-]{7,32}$",
+            "title": "Phone",
+            "default": ""
+          },
+          "accept_terms": {
+            "type": "boolean",
+            "const": true,
+            "title": "Accept Terms"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "org_name",
+          "use_case",
+          "accept_terms"
+        ],
+        "title": "OnboardingIn",
+        "description": "The one-time workspace form after self-serve sign-up."
+      },
+      "OnboardingOut": {
+        "properties": {
+          "org": {
+            "$ref": "#/components/schemas/OrgOut"
+          },
+          "agent_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Agent Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "org",
+          "agent_id"
+        ],
+        "title": "OnboardingOut"
       },
       "OrgAgentRow": {
         "properties": {
@@ -10342,6 +10561,21 @@
             "title": "Retention Days",
             "default": 0
           },
+          "needs_onboarding": {
+            "type": "boolean",
+            "title": "Needs Onboarding",
+            "default": false
+          },
+          "use_case": {
+            "type": "string",
+            "title": "Use Case",
+            "default": ""
+          },
+          "business_description": {
+            "type": "string",
+            "title": "Business Description",
+            "default": ""
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -10364,6 +10598,11 @@
           "plan": {
             "$ref": "#/components/schemas/Plan",
             "default": "CUSTOMER"
+          },
+          "needs_onboarding": {
+            "type": "boolean",
+            "title": "Needs Onboarding",
+            "default": false
           },
           "id": {
             "type": "string",
@@ -10585,6 +10824,21 @@
           "new_password"
         ],
         "title": "PasswordChange"
+      },
+      "PasswordSet": {
+        "properties": {
+          "new_password": {
+            "type": "string",
+            "maxLength": 200,
+            "minLength": 8,
+            "title": "New Password"
+          }
+        },
+        "type": "object",
+        "required": [
+          "new_password"
+        ],
+        "title": "PasswordSet"
       },
       "PeriodTotals": {
         "properties": {
@@ -11996,6 +12250,41 @@
           },
           "status": {
             "$ref": "#/components/schemas/OrgStatus"
+          },
+          "onboarded": {
+            "type": "boolean",
+            "title": "Onboarded",
+            "default": true
+          },
+          "use_case": {
+            "type": "string",
+            "title": "Use Case",
+            "default": ""
+          },
+          "company_size": {
+            "type": "string",
+            "title": "Company Size",
+            "default": ""
+          },
+          "business_description": {
+            "type": "string",
+            "title": "Business Description",
+            "default": ""
+          },
+          "website": {
+            "type": "string",
+            "title": "Website",
+            "default": ""
+          },
+          "job_title": {
+            "type": "string",
+            "title": "Job Title",
+            "default": ""
+          },
+          "phone": {
+            "type": "string",
+            "title": "Phone",
+            "default": ""
           }
         },
         "type": "object",

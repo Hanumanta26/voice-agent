@@ -19,7 +19,7 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { CommandMenu, useCommandMenu } from "@/components/shell/command-menu";
 import { PasswordGate } from "@/components/shell/password-gate";
@@ -315,11 +315,24 @@ function HeaderLocation() {
   );
 }
 
+/** A workspace made by self-serve sign-up shows the setup form first, until its owner has filled it in. */
+function useOnboardingRedirect() {
+  const router = useRouter();
+  const orgId = useOrgId();
+  const { data: me } = useMe();
+  const membership = me?.memberships.find((m) => m.org.id === orgId);
+  const pending = !!membership?.org.needs_onboarding && membership.role === "OWNER" && !me?.is_platform_admin;
+  useEffect(() => {
+    if (pending) router.replace(`/onboarding/${orgId}`);
+  }, [pending, orgId, router]);
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const { data: me } = useMe();
   const isAdmin = !!me?.is_platform_admin;
   const [menuOpen, setMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useCommandMenu();
+  useOnboardingRedirect();
 
   return (
     <div className="flex min-h-dvh bg-muted/50">

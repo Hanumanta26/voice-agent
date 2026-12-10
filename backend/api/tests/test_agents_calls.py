@@ -183,6 +183,7 @@ async def test_templates_are_valid_configs(client: AsyncClient, owner_headers: d
         "payment_reminder",
         "feedback_survey",
         "candidate_screening",
+        "customer_support",
     }
     created = await client.post(
         f"/v1/orgs/{org['id']}/agents",

@@ -30,7 +30,14 @@ def _cfg(**over: object) -> AgentRuntimeConfig:
 
 
 def test_instructions_add_voice_rules() -> None:
-    assert instructions_for(_cfg()) == "You sell loans." + VOICE_RULES
+    assert instructions_for(_cfg(language="en-IN")) == "You sell loans." + VOICE_RULES
+
+
+def test_hindi_agents_are_told_their_language() -> None:
+    hindi = instructions_for(_cfg(language="hi"))
+    assert hindi.startswith("You sell loans." + VOICE_RULES) and "Devanagari" in hindi
+    assert "Hinglish" in instructions_for(_cfg(language="multi"))
+    assert "# Language" not in instructions_for(_cfg(language="en-IN"))
 
 
 def test_every_api_language_is_mapped() -> None:

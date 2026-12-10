@@ -1,9 +1,9 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Building2, History, Monitor, Moon, Palette, ShieldCheck, Sun } from "lucide-react";
+import { Building2, History, KeyRound, Monitor, Moon, Palette, ShieldCheck, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
-import { useSyncExternalStore, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
 import { PageHeader } from "@/components/shell/app-shell";
@@ -14,10 +14,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api, unwrap } from "@/lib/api/client";
+import { api, errorMessage, unwrap } from "@/lib/api/client";
 import { fullDate, humanize } from "@/lib/format";
 import { TimeAgo } from "@/components/ui/time-ago";
-import { useMyRole, useOrgId } from "@/lib/hooks";
+import { useMe, useMyRole, useOrgId } from "@/lib/hooks";
 import { useOrg, useOrgAudit } from "@/lib/queries/org";
 import { qk } from "@/lib/queries/keys";
 
@@ -123,6 +123,8 @@ export default function SettingsPage() {
           )}
         </Section>
 
+        <SignInSection />
+
         <Section icon={Palette} title="Appearance" description="Only for you, on this browser.">
           {mounted ? (
             <Segmented
@@ -178,6 +180,64 @@ export default function SettingsPage() {
         </Section>
       </div>
     </>
+  );
+}
+
+/** Google-only accounts can add a password, to also sign in with email. Nothing to show for the others. */
+function SignInSection() {
+  const { data: me } = useMe();
+  const qc = useQueryClient();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (!me || me.has_password) return null;
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const f = new FormData(form);
+    const next = String(f.get("new_password"));
+    if (next !== String(f.get("confirm_password"))) {
+      setError("The two passwords do not match.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    const res = await fetch("/api/auth/set-password", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ new_password: next }),
+    });
+    setSaving(false);
+    if (!res.ok) {
+      setError(errorMessage(await res.json().catch(() => null)));
+      return;
+    }
+    form.reset();
+    await qc.invalidateQueries({ queryKey: qk.me });
+    toast.success("Password set. You can now sign in with your email too.");
+  }
+
+  return (
+    <Section
+      icon={KeyRound}
+      title="Sign-in"
+      description={`You sign in with Google as ${me.email}. Add a password to also sign in with your email. This is optional.`}
+    >
+      <form onSubmit={onSubmit} className="grid max-w-xl gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="new_password">New password</Label>
+          <Input id="new_password" name="new_password" type="password" autoComplete="new-password" minLength={8} maxLength={200} required />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="confirm_password">Repeat it</Label>
+          <Input id="confirm_password" name="confirm_password" type="password" autoComplete="new-password" minLength={8} maxLength={200} required />
+        </div>
+        {error && <p role="alert" className="text-sm text-destructive sm:col-span-2">{error}</p>}
+        <div className="sm:col-span-2">
+          <Button type="submit" disabled={saving}>Set password</Button>
+        </div>
+      </form>
+    </Section>
   );
 }
 

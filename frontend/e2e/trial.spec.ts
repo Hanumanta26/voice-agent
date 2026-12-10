@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { ORG_ID, me, mockApi, org, signIn } from "./mock-api";
+import { AGENT_ID, ORG_ID, agent, me, mockApi, org, signIn } from "./mock-api";
 
 test("visitors can explore the sample dashboard without customer API access @mobile", async ({ page }) => {
   const seen = await mockApi(page);
@@ -97,3 +97,45 @@ for (const device of ["desktop", "@mobile"]) {
     }]);
   });
 }
+
+test("a new Google owner sets up the workspace and lands on their agent @mobile", async ({ page, context }) => {
+  await signIn(context);
+  let onboarded = false;
+  const trialMe = () => ({
+    ...me,
+    has_password: false,
+    memberships: [{ org: { ...me.memberships[0].org, plan: "TRIAL", needs_onboarding: !onboarded }, role: "OWNER" }],
+  });
+  const trialOrg = { ...org, plan: "TRIAL", name: "Sharma Dental Clinic", trial_seconds_left: 900, trial_seconds_limit: 900 };
+  const seen = await mockApi(page, {
+    "GET /v1/auth/me": () => trialMe(),
+    "GET /v1/orgs/:id": trialOrg,
+    "GET /v1/orgs/:id/agents": [agent({ name: "Appointment booking" })],
+    "GET /v1/agent-templates/voices": [{ id: "default", name: "Katie", languages: ["en-IN", "multi"], samples: {} }],
+    "POST /v1/orgs/:id/onboarding": () => {
+      onboarded = true;
+      return { org: { ...trialOrg, needs_onboarding: false }, agent_id: AGENT_ID };
+    },
+  });
+
+  // Any workspace page sends an owner with an unfinished setup to the form.
+  await page.goto(`/orgs/${ORG_ID}/agents`);
+  await expect(page.getByRole("heading", { name: /Set up your workspace/ })).toBeVisible();
+  await page.getByLabel("Business or organization name").fill("Sharma Dental Clinic");
+  await page.getByRole("radio", { name: /Appointments/ }).click();
+  await page.getByRole("radio", { name: "Hindi", exact: true }).click();
+  await page.getByLabel(/Describe your business/).fill("A dental clinic in Pune.");
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Create my agent" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/orgs/${ORG_ID}/playground\\?agent=${AGENT_ID}`));
+  await expect(page.getByText("Your appointment booking agent for Sharma Dental Clinic is ready.")).toBeVisible();
+  const sent = seen.find((r) => r.method === "POST" && r.path.endsWith("/onboarding"))?.body;
+  expect(sent).toMatchObject({
+    org_name: "Sharma Dental Clinic",
+    use_case: "booking",
+    language: "hi",
+    business_description: "A dental clinic in Pune.",
+    accept_terms: true,
+  });
+});

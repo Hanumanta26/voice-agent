@@ -17,6 +17,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 type Row = Schemas["TrialRow"];
 const minutes = (s: number) => (s / 60).toFixed(s % 60 ? 1 : 0);
 
+// The answer to "What will you use the agent for?" on the setup form.
+const USE_CASE_LABELS: Record<string, string> = {
+  sales: "Sales",
+  support: "Customer support",
+  booking: "Appointments",
+  reminders: "Reminders and collections",
+  screening: "Hiring",
+  other: "Something else",
+};
+
 export default function Trials() {
   const confirm = useConfirm();
   const query = useAppQuery({
@@ -35,7 +45,7 @@ export default function Trials() {
   });
   const data = query.data;
   const shown = data?.trials.filter((t) =>
-    `${t.user} ${t.name} ${t.workspace}`
+    `${t.user} ${t.name} ${t.workspace} ${t.use_case} ${t.business_description}`
       .toLowerCase()
       .includes(search.trim().toLowerCase()),
   ) ?? [];
@@ -204,6 +214,16 @@ export default function Trials() {
                       {t.name && t.user}{" "}
                       {t.google && <Badge variant="outline" className="hidden sm:inline-flex">Google</Badge>}
                     </div>
+                    {t.onboarded ? (
+                      <div className="mt-1 text-xs" title={t.business_description || undefined}>
+                        <span className="font-medium">{t.workspace}</span>
+                        {[USE_CASE_LABELS[t.use_case] ?? t.use_case, t.company_size && `${t.company_size} people`, t.job_title, t.phone, t.website]
+                          .filter(Boolean)
+                          .map((part) => <span key={String(part)} className="text-muted-foreground"> · {part}</span>)}
+                      </div>
+                    ) : (
+                      <Badge variant="outline" className="mt-1">Setup not finished</Badge>
+                    )}
                     <div className="mt-1 lg:hidden">{status}</div>
                   </td>
                   <td className="hidden p-2 xl:table-cell">{new Date(t.created_at).toLocaleDateString()}</td>

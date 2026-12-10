@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
 import Link from "next/link";
-import { AudioLines, Bot, Plus, SlidersHorizontal } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { AudioLines, Bot, PartyPopper, Plus, SlidersHorizontal } from "lucide-react";
 import { TestCall } from "@/components/agents/test-call";
 import { TrialBalance } from "@/components/agents/trial-balance";
 import { EmptyState, LoadError, PageHeader } from "@/components/shell/app-shell";
@@ -88,7 +89,10 @@ export default function Playground() {
   const agentQuery = useAgents(orgId);
   const voiceQuery = useVoices();
   const { data: calls } = useCalls(orgId);
-  const [selected, setSelected] = useState("");
+  const params = useSearchParams();
+  // Arriving from the setup form: the agent it just built is selected, with a word on what to do next.
+  const [selected, setSelected] = useState(() => params.get("agent") ?? "");
+  const welcome = params.get("welcome") === "1";
   const [languageOverride, setLanguageOverride] = useState<NonNullable<Schemas["CallOverrides"]["language"]> | "">("");
   const [voiceOverride, setVoiceOverride] = useState("");
   const agents = agentQuery.data?.filter((a) => a.current_version);
@@ -104,6 +108,16 @@ export default function Playground() {
     <>
       <PageHeader title="Playground" description="Test a conversation in your browser and compare transcripts and response times." />
       <TrialBalance orgId={orgId} />
+      {welcome && agent && (
+        <div role="status" className="mb-5 flex items-start gap-3 rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
+          <PartyPopper className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
+          <p>
+            <span className="font-semibold">Your {agent.name.toLowerCase()} agent{workspace ? ` for ${workspace.name}` : ""} is ready.</span>{" "}
+            Press <span className="font-medium">Start call</span> and talk to it the way your customers would. You can change what it says
+            anytime in <Link href={`/orgs/${orgId}/agents/${agent.id}`} className="font-medium text-primary underline-offset-4 hover:underline">Agents</Link>.
+          </p>
+        </div>
+      )}
       {!agentQuery.data && agentQuery.isError ? (
         <LoadError title="Agents couldn’t load." retry={() => void agentQuery.refetch()} />
       ) : !agents || !role ? (

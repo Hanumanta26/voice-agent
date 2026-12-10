@@ -89,6 +89,15 @@ class Organization(IdMixin, TimestampMixin, Base):
     # Soft delete: hidden from members and suspended at once; the data is purged after PURGE_AFTER_DAYS.
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
+    # Self-serve sign-up: the owner fills in the workspace form once before using the console.
+    needs_onboarding: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    onboarded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # What they told us at sign-up, for the starter agent and for our sales follow-up.
+    use_case: Mapped[str] = mapped_column(String(40), default="", server_default="")
+    business_description: Mapped[str] = mapped_column(String(300), default="", server_default="")
+    company_size: Mapped[str] = mapped_column(String(20), default="", server_default="")
+    website: Mapped[str] = mapped_column(String(200), default="", server_default="")
+
     memberships: Mapped[list["Membership"]] = relationship(back_populates="organization")
 
 
@@ -108,6 +117,9 @@ class User(IdMixin, TimestampMixin, Base):
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     failed_logins: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    job_title: Mapped[str] = mapped_column(String(100), default="", server_default="")
+    phone: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
     identities: Mapped[list["UserIdentity"]] = relationship(viewonly=True)

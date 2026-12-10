@@ -100,4 +100,19 @@ TEMPLATES: list[AgentTemplate] = [
             {"name": "suitable", "description": "Does the candidate look suitable to move forward?", "type": "boolean"},
         ],
     ),
+    _t(
+        "customer_support",
+        "Customer support",
+        "Answers incoming calls, helps with common questions and takes a message when it cannot help.",
+        "You are the phone support assistant for {company}. Help callers with their questions politely and briefly.\n"
+        "If you do not know the answer, never guess: take their name, number and question,\n"
+        "and say the team will call back.",
+        "Hello, thank you for calling {company}. How can I help you today?",
+        [
+            {"name": "caller_name", "description": "Name of the caller, if given", "type": "string"},
+            {"name": "question", "description": "What the caller needed help with", "type": "string"},
+            {"name": "resolved", "description": "Was the question answered on the call?", "type": "boolean"},
+            {"name": "callback_needed", "description": "Does the team need to call back?", "type": "boolean"},
+        ],
+    ),
 ]

@@ -185,6 +185,14 @@ class TrialRow(BaseModel):
     seconds_limit: int
     last_call: datetime | None
     status: OrgStatus
+    # What the owner told us in the workspace form; empty until they fill it in.
+    onboarded: bool = True
+    use_case: str = ""
+    company_size: str = ""
+    business_description: str = ""
+    website: str = ""
+    job_title: str = ""
+    phone: str = ""
 
 
 class TrialsOverview(BaseModel):
@@ -246,6 +254,13 @@ async def overview(admin: PlatformAdmin, session: SessionDep) -> TrialsOverview:
                 seconds_limit=o.trial_seconds_limit,
                 last_call=at,
                 status=o.status,
+                onboarded=not o.needs_onboarding,
+                use_case=o.use_case,
+                company_size=o.company_size,
+                business_description=o.business_description,
+                website=o.website,
+                job_title=u.job_title,
+                phone=u.phone,
             )
             for o, u, at, count, linked in rows
         ],

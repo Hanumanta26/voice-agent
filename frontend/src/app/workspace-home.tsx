@@ -16,6 +16,7 @@ export default function Home() {
     // Platform admins land on the platform console; everyone else in their first organization.
     const first = me.memberships[0];
     if (me.is_platform_admin) router.replace("/admin");
+    else if (first?.org.needs_onboarding && first.role === "OWNER") router.replace(`/onboarding/${first.org.id}`);
     else if (first) router.replace(`/orgs/${first.org.id}${first.org.plan === "TRIAL" ? "/playground" : ""}`);
   }, [me, router]);
 

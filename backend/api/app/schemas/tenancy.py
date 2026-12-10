@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
@@ -36,6 +36,7 @@ class TokenPair(BaseModel):
 
 class OrgRef(ORM):
     plan: Plan = Plan.CUSTOMER
+    needs_onboarding: bool = False
     id: uuid.UUID
     name: str
     slug: str
@@ -53,6 +54,7 @@ class MeOut(ORM):
     avatar_url: str = ""
     is_platform_admin: bool
     must_change_password: bool = False
+    has_password: bool = True
     memberships: list[MembershipOut]
 
 
@@ -92,7 +94,38 @@ class OrgOut(ORM):
     status: OrgStatus
     concurrency_limit: int
     retention_days: int = 0
+    needs_onboarding: bool = False
+    use_case: str = ""
+    business_description: str = ""
     created_at: datetime
+
+
+UseCase = Literal["sales", "support", "booking", "reminders", "screening", "other"]
+CompanySize = Literal["1-10", "11-50", "51-200", "201-1000", "1000+"]
+
+
+class OnboardingIn(BaseModel):
+    """The one-time workspace form after self-serve sign-up."""
+
+    model_config = ConfigDict(extra="forbid")
+    org_name: str = Field(min_length=2, max_length=200)
+    use_case: UseCase
+    language: Literal["en-IN", "en-US", "hi", "multi"] = "en-IN"
+    business_description: str = Field(default="", max_length=300)
+    company_size: CompanySize | None = None
+    website: str = Field(default="", max_length=200)
+    job_title: str = Field(default="", max_length=100)
+    phone: str = Field(default="", max_length=32, pattern=r"^$|^\+?[0-9 ()-]{7,32}$")
+    accept_terms: Literal[True]
+
+
+class OnboardingOut(BaseModel):
+    org: OrgOut
+    agent_id: uuid.UUID
+
+
+class PasswordSet(BaseModel):
+    new_password: str = Field(min_length=8, max_length=200)
 
 
 # --- members ------------------------------------------------------------------------------------------

@@ -15,6 +15,7 @@ from app.schemas.tenancy import (
     MeOut,
     OrgRef,
     PasswordChange,
+    PasswordSet,
     RefreshRequest,
     TokenPair,
 )
@@ -73,6 +74,12 @@ async def change_password(body: PasswordChange, user: CurrentUser, session: Sess
     return _tokens(await service.change_password(session, user, body.current_password, body.new_password))
 
 
+@router.post("/set-password", response_model=TokenPair)
+async def set_password(body: PasswordSet, user: CurrentUser, session: SessionDep) -> TokenPair:
+    """Add a password to an account that signs in with Google only, so it can also sign in by email."""
+    return _tokens(await service.set_first_password(session, user, body.new_password))
+
+
 @router.get("/me", response_model=MeOut)
 async def me(user: CurrentUser, session: SessionDep) -> MeOut:
     full = await service.load_user_with_memberships(session, user.id)
@@ -83,6 +90,7 @@ async def me(user: CurrentUser, session: SessionDep) -> MeOut:
         avatar_url=full.avatar_url,
         is_platform_admin=full.is_platform_admin,
         must_change_password=full.must_change_password,
+        has_password=full.password_hash is not None,
         memberships=[
             MembershipOut(org=OrgRef.model_validate(m.organization), role=m.role)
             for m in full.memberships

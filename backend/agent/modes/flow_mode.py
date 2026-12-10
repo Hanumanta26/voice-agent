@@ -6,7 +6,7 @@ from typing import Any
 from livekit.agents import Agent, StopResponse, function_tool, llm
 
 from modes.flow_engine import Advance, FlowEngine
-from modes.prompt_mode import VOICE_RULES
+from modes.prompt_mode import voice_rules
 from runtime.config import AgentRuntimeConfig
 from tools import extra_instructions
 
@@ -31,7 +31,7 @@ def step_instructions(cfg: AgentRuntimeConfig, engine: FlowEngine) -> str:
     tags = engine.tags()
     if tags:
         lines.append("Answer tags you may use: " + ", ".join(tags) + ". Use 'default' only if none fit.")
-    return "\n\n".join(p for p in lines if p) + VOICE_RULES + extra_instructions(cfg)
+    return "\n\n".join(p for p in lines if p) + voice_rules(cfg) + extra_instructions(cfg)
 
 
 class FlowAgent(Agent):

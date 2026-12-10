@@ -13,12 +13,33 @@ You are on a live voice call. Keep each reply to one or two short sentences. Ask
 Never use markdown, lists, emojis or special characters: everything you write is spoken aloud.
 Say numbers, dates and amounts the way a person would say them."""
 
+# The prompt is usually written in English, so the LLM must be told which language to answer in. The voice reads
+# Devanagari as Hindi, so Hindi words are written in Devanagari and English words in Latin script.
+LANGUAGE_RULES = {
+    "hi": """
+
+# Language
+Speak only in simple, natural Hindi, the way people talk on the phone. Write every word in Devanagari script.
+Keep brand names, numbers and common English terms (like "payment" or "appointment") as people say them.""",
+    "multi": """
+
+# Language
+Speak natural Hinglish: everyday Hindi mixed with the English words people in Indian cities use.
+Write Hindi words in Devanagari script and English words in Latin script.
+If the caller speaks only English or only Hindi, switch to their language.""",
+}
+
+
+def voice_rules(cfg: AgentRuntimeConfig) -> str:
+    return VOICE_RULES + LANGUAGE_RULES.get(cfg.language, "")
+
+
 # Used when an agent places a call but has no first message: the person who answers waits for the caller to speak.
 OUTBOUND_GREETING = "The person you called just answered. Greet them and say in one short sentence why you are calling."
 
 
 def instructions_for(cfg: AgentRuntimeConfig) -> str:
-    return cfg.prompt.strip() + VOICE_RULES + extra_instructions(cfg)
+    return cfg.prompt.strip() + voice_rules(cfg) + extra_instructions(cfg)
 
 
 def opening(cfg: AgentRuntimeConfig) -> tuple[str, str] | None:

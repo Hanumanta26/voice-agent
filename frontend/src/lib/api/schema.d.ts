@@ -126,6 +126,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/auth/set-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Password
+         * @description Add a password to an account that signs in with Google only, so it can also sign in by email.
+         */
+        post: operations["set_password_v1_auth_set_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/auth/me": {
         parameters: {
             query?: never;
@@ -279,6 +299,26 @@ export interface paths {
         head?: never;
         /** Update Org */
         patch: operations["update_org_v1_orgs__org_id__patch"];
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete Onboarding
+         * @description The owner's one-time workspace form after sign-up. Returns the starter agent, ready for the playground.
+         */
+        post: operations["complete_onboarding_v1_orgs__org_id__onboarding_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/orgs/{org_id}/retention": {
@@ -3142,6 +3182,11 @@ export interface components {
              * @default false
              */
             must_change_password: boolean;
+            /**
+             * Has Password
+             * @default true
+             */
+            has_password: boolean;
             /** Memberships */
             memberships: components["schemas"]["MembershipOut"][];
         };
@@ -3187,6 +3232,61 @@ export interface components {
         MembershipOut: {
             org: components["schemas"]["OrgRef"];
             role: components["schemas"]["Role"];
+        };
+        /**
+         * OnboardingIn
+         * @description The one-time workspace form after self-serve sign-up.
+         */
+        OnboardingIn: {
+            /** Org Name */
+            org_name: string;
+            /**
+             * Use Case
+             * @enum {string}
+             */
+            use_case: "sales" | "support" | "booking" | "reminders" | "screening" | "other";
+            /**
+             * Language
+             * @default en-IN
+             * @enum {string}
+             */
+            language: "en-IN" | "en-US" | "hi" | "multi";
+            /**
+             * Business Description
+             * @default
+             */
+            business_description: string;
+            /** Company Size */
+            company_size?: ("1-10" | "11-50" | "51-200" | "201-1000" | "1000+") | null;
+            /**
+             * Website
+             * @default
+             */
+            website: string;
+            /**
+             * Job Title
+             * @default
+             */
+            job_title: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
+            /**
+             * Accept Terms
+             * @constant
+             */
+            accept_terms: true;
+        };
+        /** OnboardingOut */
+        OnboardingOut: {
+            org: components["schemas"]["OrgOut"];
+            /**
+             * Agent Id
+             * Format: uuid
+             */
+            agent_id: string;
         };
         /** OrgAgentRow */
         OrgAgentRow: {
@@ -3320,6 +3420,21 @@ export interface components {
              */
             retention_days: number;
             /**
+             * Needs Onboarding
+             * @default false
+             */
+            needs_onboarding: boolean;
+            /**
+             * Use Case
+             * @default
+             */
+            use_case: string;
+            /**
+             * Business Description
+             * @default
+             */
+            business_description: string;
+            /**
              * Created At
              * Format: date-time
              */
@@ -3329,6 +3444,11 @@ export interface components {
         OrgRef: {
             /** @default CUSTOMER */
             plan: components["schemas"]["Plan"];
+            /**
+             * Needs Onboarding
+             * @default false
+             */
+            needs_onboarding: boolean;
             /**
              * Id
              * Format: uuid
@@ -3413,6 +3533,11 @@ export interface components {
         PasswordChange: {
             /** Current Password */
             current_password: string;
+            /** New Password */
+            new_password: string;
+        };
+        /** PasswordSet */
+        PasswordSet: {
             /** New Password */
             new_password: string;
         };
@@ -3990,6 +4115,41 @@ export interface components {
             /** Last Call */
             last_call: string | null;
             status: components["schemas"]["OrgStatus"];
+            /**
+             * Onboarded
+             * @default true
+             */
+            onboarded: boolean;
+            /**
+             * Use Case
+             * @default
+             */
+            use_case: string;
+            /**
+             * Company Size
+             * @default
+             */
+            company_size: string;
+            /**
+             * Business Description
+             * @default
+             */
+            business_description: string;
+            /**
+             * Website
+             * @default
+             */
+            website: string;
+            /**
+             * Job Title
+             * @default
+             */
+            job_title: string;
+            /**
+             * Phone
+             * @default
+             */
+            phone: string;
         };
         /** TrialsOverview */
         TrialsOverview: {
@@ -4429,6 +4589,39 @@ export interface operations {
             };
         };
     };
+    set_password_v1_auth_set_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordSet"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenPair"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     me_v1_auth_me_get: {
         parameters: {
             query?: never;
@@ -4723,6 +4916,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OrgOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    complete_onboarding_v1_orgs__org_id__onboarding_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardingIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OnboardingOut"];
                 };
             };
             /** @description Validation Error */

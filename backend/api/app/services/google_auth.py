@@ -161,6 +161,7 @@ async def resolve(session: AsyncSession, profile: GoogleProfile, ip: str) -> Use
         plan=Plan.TRIAL,
         trial_ends_at=now + timedelta(days=days),
         trial_seconds_limit=seconds,
+        needs_onboarding=True,
     )
     session.add_all([org, user])
     await session.flush()

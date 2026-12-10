@@ -153,7 +153,8 @@ async def test_google_account_decisions(client, google_login, org, admin_headers
     h = {"Authorization": "Bearer " + r.json()["access_token"]}
     me = (await client.get("/v1/auth/me", headers=h)).json()
     trial = me["memberships"][0]["org"]
-    assert trial["plan"] == "TRIAL" and "@" not in trial["slug"]
+    assert trial["plan"] == "TRIAL" and "@" not in trial["slug"] and trial["needs_onboarding"]
+    assert me["has_password"] is False
     assert trial["name"] == "New's workspace" and me["full_name"] == "New Person"
     assert me["avatar_url"] == "https://lh3.googleusercontent.com/a/photo"
     overview = (await client.get("/v1/admin/trials", headers=admin_headers)).json()
@@ -408,3 +409,65 @@ async def test_turnstile_requires_verified_response(monkeypatch, response, expec
         with pytest.raises(HTTPException) as refused:
             await trials.verify_challenge("challenge", "127.0.0.1")
         assert refused.value.status_code == expected
+
+
+async def test_onboarding_shapes_workspace_and_starter_agent(client, google_login, org, owner_headers, admin_headers):
+    controls = {"signup_enabled": True, "reason": "Testing"}
+    assert (await client.patch("/v1/admin/trials/controls", headers=admin_headers, json=controls)).status_code == 204
+    h = {"Authorization": "Bearer " + (await google_login()).json()["access_token"]}
+    trial = (await client.get("/v1/auth/me", headers=h)).json()["memberships"][0]["org"]
+    url = f"/v1/orgs/{trial['id']}/onboarding"
+    form = {
+        "org_name": "Sharma Dental Clinic",
+        "use_case": "booking",
+        "language": "multi",
+        "business_description": "A dental clinic in Pune, open 10 to 7, closed Sundays.",
+        "company_size": "1-10",
+        "phone": "+91 98765 43210",
+        "accept_terms": True,
+    }
+    assert (await client.post(url, headers=h, json={**form, "accept_terms": False})).status_code == 422
+    assert (await client.post(url, headers=h, json={**form, "phone": "call me"})).status_code == 422
+    # Only the workspace's own owner: not another org's owner, not a platform admin acting as owner.
+    assert (await client.post(url, headers=owner_headers, json=form)).status_code == 404
+    assert (await client.post(url, headers=admin_headers, json=form)).status_code == 403
+
+    r = await client.post(url, headers=h, json=form)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["org"]["name"] == "Sharma Dental Clinic" and not body["org"]["needs_onboarding"]
+    assert body["org"]["use_case"] == "booking"
+    agents = (await client.get(f"/v1/orgs/{trial['id']}/agents", headers=h)).json()
+    assert [a["id"] for a in agents] == [body["agent_id"]]
+    agent = agents[0]
+    version = agent["current_version"]
+    assert agent["use_case"] == "appointment_booking" and version["version"] == 2
+    assert "Sharma Dental Clinic" in version["prompt"] and "{company}" not in version["prompt"]
+    assert "closed Sundays" in version["prompt"] and "Sharma Dental Clinic" in version["first_message"]
+    assert version["language"] == "multi" and version["tts"]["voice"] == "4459a9a5-69d6-4680-b970-e13dc51845b6"
+    assert (await client.get("/v1/auth/me", headers=h)).json()["memberships"][0]["org"]["needs_onboarding"] is False
+    assert (await client.post(url, headers=h, json=form)).json()["detail"]["code"] == "ALREADY_ONBOARDED"
+    async with get_sessionmaker()() as s:
+        user = await s.scalar(select(User).where(User.email == "new@example.com"))
+        assert user.phone == "+91 98765 43210" and user.terms_accepted_at is not None
+        workspace = await s.get(Organization, uuid.UUID(trial["id"]))
+        assert workspace.company_size == "1-10" and workspace.onboarded_at is not None
+    # Workspaces we create by hand never see the form.
+    assert (await client.get(f"/v1/orgs/{org['id']}", headers=owner_headers)).json()["needs_onboarding"] is False
+
+
+async def test_google_user_sets_a_password_once(client, google_login, admin_headers):
+    controls = {"signup_enabled": True, "reason": "Testing"}
+    assert (await client.patch("/v1/admin/trials/controls", headers=admin_headers, json=controls)).status_code == 204
+    h = {"Authorization": "Bearer " + (await google_login()).json()["access_token"]}
+    assert (await client.post("/v1/auth/set-password", headers=h, json={"new_password": "short"})).status_code == 422
+    r = await client.post("/v1/auth/set-password", headers=h, json={"new_password": "a-long-password-1"})
+    assert r.status_code == 200, r.text
+    # Older tokens stop working; the response carries fresh ones.
+    assert (await client.get("/v1/auth/me", headers=h)).status_code == 401
+    fresh = {"Authorization": "Bearer " + r.json()["access_token"]}
+    assert (await client.get("/v1/auth/me", headers=fresh)).json()["has_password"] is True
+    login = {"email": "new@example.com", "password": "a-long-password-1"}
+    assert (await client.post("/v1/auth/login", json=login)).status_code == 200
+    again = await client.post("/v1/auth/set-password", headers=fresh, json={"new_password": "another-password-2"})
+    assert again.status_code == 409

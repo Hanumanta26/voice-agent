@@ -129,6 +129,17 @@ async def change_password(session: AsyncSession, user: User, current: str, new: 
     return user
 
 
+async def set_first_password(session: AsyncSession, user: User, new: str) -> User:
+    if user.password_hash is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This account already has a password. Change it instead.")
+    user.password_hash = hash_password(new)
+    # Sign out other devices; the caller gets fresh tokens with the new version.
+    user.token_version += 1
+    audit(session, action="user.password_set", actor=user, target=user.email)
+    await session.commit()
+    return user
+
+
 async def load_user_with_memberships(session: AsyncSession, user_id: uuid.UUID) -> User:
     user = await session.scalar(
         select(User)
