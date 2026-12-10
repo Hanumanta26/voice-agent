@@ -70,3 +70,5 @@ class AgentRuntimeConfig(BaseModel):
     stt: dict[str, Any]
     llm: dict[str, Any]
     tts: dict[str, Any]
+    # Say the first message, then hang up without listening (phone verification codes).
+    announce_only: bool = False

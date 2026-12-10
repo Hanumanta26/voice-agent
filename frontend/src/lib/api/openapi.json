@@ -1935,6 +1935,65 @@
         }
       }
     },
+    "/v1/orgs/{org_id}/agents/{agent_id}/call-me": {
+      "post": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "Call My Phone",
+        "description": "The agent calls your own verified phone number. Trial workspaces may call this number and no other.",
+        "operationId": "call_my_phone_v1_orgs__org_id__agents__agent_id__call_me_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Agent Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CallOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org_id}/agents/{agent_id}/versions/{version_id}/activate": {
       "post": {
         "tags": [
@@ -2049,6 +2108,124 @@
                   },
                   "type": "array",
                   "title": "Response List Templates V1 Agent Templates Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/phone-verification": {
+      "post": {
+        "tags": [
+          "phone verification"
+        ],
+        "summary": "Start",
+        "description": "Call the number and read out a six-digit code. A few calls a day at most.",
+        "operationId": "start_v1_orgs__org_id__phone_verification_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationStart"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificationStarted"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/phone-verification/confirm": {
+      "post": {
+        "tags": [
+          "phone verification"
+        ],
+        "summary": "Confirm",
+        "description": "Type in the code you heard. The number becomes your verified phone.",
+        "operationId": "confirm_v1_orgs__org_id__phone_verification_confirm_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationConfirm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedPhone"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -10029,6 +10206,11 @@
             "title": "Has Password",
             "default": true
           },
+          "verified_phone": {
+            "type": "string",
+            "title": "Verified Phone",
+            "default": ""
+          },
           "memberships": {
             "items": {
               "$ref": "#/components/schemas/MembershipOut"
@@ -12590,6 +12772,68 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerificationConfirm": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 6,
+            "minLength": 6,
+            "pattern": "^\\d{6}$",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "title": "VerificationConfirm"
+      },
+      "VerificationStart": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 7,
+            "title": "Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone"
+        ],
+        "title": "VerificationStart"
+      },
+      "VerificationStarted": {
+        "properties": {
+          "phone": {
+            "type": "string",
+            "title": "Phone"
+          },
+          "expires_in_s": {
+            "type": "integer",
+            "title": "Expires In S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone",
+          "expires_in_s"
+        ],
+        "title": "VerificationStarted"
+      },
+      "VerifiedPhone": {
+        "properties": {
+          "verified_phone": {
+            "type": "string",
+            "title": "Verified Phone"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verified_phone"
+        ],
+        "title": "VerifiedPhone"
       },
       "Voice": {
         "properties": {

@@ -99,6 +99,8 @@ class AgentRuntimeConfig(BaseModel):
     stt: SttConfig
     llm: LlmConfig
     tts: TtsConfig
+    # Say the first message, then hang up without listening (phone verification codes).
+    announce_only: bool = False
 
 
 class InboundCallIn(BaseModel):

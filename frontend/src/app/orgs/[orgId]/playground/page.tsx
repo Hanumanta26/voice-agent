@@ -3,6 +3,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { AudioLines, Bot, PartyPopper, Plus, SlidersHorizontal } from "lucide-react";
+import { CallMyPhone } from "@/components/agents/call-my-phone";
 import { TestCall } from "@/components/agents/test-call";
 import { TrialBalance } from "@/components/agents/trial-balance";
 import { EmptyState, LoadError, PageHeader } from "@/components/shell/app-shell";
@@ -135,6 +136,7 @@ export default function Playground() {
         />
       ) : (
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          <div className="grid min-w-0 gap-5">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 font-semibold"><SlidersHorizontal className="size-4 text-primary" /> Call setup</CardTitle>
@@ -171,6 +173,8 @@ export default function Playground() {
               {selectedVoice?.samples?.[language] && <audio className="w-full sm:col-span-3 xl:col-span-1" aria-label="Voice preview" controls src={selectedVoice.samples[language]} />}
             </CardContent>
           </Card>
+          <CallMyPhone orgId={orgId} agentId={agent.id} />
+          </div>
           <TestCall orgId={orgId} agentId={agent.id} overrides={{ language: languageOverride || undefined, voice: (voice ?? fallbackVoice)?.id }} />
         </div>
       )}

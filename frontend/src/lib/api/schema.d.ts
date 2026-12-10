@@ -563,6 +563,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org_id}/agents/{agent_id}/call-me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Call My Phone
+         * @description The agent calls your own verified phone number. Trial workspaces may call this number and no other.
+         */
+        post: operations["call_my_phone_v1_orgs__org_id__agents__agent_id__call_me_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org_id}/agents/{agent_id}/versions/{version_id}/activate": {
         parameters: {
             query?: never;
@@ -617,6 +637,46 @@ export interface paths {
         get: operations["list_templates_v1_agent_templates_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/phone-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start
+         * @description Call the number and read out a six-digit code. A few calls a day at most.
+         */
+        post: operations["start_v1_orgs__org_id__phone_verification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/phone-verification/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm
+         * @description Type in the code you heard. The number becomes your verified phone.
+         */
+        post: operations["confirm_v1_orgs__org_id__phone_verification_confirm_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3187,6 +3247,11 @@ export interface components {
              * @default true
              */
             has_password: boolean;
+            /**
+             * Verified Phone
+             * @default
+             */
+            verified_phone: string;
             /** Memberships */
             memberships: components["schemas"]["MembershipOut"][];
         };
@@ -4290,6 +4355,28 @@ export interface components {
             input?: unknown;
             /** Context */
             ctx?: Record<string, never>;
+        };
+        /** VerificationConfirm */
+        VerificationConfirm: {
+            /** Code */
+            code: string;
+        };
+        /** VerificationStart */
+        VerificationStart: {
+            /** Phone */
+            phone: string;
+        };
+        /** VerificationStarted */
+        VerificationStarted: {
+            /** Phone */
+            phone: string;
+            /** Expires In S */
+            expires_in_s: number;
+        };
+        /** VerifiedPhone */
+        VerifiedPhone: {
+            /** Verified Phone */
+            verified_phone: string;
         };
         /** Voice */
         Voice: {
@@ -5597,6 +5684,38 @@ export interface operations {
             };
         };
     };
+    call_my_phone_v1_orgs__org_id__agents__agent_id__call_me_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                agent_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     activate_version_v1_orgs__org_id__agents__agent_id__versions__version_id__activate_post: {
         parameters: {
             query?: never;
@@ -5666,6 +5785,76 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentTemplate"][];
+                };
+            };
+        };
+    };
+    start_v1_orgs__org_id__phone_verification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificationStart"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerificationStarted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_v1_orgs__org_id__phone_verification_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificationConfirm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VerifiedPhone"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

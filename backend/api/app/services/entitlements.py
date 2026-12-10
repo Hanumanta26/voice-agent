@@ -35,11 +35,15 @@ async def day_seconds(session: AsyncSession) -> int:
     )
 
 
-async def check_can_start_call(session: AsyncSession, org: Organization, direction: CallDirection) -> tuple[int, int]:
+async def check_can_start_call(
+    session: AsyncSession, org: Organization, direction: CallDirection, *, own_phone: bool = False
+) -> tuple[int, int]:
+    """(call time limit, seconds reserved from the trial). `own_phone`: an outbound call to the caller's own
+    verified number, the one phone call a trial may make."""
     settings = get_settings()
     if org.plan == Plan.CUSTOMER:
         return (1200 if direction == CallDirection.WEB else settings.sip_max_call_s), 0
-    if direction != CallDirection.WEB:
+    if direction != CallDirection.WEB and not (own_phone and org.plan == Plan.TRIAL):
         customer_only(org)
     controls = await session.get(TrialControls, 1, with_for_update=True, populate_existing=True)
     await session.refresh(org, with_for_update=True)

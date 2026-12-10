@@ -13,6 +13,7 @@ from app.api.v1.endpoints import (
     knowledge,
     orgs,
     phone_numbers,
+    phone_verification,
     public_calls,
     trials,
     usage,
@@ -29,6 +30,7 @@ api_router.include_router(orgs.router)
 api_router.include_router(whoami.router)  # public API: X-API-Key
 api_router.include_router(agents.router)
 api_router.include_router(agents.templates_router)
+api_router.include_router(phone_verification.router)
 api_router.include_router(calls.router)
 api_router.include_router(internal.router)  # voice agent runtime: AGENT_SECRET, hidden from the schema
 api_router.include_router(phone_numbers.admin_router)

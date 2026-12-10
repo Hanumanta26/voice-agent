@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { AGENT_ID, ORG_ID, agent, me, mockApi, org, signIn } from "./mock-api";
+import { AGENT_ID, CALL_ID, ORG_ID, agent, me, mockApi, org, signIn } from "./mock-api";
 
 test("visitors can explore the sample dashboard without customer API access @mobile", async ({ page }) => {
   const seen = await mockApi(page);
@@ -138,4 +138,33 @@ test("a new Google owner sets up the workspace and lands on their agent @mobile"
     business_description: "A dental clinic in Pune.",
     accept_terms: true,
   });
+});
+
+test("verify a phone by a read-out code, then the agent calls it", async ({ page, context }) => {
+  await signIn(context);
+  let verified = "";
+  const seen = await mockApi(page, {
+    "GET /v1/auth/me": () => ({ ...me, verified_phone: verified }),
+    "GET /v1/orgs/:id": { ...org, plan: "TRIAL", trial_seconds_left: 900, trial_seconds_limit: 900 },
+    "GET /v1/agent-templates/voices": [{ id: "default", name: "Katie", languages: ["en-IN"], samples: {} }],
+    "POST /v1/orgs/:id/phone-verification": { phone: "+919876543210", expires_in_s: 600 },
+    "POST /v1/orgs/:id/phone-verification/confirm": () => {
+      verified = "+919876543210";
+      return { verified_phone: verified };
+    },
+    "POST /v1/orgs/:id/agents/:id/call-me": { id: CALL_ID, status: "QUEUED" },
+    "GET /v1/orgs/:id/calls/:id": { id: CALL_ID, status: "RINGING", analyzed_at: null },
+  });
+  await page.goto(`/orgs/${ORG_ID}/playground`);
+  const card = page.getByText("Call my phone", { exact: true }).locator("xpath=ancestor::*[@data-slot='card'][1]");
+  await card.getByLabel("Your mobile number").fill("98765 43210");
+  await card.getByRole("button", { name: "Call me with a code" }).click();
+  await expect(card.getByText("Calling +91 98765 43210")).toBeVisible();
+  await card.getByLabel("Code you heard").fill("482193");
+  await card.getByRole("button", { name: "Verify" }).click();
+  await expect(card.getByText("+91 98765 43210")).toBeVisible();
+  await card.getByRole("button", { name: "Call my phone" }).click();
+  await expect(card.getByText("Ringing. Pick up your phone.")).toBeVisible();
+  expect(seen.find((r) => r.path.endsWith("/phone-verification/confirm"))?.body).toEqual({ code: "482193" });
+  expect(seen.some((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/call-me`))).toBe(true);
 });

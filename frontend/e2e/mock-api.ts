@@ -17,6 +17,7 @@ export const me: S["MeOut"] = {
   is_platform_admin: false,
   must_change_password: false,
   has_password: true,
+  verified_phone: "",
   memberships: [{ org: { plan: "CUSTOMER", needs_onboarding: false, id: ORG_ID, name: "Acme Homes", slug: "acme-homes" }, role: "OWNER" }],
 };
 

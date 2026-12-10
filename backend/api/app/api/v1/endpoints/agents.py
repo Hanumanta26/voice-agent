@@ -108,6 +108,13 @@ async def start_phone_call(agent_id: uuid.UUID, body: PhoneCallCreate, ctx: Buil
     return CallOut.model_validate(call)
 
 
+@router.post("/{agent_id}/call-me", response_model=CallOut, status_code=status.HTTP_201_CREATED)
+async def call_my_phone(agent_id: uuid.UUID, ctx: Builder, session: SessionDep) -> CallOut:
+    """The agent calls your own verified phone number. Trial workspaces may call this number and no other."""
+    agent = await service.get_agent(session, ctx.org.id, agent_id)
+    return CallOut.model_validate(await calls_service.start_own_phone_call(session, ctx.org, agent, ctx.user))
+
+
 @router.post("/{agent_id}/versions/{version_id}/activate", response_model=AgentOut)
 async def activate_version(agent_id: uuid.UUID, version_id: uuid.UUID, ctx: Builder, session: SessionDep) -> AgentOut:
     """Roll back (or forward) to another version. Nothing is copied: the agent just points at it again."""

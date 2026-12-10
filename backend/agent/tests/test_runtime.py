@@ -117,6 +117,29 @@ def test_turn_handling_is_explicit() -> None:
         assert detector._opts.thresholds.supports(LanguageCode(code))
 
 
+async def test_announce_waits_for_the_line_then_hangs_up() -> None:
+    from runtime.session import announce_and_hang_up
+
+    order: list[str] = []
+
+    class Speech:
+        async def wait_for_playout(self) -> None:
+            order.append("played")
+
+    class Session:
+        current_speech = Speech()
+
+    class Ctx:
+        async def delete_room(self) -> None:
+            order.append("hung up")
+
+        def shutdown(self, reason: str) -> None:
+            order.append(reason)
+
+    await announce_and_hang_up(Session(), Ctx())  # type: ignore[arg-type]
+    assert order == ["played", "hung up", "announced"]
+
+
 @pytest.mark.parametrize(
     ("code", "reason"),
     [

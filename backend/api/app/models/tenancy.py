@@ -120,6 +120,9 @@ class User(IdMixin, TimestampMixin, Base):
     job_title: Mapped[str] = mapped_column(String(100), default="", server_default="")
     phone: Mapped[str] = mapped_column(String(32), default="", server_default="")
     terms_accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    # A number we have proved belongs to the user (a code read out by a call): trial agents may call only this one.
+    verified_phone: Mapped[str] = mapped_column(String(32), default="", server_default="")
+    phone_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
     identities: Mapped[list["UserIdentity"]] = relationship(viewonly=True)
@@ -134,6 +137,21 @@ class UserIdentity(IdMixin, Base):
     subject: Mapped[str] = mapped_column(String(255))
     email: Mapped[str] = mapped_column(String(320))
     trial_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class PhoneVerification(IdMixin, TimestampMixin, Base):
+    """One code read out to a phone. The code is kept only until it is used or expires, and is never returned
+    by the API or written to the call's transcript."""
+
+    __tablename__ = "phone_verifications"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    phone: Mapped[str] = mapped_column(String(32))
+    code: Mapped[str] = mapped_column(String(12), default="")
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    call_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True, index=True)
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class Membership(IdMixin, TimestampMixin, Base):

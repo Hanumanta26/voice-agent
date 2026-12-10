@@ -12,7 +12,7 @@ from app.core.db import utcnow
 from app.models.agent import Agent, AgentVersion
 from app.models.call import FINAL_STATUSES, Call, CallDirection, CallEvent, CallMetrics, CallResult, CallStatus
 from app.models.tenancy import Organization, User
-from app.schemas.agent import AgentVersionOut, TestCallOut
+from app.schemas.agent import AgentVersionOut, TestCallOut, TtsConfig
 from app.schemas.agent_flow import render_graph
 from app.schemas.agent_tools import RuntimeTool
 from app.schemas.call import (
@@ -32,6 +32,7 @@ from app.services.call_finalize import transcript_from_events
 from app.services.entitlements import check_can_start_call, settle_call
 from app.services.livekit import delete_room, dispatch_agent, ensure_livekit_configured, participant_token
 from app.services.phone_numbers import find_by_e164
+from app.services.phone_verification import code_for_call, is_verification, spoken
 from app.utils.stats import percentile
 
 logger = logging.getLogger(__name__)
@@ -142,9 +143,11 @@ async def start_phone_call(
     api_key_id: uuid.UUID | None = None,
     campaign_id: uuid.UUID | None = None,
     contact_id: uuid.UUID | None = None,
+    own_phone: bool = False,
 ) -> Call:
-    """Place an outbound call. From the console (user) or the public API (api_key_id)."""
-    limit, _ = await check_can_start_call(session, org, CallDirection.OUTBOUND)
+    """Place an outbound call. From the console (user) or the public API (api_key_id).
+    `own_phone`: the user's own verified number (start_own_phone_call), the only number a trial may call."""
+    limit, reservation = await check_can_start_call(session, org, CallDirection.OUTBOUND, own_phone=own_phone)
     settings = get_settings()
     if not settings.phone_calls_configured:
         detail = "Phone calls are not configured (set LIVEKIT_SIP_TRUNK_ID and LIVEKIT_SIP_CALLER_NUMBER)"
@@ -165,6 +168,7 @@ async def start_phone_call(
         agent_version_id=version.id,
         direction=CallDirection.OUTBOUND,
         max_duration_s=limit,
+        reserved_s=reservation,
         status=CallStatus.QUEUED,
         room_name=f"call-{call_id}",
         from_number=settings.livekit_sip_caller_number,
@@ -191,6 +195,33 @@ async def start_phone_call(
         await session.commit()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "Could not reach LiveKit to start the call") from exc
     return call
+
+
+async def start_own_phone_call(session: AsyncSession, org: Organization, agent: Agent, user: User) -> Call:
+    """ "Call my phone": the agent calls the user's own verified number, so they hear it on a real phone."""
+    if not user.verified_phone:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT, {"code": "PHONE_NOT_VERIFIED", "message": "Verify your phone number first."}
+        )
+    first_name = (user.full_name or "").split(" ")[0] or "there"
+    # Templates use {name}, {company} and friends: fill them so the call sounds like a real one.
+    variables = {
+        "name": first_name,
+        "company": org.name,
+        "amount": "500 rupees",
+        "due_date": "Monday",
+        "role": "support specialist",
+    }
+    return await start_phone_call(
+        session,
+        org,
+        agent,
+        user,
+        user.verified_phone,
+        variables=variables,
+        metadata={"own_phone": True},
+        own_phone=True,
+    )
 
 
 async def list_calls(session: AsyncSession, org_id: uuid.UUID, *, agent_id: uuid.UUID | None, limit: int) -> list[Call]:
@@ -292,6 +323,31 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
     if version is None or call.agent_id is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "The agent version for this call no longer exists")
     v = AgentVersionOut.model_validate(version)
+    if is_verification(call):
+        code = await code_for_call(session, call)
+        if not code:
+            raise HTTPException(409, "This verification code is no longer valid")
+        digits = spoken(code)
+        return AgentRuntimeConfig(
+            call_id=call.id,
+            org_id=call.org_id,
+            agent_id=call.agent_id,
+            agent_version_id=v.id,
+            direction=call.direction,
+            to_number=call.to_number,
+            from_number=call.from_number,
+            sip_trunk_id=get_settings().livekit_sip_trunk_id,
+            ring_timeout_s=get_settings().sip_ring_timeout_s,
+            max_call_s=call.max_duration_s or 45,
+            mode="PROMPT",
+            prompt="You read out a verification code. Say nothing else.",
+            first_message=f"Hello. Your Voice Agents verification code is {digits}. Once more: {digits}. Goodbye.",
+            language="en-IN",
+            stt=v.stt,
+            llm=v.llm,
+            tts=TtsConfig(),
+            announce_only=True,
+        )
     overrides = call.config_overrides or {}
     if overrides.get("voice"):
         v.tts.voice = overrides["voice"]
@@ -372,6 +428,10 @@ def normalize_e164(raw: str) -> str:
 async def record_event(session: AsyncSession, call: Call, event: CallEventIn) -> Call:
     await session.refresh(call, with_for_update=True)
     at = event.at or utcnow()
+    if event.type == "transcript" and is_verification(call):
+        # The code is the whole conversation: keep it out of the call log.
+        await session.commit()
+        return call
     session.add(CallEvent(call_id=call.id, org_id=call.org_id, type=event.type, payload=event.payload, at=at))
 
     if event.type == "ringing" and call.status == CallStatus.QUEUED:

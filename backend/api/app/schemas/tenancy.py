@@ -55,6 +55,7 @@ class MeOut(ORM):
     is_platform_admin: bool
     must_change_password: bool = False
     has_password: bool = True
+    verified_phone: str = ""
     memberships: list[MembershipOut]
 
 

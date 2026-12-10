@@ -91,6 +91,7 @@ async def me(user: CurrentUser, session: SessionDep) -> MeOut:
         is_platform_admin=full.is_platform_admin,
         must_change_password=full.must_change_password,
         has_password=full.password_hash is not None,
+        verified_phone=full.verified_phone,
         memberships=[
             MembershipOut(org=OrgRef.model_validate(m.organization), role=m.role)
             for m in full.memberships

@@ -91,6 +91,11 @@ async def _analyse(session: AsyncSession, call: Call, result: CallResult) -> Non
 
 
 async def finalize(session: AsyncSession, call: Call) -> None:
+    if (call.metadata_ or {}).get("purpose") == "phone_verification":
+        # Our own call to read out a code: nothing to analyse, bill or send to the customer's systems.
+        call.analyzed_at = utcnow()
+        await session.commit()
+        return
     result = await result_for(session, call)
     await _analyse(session, call, result)
     call.analyzed_at = utcnow()

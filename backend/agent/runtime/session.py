@@ -31,6 +31,21 @@ logger = logging.getLogger("vap.agent")
 ROLES = {"assistant": "agent", "user": "user"}
 
 
+async def announce_and_hang_up(session: AgentSession, ctx: JobContext, wait_for_start_s: float = 3.0) -> None:
+    """Let the opening line (started in on_enter) play to the end, then hang up. Used to read out a code."""
+    waited = 0.0
+    while session.current_speech is None and waited < wait_for_start_s:
+        await asyncio.sleep(0.1)
+        waited += 0.1
+    if session.current_speech is not None:
+        await session.current_speech.wait_for_playout()
+    await asyncio.sleep(0.5)  # let the last word leave the phone line
+    try:
+        await ctx.delete_room()
+    finally:
+        ctx.shutdown("announced")
+
+
 def turn_handling() -> TurnHandlingOptions:
     """How the agent decides the caller has finished, set here so an SDK upgrade cannot change it unnoticed.
 
@@ -194,6 +209,10 @@ async def run_call(ctx: JobContext) -> None:
         agent = PromptAgent(cfg, tools=tools)
     await session.start(agent=agent, room=ctx.room, room_options=room_options)
     reporter.send("answered", {"agent_version_id": str(cfg.agent_version_id)})
+
+    if cfg.announce_only:
+        await announce_and_hang_up(session, ctx)
+        return
 
     async def end_on_time() -> None:
         await asyncio.sleep(max(0, cfg.max_call_s - 10))
