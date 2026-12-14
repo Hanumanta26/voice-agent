@@ -12,7 +12,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 
 # 9092: phone audio from Asterisk (AudioSocket, private network only). 8765: browser test calls (WebSocket /ws).
 EXPOSE 9092 8765
-HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8765/healthz')"
+HEALTHCHECK --interval=30s --timeout=3s CMD python -c "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ.get('MEDIA_WS_PORT', '8765') + '/healthz')"
 # Calls in progress get this long to finish when the container stops (match `stop_grace_period` in compose).
 STOPSIGNAL SIGTERM
 CMD ["python", "main.py"]
