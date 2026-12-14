@@ -62,7 +62,7 @@ test("the playground tries an agent on speech-to-speech with another voice", asy
     "POST /v1/orgs/:id/agents/:id/test-call": {
       call_id: "33333333-3333-4333-8333-333333333333",
       room_name: "test-room",
-      livekit_url: "ws://127.0.0.1:9",
+      media_url: "ws://127.0.0.1:9/ws",
       token: "e2e-token",
     },
     "POST /v1/orgs/:id/calls/:id/hangup": { ok: true },

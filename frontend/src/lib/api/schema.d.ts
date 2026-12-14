@@ -534,7 +534,7 @@ export interface paths {
         put?: never;
         /**
          * Start Test Call
-         * @description Start a browser call with the agent's live version. Returns a LiveKit token for the browser.
+         * @description Start a browser call with the agent's live version. Returns the voice runtime's address and a token for it.
          */
         post: operations["start_test_call_v1_orgs__org_id__agents__agent_id__test_call_post"];
         delete?: never;
@@ -554,7 +554,8 @@ export interface paths {
         put?: never;
         /**
          * Start Phone Call
-         * @description Call a phone number with the agent's live version, through the org's SIP trunk.
+         * @description Call a phone number with the agent's live version: on our line, or on the org's own SIP line when `from_number`
+         *     (or the org's default number) belongs to it.
          */
         post: operations["start_phone_call_v1_orgs__org_id__agents__agent_id__phone_call_post"];
         delete?: never;
@@ -865,6 +866,165 @@ export interface paths {
         head?: never;
         /** Set Inbound Agent */
         patch: operations["set_inbound_agent_v1_orgs__org_id__phone_numbers__number_id__patch"];
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Billing
+         * @description Balance, prices and recent charges. Calls on our line and AI minutes are paid from the balance.
+         */
+        get: operations["get_billing_v1_orgs__org_id__billing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/default-number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Default Number
+         * @description The number outbound calls show. One of yours on your own SIP line means those calls go out on that line.
+         */
+        put: operations["set_default_number_v1_orgs__org_id__default_number_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/sip-trunks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Trunks */
+        get: operations["list_trunks_v1_orgs__org_id__sip_trunks_get"];
+        put?: never;
+        /**
+         * Create Trunk
+         * @description Connect your own SIP provider. Calls on it carry no phone charges from us; your provider bills you.
+         */
+        post: operations["create_trunk_v1_orgs__org_id__sip_trunks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/sip-trunks/{trunk_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Trunk */
+        delete: operations["delete_trunk_v1_orgs__org_id__sip_trunks__trunk_id__delete"];
+        options?: never;
+        head?: never;
+        /** Update Trunk */
+        patch: operations["update_trunk_v1_orgs__org_id__sip_trunks__trunk_id__patch"];
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/sip-trunks/{trunk_id}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reconnect Trunk
+         * @description Push the line to the phone switch again (after fixing something at the provider).
+         */
+        post: operations["reconnect_trunk_v1_orgs__org_id__sip_trunks__trunk_id__connect_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/sip-trunks/{trunk_id}/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Trunk State
+         * @description Whether the phone switch reaches the provider right now: online, offline, unknown, missing or unavailable.
+         */
+        get: operations["trunk_state_v1_orgs__org_id__sip_trunks__trunk_id__state_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/sip-trunks/{trunk_id}/numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Own Number
+         * @description Add one of your numbers on this line: agents can call from it and answer calls to it.
+         */
+        post: operations["add_own_number_v1_orgs__org_id__sip_trunks__trunk_id__numbers_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/orgs/{org_id}/own-numbers/{number_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Own Number
+         * @description Remove one of your own numbers. Our numbers are given and taken back by the platform admin.
+         */
+        delete: operations["delete_own_number_v1_orgs__org_id__own_numbers__number_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/v1/calls": {
@@ -1783,6 +1943,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Rates */
+        get: operations["get_rates_v1_admin_rates_get"];
+        /**
+         * Put Rates
+         * @description Change prices. They apply to calls started from now on; ended calls keep the price they ran at.
+         */
+        put: operations["put_rates_v1_admin_rates_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/orgs/{org_id}/billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Org Billing */
+        get: operations["org_billing_v1_admin_orgs__org_id__billing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/orgs/{org_id}/credit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Credit
+         * @description Record a payment (TOPUP) or a correction (ADJUSTMENT, either sign) on the org's balance.
+         */
+        post: operations["add_credit_v1_admin_orgs__org_id__credit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1969,6 +2187,35 @@ export interface components {
             failure_rate_7d: number | null;
             /** Last Call At */
             last_call_at: string | null;
+        };
+        /** AdminRates */
+        AdminRates: {
+            /** Phone Minute Paise */
+            phone_minute_paise: number;
+            /** Ai Minute Paise */
+            ai_minute_paise: number;
+            /** Number Month Paise */
+            number_month_paise: number;
+            /** Pulse S */
+            pulse_s: number;
+            /** Carrier Minute Paise */
+            carrier_minute_paise: number;
+        };
+        /**
+         * AdminRatesIn
+         * @description Null = back to the server default.
+         */
+        AdminRatesIn: {
+            /** Phone Minute Paise */
+            phone_minute_paise?: number | null;
+            /** Ai Minute Paise */
+            ai_minute_paise?: number | null;
+            /** Number Month Paise */
+            number_month_paise?: number | null;
+            /** Pulse S */
+            pulse_s?: number | null;
+            /** Carrier Minute Paise */
+            carrier_minute_paise?: number | null;
         };
         /** AdminUserCreate */
         AdminUserCreate: {
@@ -2496,6 +2743,20 @@ export interface components {
              */
             created_at: string;
         };
+        /** BillingOut */
+        BillingOut: {
+            /** Plan */
+            plan: string;
+            /** Pays */
+            pays: boolean;
+            /** Balance Paise */
+            balance_paise: number;
+            prices: components["schemas"]["PricesOut"];
+            /** Default Number Id */
+            default_number_id: string | null;
+            /** Transactions */
+            transactions: components["schemas"]["CreditTransactionOut"][];
+        };
         /** Body_upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post */
         Body_upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post: {
             /** File */
@@ -2533,6 +2794,15 @@ export interface components {
             end_reason: string;
             /** Analyzed At */
             analyzed_at: string | null;
+            /** Max Duration S */
+            max_duration_s?: number | null;
+            /** Trunk Id */
+            trunk_id?: string | null;
+            /**
+             * Charge Paise
+             * @default 0
+             */
+            charge_paise: number;
             metrics?: components["schemas"]["PlaygroundMetrics"] | null;
             /** Agent Name */
             agent_name: string | null;
@@ -2603,6 +2873,15 @@ export interface components {
             end_reason: string;
             /** Analyzed At */
             analyzed_at: string | null;
+            /** Max Duration S */
+            max_duration_s?: number | null;
+            /** Trunk Id */
+            trunk_id?: string | null;
+            /**
+             * Charge Paise
+             * @default 0
+             */
+            charge_paise: number;
         };
         /** CallOverrides */
         CallOverrides: {
@@ -2863,6 +3142,49 @@ export interface components {
              */
             days: number;
         };
+        /** CreditIn */
+        CreditIn: {
+            /** Amount Paise */
+            amount_paise: number;
+            /**
+             * Kind
+             * @default TOPUP
+             * @enum {string}
+             */
+            kind: "TOPUP" | "ADJUSTMENT";
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+        };
+        /**
+         * CreditKind
+         * @enum {string}
+         */
+        CreditKind: "TOPUP" | "CALL" | "NUMBER_RENT" | "ADJUSTMENT";
+        /** CreditTransactionOut */
+        CreditTransactionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["CreditKind"];
+            /** Amount Paise */
+            amount_paise: number;
+            /** Balance After Paise */
+            balance_after_paise: number;
+            /** Call Id */
+            call_id: string | null;
+            /** Note */
+            note: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /** DayCount */
         DayCount: {
             /** Day */
@@ -2871,6 +3193,14 @@ export interface components {
             calls: number;
             /** Connected */
             connected: number;
+        };
+        /** DefaultNumberIn */
+        DefaultNumberIn: {
+            /**
+             * Number Id
+             * @description The number outbound calls show; null = our shared caller ID
+             */
+            number_id: string | null;
         };
         /** DeliveryDetail */
         DeliveryDetail: {
@@ -3702,6 +4032,11 @@ export interface components {
             attention: components["schemas"]["AttentionItem"][];
             counts: components["schemas"]["PlatformCounts"];
         };
+        /** OwnNumberIn */
+        OwnNumberIn: {
+            /** E164 */
+            e164: string;
+        };
         /** PasswordChange */
         PasswordChange: {
             /** Current Password */
@@ -3764,9 +4099,14 @@ export interface components {
         PhoneCallCreate: {
             /**
              * To Number
-             * @description Indian mobile in E.164, e.g. +919876543210
+             * @description Number in +E.164 form, e.g. +919876543210
              */
             to_number: string;
+            /**
+             * From Number
+             * @description One of your numbers to call from; default: your default number
+             */
+            from_number?: string | null;
         };
         /**
          * PhoneNumberAdminUpdate
@@ -3816,6 +4156,10 @@ export interface components {
             org_id: string | null;
             /** Inbound Agent Id */
             inbound_agent_id: string | null;
+            /** Trunk Id */
+            trunk_id?: string | null;
+            /** Rent Paid Until */
+            rent_paid_until?: string | null;
             /**
              * Created At
              * Format: date-time
@@ -3863,6 +4207,20 @@ export interface components {
             avg_tts_ttfb_ms: number | null;
             /** Interruptions */
             interruptions: number;
+        };
+        /**
+         * PricesOut
+         * @description What customers pay, in paise (100 paise = ₹1).
+         */
+        PricesOut: {
+            /** Phone Minute Paise */
+            phone_minute_paise: number;
+            /** Ai Minute Paise */
+            ai_minute_paise: number;
+            /** Number Month Paise */
+            number_month_paise: number;
+            /** Pulse S */
+            pulse_s: number;
         };
         /**
          * PublicCall
@@ -3932,9 +4290,14 @@ export interface components {
             agent_id: string;
             /**
              * To Number
-             * @description Indian mobile in E.164, e.g. +919876543210
+             * @description Number in +E.164 form. Our line calls Indian numbers only (+91 and 10 digits)
              */
             to_number: string;
+            /**
+             * From Number
+             * @description One of your numbers to call from; default: your default number
+             */
+            from_number?: string | null;
             /**
              * Variables
              * @description Filled into {placeholders} in the agent's prompt and first message
@@ -4140,8 +4503,8 @@ export interface components {
             call_id: string;
             /** Room Name */
             room_name: string;
-            /** Livekit Url */
-            livekit_url: string;
+            /** Media Url */
+            media_url: string;
             /** Token */
             token: string;
         };
@@ -4381,6 +4744,144 @@ export interface components {
             free_minutes: number;
             /** Free Days */
             free_days: number;
+        };
+        /** TrunkCreate */
+        TrunkCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Host
+             * @description Your provider's SIP server, e.g. sip.exotel.com
+             */
+            host: string;
+            /**
+             * Port
+             * @default 5060
+             */
+            port: number;
+            /**
+             * Transport
+             * @default udp
+             * @enum {string}
+             */
+            transport: "udp" | "tcp" | "tls";
+            /**
+             * Auth Mode
+             * @description password: we log in with a username and password. ip: the provider allows our IP
+             * @default password
+             * @enum {string}
+             */
+            auth_mode: "password" | "ip";
+            /**
+             * Username
+             * @default
+             */
+            username: string;
+            /**
+             * Registration
+             * @description Register with the provider (needed by most for incoming calls)
+             * @default false
+             */
+            registration: boolean;
+            /**
+             * Number Format
+             * @description How the provider wants numbers: +919876543210, 09876543210 or 9876543210
+             * @default e164
+             * @enum {string}
+             */
+            number_format: "e164" | "national" | "plain";
+            /**
+             * Max Channels
+             * @description Calls your line carries at once
+             * @default 2
+             */
+            max_channels: number;
+            /**
+             * Password
+             * @default
+             */
+            password: string;
+            /**
+             * Numbers
+             * @description Your numbers on this line, in +E.164 form
+             * @default []
+             */
+            numbers: string[];
+        };
+        /**
+         * TrunkKind
+         * @enum {string}
+         */
+        TrunkKind: "PLATFORM" | "CUSTOMER";
+        /** TrunkOut */
+        TrunkOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["TrunkKind"];
+            /** Name */
+            name: string;
+            status: components["schemas"]["TrunkStatus"];
+            /** Last Error */
+            last_error: string;
+            /** Host */
+            host: string;
+            /** Port */
+            port: number;
+            /** Transport */
+            transport: string;
+            /** Auth Mode */
+            auth_mode: string;
+            /** Username */
+            username: string;
+            /** Has Password */
+            has_password: boolean;
+            /** Registration */
+            registration: boolean;
+            /** Number Format */
+            number_format: string;
+            /** Max Channels */
+            max_channels: number;
+            /** Provisioned At */
+            provisioned_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * TrunkStatus
+         * @enum {string}
+         */
+        TrunkStatus: "PENDING" | "ACTIVE" | "FAILED" | "DISABLED";
+        /** TrunkUpdate */
+        TrunkUpdate: {
+            /** Name */
+            name?: string | null;
+            /** Host */
+            host?: string | null;
+            /** Port */
+            port?: number | null;
+            /** Transport */
+            transport?: ("udp" | "tcp" | "tls") | null;
+            /** Auth Mode */
+            auth_mode?: ("password" | "ip") | null;
+            /** Username */
+            username?: string | null;
+            /**
+             * Password
+             * @description Leave out to keep the current one
+             */
+            password?: string | null;
+            /** Registration */
+            registration?: boolean | null;
+            /** Number Format */
+            number_format?: ("e164" | "national" | "plain") | null;
+            /** Max Channels */
+            max_channels?: number | null;
         };
         /** TtsConfig */
         TtsConfig: {
@@ -6385,6 +6886,336 @@ export interface operations {
             };
         };
     };
+    get_billing_v1_orgs__org_id__billing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_default_number_v1_orgs__org_id__default_number_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefaultNumberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_trunks_v1_orgs__org_id__sip_trunks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrunkOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_trunk_v1_orgs__org_id__sip_trunks_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrunkCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrunkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_trunk_v1_orgs__org_id__sip_trunks__trunk_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trunk_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_trunk_v1_orgs__org_id__sip_trunks__trunk_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trunk_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TrunkUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrunkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reconnect_trunk_v1_orgs__org_id__sip_trunks__trunk_id__connect_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trunk_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrunkOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    trunk_state_v1_orgs__org_id__sip_trunks__trunk_id__state_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trunk_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_own_number_v1_orgs__org_id__sip_trunks__trunk_id__numbers_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                trunk_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnNumberIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhoneNumberOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_own_number_v1_orgs__org_id__own_numbers__number_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                number_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_calls_v1_calls_get: {
         parameters: {
             query?: {
@@ -8303,6 +9134,125 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_rates_v1_admin_rates_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRates"];
+                };
+            };
+        };
+    };
+    put_rates_v1_admin_rates_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminRatesIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRates"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    org_billing_v1_admin_orgs__org_id__billing_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_credit_v1_admin_orgs__org_id__credit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingOut"];
+                };
             };
             /** @description Validation Error */
             422: {

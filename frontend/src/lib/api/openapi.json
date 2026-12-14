@@ -1796,7 +1796,7 @@
           "agents"
         ],
         "summary": "Start Test Call",
-        "description": "Start a browser call with the agent's live version. Returns a LiveKit token for the browser.",
+        "description": "Start a browser call with the agent's live version. Returns the voice runtime's address and a token for it.",
         "operationId": "start_test_call_v1_orgs__org_id__agents__agent_id__test_call_post",
         "security": [
           {
@@ -1872,7 +1872,7 @@
           "agents"
         ],
         "summary": "Start Phone Call",
-        "description": "Call a phone number with the agent's live version, through the org's SIP trunk.",
+        "description": "Call a phone number with the agent's live version: on our line, or on the org's own SIP line when `from_number`\n(or the org's default number) belongs to it.",
         "operationId": "start_phone_call_v1_orgs__org_id__agents__agent_id__phone_call_post",
         "security": [
           {
@@ -2914,6 +2914,583 @@
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/billing": {
+      "get": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Get Billing",
+        "description": "Balance, prices and recent charges. Calls on our line and AI minutes are paid from the balance.",
+        "operationId": "get_billing_v1_orgs__org_id__billing_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/default-number": {
+      "put": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Set Default Number",
+        "description": "The number outbound calls show. One of yours on your own SIP line means those calls go out on that line.",
+        "operationId": "set_default_number_v1_orgs__org_id__default_number_put",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DefaultNumberIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/sip-trunks": {
+      "get": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "List Trunks",
+        "operationId": "list_trunks_v1_orgs__org_id__sip_trunks_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TrunkOut"
+                  },
+                  "title": "Response List Trunks V1 Orgs  Org Id  Sip Trunks Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Create Trunk",
+        "description": "Connect your own SIP provider. Calls on it carry no phone charges from us; your provider bills you.",
+        "operationId": "create_trunk_v1_orgs__org_id__sip_trunks_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrunkCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrunkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/sip-trunks/{trunk_id}": {
+      "patch": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Update Trunk",
+        "operationId": "update_trunk_v1_orgs__org_id__sip_trunks__trunk_id__patch",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trunk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trunk Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrunkUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrunkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Delete Trunk",
+        "operationId": "delete_trunk_v1_orgs__org_id__sip_trunks__trunk_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trunk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trunk Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/sip-trunks/{trunk_id}/connect": {
+      "post": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Reconnect Trunk",
+        "description": "Push the line to the phone switch again (after fixing something at the provider).",
+        "operationId": "reconnect_trunk_v1_orgs__org_id__sip_trunks__trunk_id__connect_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trunk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trunk Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrunkOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/sip-trunks/{trunk_id}/state": {
+      "get": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Trunk State",
+        "description": "Whether the phone switch reaches the provider right now: online, offline, unknown, missing or unavailable.",
+        "operationId": "trunk_state_v1_orgs__org_id__sip_trunks__trunk_id__state_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trunk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trunk Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Trunk State V1 Orgs  Org Id  Sip Trunks  Trunk Id  State Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/sip-trunks/{trunk_id}/numbers": {
+      "post": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Add Own Number",
+        "description": "Add one of your numbers on this line: agents can call from it and answer calls to it.",
+        "operationId": "add_own_number_v1_orgs__org_id__sip_trunks__trunk_id__numbers_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "trunk_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Trunk Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnNumberIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneNumberOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org_id}/own-numbers/{number_id}": {
+      "delete": {
+        "tags": [
+          "billing & phone lines"
+        ],
+        "summary": "Delete Own Number",
+        "description": "Remove one of your own numbers. Our numbers are given and taken back by the platform admin.",
+        "operationId": "delete_own_number_v1_orgs__org_id__own_numbers__number_id__delete",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "number_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Number Id"
+            }
+          },
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
           },
           "422": {
             "description": "Validation Error",
@@ -6595,6 +7172,184 @@
           }
         }
       }
+    },
+    "/v1/admin/rates": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Rates",
+        "operationId": "get_rates_v1_admin_rates_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRates"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Put Rates",
+        "description": "Change prices. They apply to calls started from now on; ended calls keep the price they ran at.",
+        "operationId": "put_rates_v1_admin_rates_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminRatesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRates"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/v1/admin/orgs/{org_id}/billing": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Org Billing",
+        "operationId": "org_billing_v1_admin_orgs__org_id__billing_get",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/orgs/{org_id}/credit": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Add Credit",
+        "description": "Record a payment (TOPUP) or a correction (ADJUSTMENT, either sign) on the org's balance.",
+        "operationId": "add_credit_v1_admin_orgs__org_id__credit_post",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "org_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Org Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -7154,6 +7909,111 @@
           "last_call_at"
         ],
         "title": "AdminOrgRow"
+      },
+      "AdminRates": {
+        "properties": {
+          "phone_minute_paise": {
+            "type": "integer",
+            "title": "Phone Minute Paise"
+          },
+          "ai_minute_paise": {
+            "type": "integer",
+            "title": "Ai Minute Paise"
+          },
+          "number_month_paise": {
+            "type": "integer",
+            "title": "Number Month Paise"
+          },
+          "pulse_s": {
+            "type": "integer",
+            "title": "Pulse S"
+          },
+          "carrier_minute_paise": {
+            "type": "integer",
+            "title": "Carrier Minute Paise"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone_minute_paise",
+          "ai_minute_paise",
+          "number_month_paise",
+          "pulse_s",
+          "carrier_minute_paise"
+        ],
+        "title": "AdminRates"
+      },
+      "AdminRatesIn": {
+        "properties": {
+          "phone_minute_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone Minute Paise"
+          },
+          "ai_minute_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ai Minute Paise"
+          },
+          "number_month_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 10000000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Month Paise"
+          },
+          "pulse_s": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 60.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pulse S"
+          },
+          "carrier_minute_paise": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Carrier Minute Paise"
+          }
+        },
+        "type": "object",
+        "title": "AdminRatesIn",
+        "description": "Null = back to the server default."
       },
       "AdminUserCreate": {
         "properties": {
@@ -8436,6 +9296,54 @@
         ],
         "title": "AuthEventRow"
       },
+      "BillingOut": {
+        "properties": {
+          "plan": {
+            "type": "string",
+            "title": "Plan"
+          },
+          "pays": {
+            "type": "boolean",
+            "title": "Pays"
+          },
+          "balance_paise": {
+            "type": "integer",
+            "title": "Balance Paise"
+          },
+          "prices": {
+            "$ref": "#/components/schemas/PricesOut"
+          },
+          "default_number_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Number Id"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/CreditTransactionOut"
+            },
+            "type": "array",
+            "title": "Transactions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan",
+          "pays",
+          "balance_paise",
+          "prices",
+          "default_number_id",
+          "transactions"
+        ],
+        "title": "BillingOut"
+      },
       "Body_upload_document_v1_orgs__org_id__knowledge_bases__kb_id__documents_post": {
         "properties": {
           "file": {
@@ -8564,6 +9472,34 @@
               }
             ],
             "title": "Analyzed At"
+          },
+          "max_duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration S"
+          },
+          "trunk_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trunk Id"
+          },
+          "charge_paise": {
+            "type": "integer",
+            "title": "Charge Paise",
+            "default": 0
           },
           "metrics": {
             "anyOf": [
@@ -8796,6 +9732,34 @@
               }
             ],
             "title": "Analyzed At"
+          },
+          "max_duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Duration S"
+          },
+          "trunk_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trunk Id"
+          },
+          "charge_paise": {
+            "type": "integer",
+            "title": "Charge Paise",
+            "default": 0
           }
         },
         "type": "object",
@@ -9412,6 +10376,98 @@
         ],
         "title": "CreditEvent"
       },
+      "CreditIn": {
+        "properties": {
+          "amount_paise": {
+            "type": "integer",
+            "maximum": 100000000.0,
+            "minimum": -100000000.0,
+            "title": "Amount Paise"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "TOPUP",
+              "ADJUSTMENT"
+            ],
+            "title": "Kind",
+            "default": "TOPUP"
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Note",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "required": [
+          "amount_paise"
+        ],
+        "title": "CreditIn"
+      },
+      "CreditKind": {
+        "type": "string",
+        "enum": [
+          "TOPUP",
+          "CALL",
+          "NUMBER_RENT",
+          "ADJUSTMENT"
+        ],
+        "title": "CreditKind"
+      },
+      "CreditTransactionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CreditKind"
+          },
+          "amount_paise": {
+            "type": "integer",
+            "title": "Amount Paise"
+          },
+          "balance_after_paise": {
+            "type": "integer",
+            "title": "Balance After Paise"
+          },
+          "call_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Call Id"
+          },
+          "note": {
+            "type": "string",
+            "title": "Note"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "amount_paise",
+          "balance_after_paise",
+          "call_id",
+          "note",
+          "created_at"
+        ],
+        "title": "CreditTransactionOut"
+      },
       "DayCount": {
         "properties": {
           "day": {
@@ -9434,6 +10490,28 @@
           "connected"
         ],
         "title": "DayCount"
+      },
+      "DefaultNumberIn": {
+        "properties": {
+          "number_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Id",
+            "description": "The number outbound calls show; null = our shared caller ID"
+          }
+        },
+        "type": "object",
+        "required": [
+          "number_id"
+        ],
+        "title": "DefaultNumberIn"
       },
       "DeliveryDetail": {
         "properties": {
@@ -11247,6 +12325,20 @@
         ],
         "title": "OverviewOut"
       },
+      "OwnNumberIn": {
+        "properties": {
+          "e164": {
+            "type": "string",
+            "pattern": "^\\+[1-9]\\d{6,14}$",
+            "title": "E164"
+          }
+        },
+        "type": "object",
+        "required": [
+          "e164"
+        ],
+        "title": "OwnNumberIn"
+      },
       "PasswordChange": {
         "properties": {
           "current_password": {
@@ -11372,9 +12464,22 @@
         "properties": {
           "to_number": {
             "type": "string",
-            "pattern": "^\\+91[6-9]\\d{9}$",
+            "pattern": "^\\+[1-9]\\d{6,14}$",
             "title": "To Number",
-            "description": "Indian mobile in E.164, e.g. +919876543210"
+            "description": "Number in +E.164 form, e.g. +919876543210"
+          },
+          "from_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\+[1-9]\\d{6,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Number",
+            "description": "One of your numbers to call from; default: your default number"
           }
         },
         "type": "object",
@@ -11507,6 +12612,30 @@
               }
             ],
             "title": "Inbound Agent Id"
+          },
+          "trunk_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Trunk Id"
+          },
+          "rent_paid_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rent Paid Until"
           },
           "created_at": {
             "type": "string",
@@ -11657,6 +12786,35 @@
           "interruptions"
         ],
         "title": "PlaygroundMetrics"
+      },
+      "PricesOut": {
+        "properties": {
+          "phone_minute_paise": {
+            "type": "integer",
+            "title": "Phone Minute Paise"
+          },
+          "ai_minute_paise": {
+            "type": "integer",
+            "title": "Ai Minute Paise"
+          },
+          "number_month_paise": {
+            "type": "integer",
+            "title": "Number Month Paise"
+          },
+          "pulse_s": {
+            "type": "integer",
+            "title": "Pulse S"
+          }
+        },
+        "type": "object",
+        "required": [
+          "phone_minute_paise",
+          "ai_minute_paise",
+          "number_month_paise",
+          "pulse_s"
+        ],
+        "title": "PricesOut",
+        "description": "What customers pay, in paise (100 paise = ₹1)."
       },
       "PublicCall": {
         "properties": {
@@ -11843,9 +13001,22 @@
           },
           "to_number": {
             "type": "string",
-            "pattern": "^\\+91[6-9]\\d{9}$",
+            "pattern": "^\\+[1-9]\\d{6,14}$",
             "title": "To Number",
-            "description": "Indian mobile in E.164, e.g. +919876543210"
+            "description": "Number in +E.164 form. Our line calls Indian numbers only (+91 and 10 digits)"
+          },
+          "from_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\+[1-9]\\d{6,14}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Number",
+            "description": "One of your numbers to call from; default: your default number"
           },
           "variables": {
             "additionalProperties": {
@@ -12335,9 +13506,9 @@
             "type": "string",
             "title": "Room Name"
           },
-          "livekit_url": {
+          "media_url": {
             "type": "string",
-            "title": "Livekit Url"
+            "title": "Media Url"
           },
           "token": {
             "type": "string",
@@ -12348,7 +13519,7 @@
         "required": [
           "call_id",
           "room_name",
-          "livekit_url",
+          "media_url",
           "token"
         ],
         "title": "TestCallOut"
@@ -12859,6 +14030,356 @@
           "free_days"
         ],
         "title": "TrialsOverview"
+      },
+      "TrunkCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "host": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]{0,253}[A-Za-z0-9])?$",
+            "title": "Host",
+            "description": "Your provider's SIP server, e.g. sip.exotel.com"
+          },
+          "port": {
+            "type": "integer",
+            "maximum": 65535.0,
+            "minimum": 1.0,
+            "title": "Port",
+            "default": 5060
+          },
+          "transport": {
+            "type": "string",
+            "enum": [
+              "udp",
+              "tcp",
+              "tls"
+            ],
+            "title": "Transport",
+            "default": "udp"
+          },
+          "auth_mode": {
+            "type": "string",
+            "enum": [
+              "password",
+              "ip"
+            ],
+            "title": "Auth Mode",
+            "description": "password: we log in with a username and password. ip: the provider allows our IP",
+            "default": "password"
+          },
+          "username": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Username",
+            "default": ""
+          },
+          "registration": {
+            "type": "boolean",
+            "title": "Registration",
+            "description": "Register with the provider (needed by most for incoming calls)",
+            "default": false
+          },
+          "number_format": {
+            "type": "string",
+            "enum": [
+              "e164",
+              "national",
+              "plain"
+            ],
+            "title": "Number Format",
+            "description": "How the provider wants numbers: +919876543210, 09876543210 or 9876543210",
+            "default": "e164"
+          },
+          "max_channels": {
+            "type": "integer",
+            "maximum": 500.0,
+            "minimum": 1.0,
+            "title": "Max Channels",
+            "description": "Calls your line carries at once",
+            "default": 2
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Password",
+            "default": ""
+          },
+          "numbers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 50,
+            "title": "Numbers",
+            "description": "Your numbers on this line, in +E.164 form",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "host"
+        ],
+        "title": "TrunkCreate"
+      },
+      "TrunkKind": {
+        "type": "string",
+        "enum": [
+          "PLATFORM",
+          "CUSTOMER"
+        ],
+        "title": "TrunkKind"
+      },
+      "TrunkOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/TrunkKind"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TrunkStatus"
+          },
+          "last_error": {
+            "type": "string",
+            "title": "Last Error"
+          },
+          "host": {
+            "type": "string",
+            "title": "Host"
+          },
+          "port": {
+            "type": "integer",
+            "title": "Port"
+          },
+          "transport": {
+            "type": "string",
+            "title": "Transport"
+          },
+          "auth_mode": {
+            "type": "string",
+            "title": "Auth Mode"
+          },
+          "username": {
+            "type": "string",
+            "title": "Username"
+          },
+          "has_password": {
+            "type": "boolean",
+            "title": "Has Password"
+          },
+          "registration": {
+            "type": "boolean",
+            "title": "Registration"
+          },
+          "number_format": {
+            "type": "string",
+            "title": "Number Format"
+          },
+          "max_channels": {
+            "type": "integer",
+            "title": "Max Channels"
+          },
+          "provisioned_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provisioned At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "status",
+          "last_error",
+          "host",
+          "port",
+          "transport",
+          "auth_mode",
+          "username",
+          "has_password",
+          "registration",
+          "number_format",
+          "max_channels",
+          "provisioned_at",
+          "created_at"
+        ],
+        "title": "TrunkOut"
+      },
+      "TrunkStatus": {
+        "type": "string",
+        "enum": [
+          "PENDING",
+          "ACTIVE",
+          "FAILED",
+          "DISABLED"
+        ],
+        "title": "TrunkStatus"
+      },
+      "TrunkUpdate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "host": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]{0,253}[A-Za-z0-9])?$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Host"
+          },
+          "port": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 65535.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Port"
+          },
+          "transport": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "udp",
+                  "tcp",
+                  "tls"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Transport"
+          },
+          "auth_mode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "password",
+                  "ip"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Mode"
+          },
+          "username": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Username"
+          },
+          "password": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Password",
+            "description": "Leave out to keep the current one"
+          },
+          "registration": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Registration"
+          },
+          "number_format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "e164",
+                  "national",
+                  "plain"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Number Format"
+          },
+          "max_channels": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 500.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Channels"
+          }
+        },
+        "type": "object",
+        "title": "TrunkUpdate"
       },
       "TtsConfig": {
         "properties": {

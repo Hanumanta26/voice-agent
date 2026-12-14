@@ -158,11 +158,11 @@ test("starts a browser test call; when it drops, the call is ended and logged", 
   await signIn(context);
   const seen = await mockApi(page, {
     "GET /v1/orgs/:id/agents/:id": agent({ current_version: version({ version: 3 }) }),
-    // An address nothing listens on: the room fails to connect, which ends the call the same way a hang-up does.
+    // An address nothing listens on: the voice runtime cannot be reached, which ends the call like a hang-up does.
     "POST /v1/orgs/:id/agents/:id/test-call": {
       call_id: CALL_ID,
       room_name: "test-room",
-      livekit_url: "ws://127.0.0.1:9",
+      media_url: "ws://127.0.0.1:9/ws",
       token: "e2e-token",
     },
     "POST /v1/orgs/:id/calls/:id/hangup": { ok: true },
@@ -175,7 +175,7 @@ test("starts a browser test call; when it drops, the call is ended and logged", 
   const started = seen.find((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/test-call`));
   expect(started).toBeTruthy();
 
-  // The room cannot connect, so the call drops on its own; the page must still end it on the API and link to its log.
+  // The runtime cannot be reached, so the call drops on its own; the page must still end it on the API and link to its log.
   await expect(page.getByRole("link", { name: "Open the transcript and summary" })).toHaveAttribute(
     "href",
     `/orgs/${ORG_ID}/calls/${CALL_ID}`,

@@ -1,7 +1,6 @@
 "use client";
 import Script from "next/script";
 import { useEffect, useState, type FormEvent } from "react";
-import { LiveKitRoom, RoomAudioRenderer } from "@livekit/components-react";
 import { InCall } from "@/components/agents/test-call";
 import { Button } from "@/components/ui/button";
 import { errorMessage, type Schemas } from "@/lib/api/client";
@@ -37,21 +36,15 @@ export function DemoCall({ options }: { options: Schemas["PublicOptions"] }) {
   }
   if (call)
     return (
-      <LiveKitRoom
-        serverUrl={call.livekit_url}
+      <InCall
+        url={call.media_url}
         token={call.token}
-        connect
-        audio
-        video={false}
-        onDisconnected={() => setCall(undefined)}
-        onError={(e) => {
-          setError(e.message);
+        limit={call.max_duration_s}
+        onEnded={(reason) => {
+          if (reason === "error") setError("The call could not continue.");
           setCall(undefined);
         }}
-      >
-        <RoomAudioRenderer />
-        <InCall limit={call.max_duration_s} />
-      </LiveKitRoom>
+      />
     );
   return (
     <form onSubmit={start} className="space-y-4">
