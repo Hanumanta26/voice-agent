@@ -118,4 +118,5 @@ applies the migrations on a real Postgres and fails if the web client types are 
 - `PLAN.md`: roadmap
 - `backend/docs/api.md`: public API and webhooks for customer developers
 - `backend/docs/runbooks/telephony.md`: our phone switch, the Jio line, customers' own SIP lines, prices
+- `backend/docs/2026-12-14-own-telephony.md`: what changed when LiveKit was removed (summary of 2026-12-14)
 - `backend/docs/adr/`: architecture decisions
