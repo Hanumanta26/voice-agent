@@ -56,8 +56,8 @@ independent audit or a penetration test. Before general availability, have someo
    the platform; the agent's first message must say the call is recorded when recording is on.
 8. **TRAI rules** (DLT registration, DND/NCPR scrubbing against the national registry, consent) are outside the code:
    the platform only enforces calling hours and the org's own do-not-call list.
-9. **Transfers and hang-up were not exercised on a live call.** They use LiveKit's SIP transfer API; test on a real
-   phone before relying on them.
+9. **Transfers and hang-up were not exercised on a live call.** They go through Asterisk (ARI: the transfer leg joins
+   the caller's bridge, hang-up deletes the channels); test on a real phone before relying on them.
 10. **Dependencies were not scanned.** Run `uv run pip-audit` (API and agent) and `npm audit` in CI before launch.
 11. **No secrets scanning, no WAF, no DDoS protection** in front of the API. Caddy terminates TLS; put a CDN or
     firewall in front of the public hostname.
@@ -72,3 +72,13 @@ independent audit or a penetration test. Before general availability, have someo
 - [ ] File upload limits checked behind Caddy (10 MB per knowledge file)
 - [ ] Decision on `db_lookup` (keep, restrict network, or disable)
 - [ ] Data processing terms with each pilot customer, including where recordings and transcripts are stored
+
+## Telephony (2026-12-14)
+
+- ARI can place calls on our line: it listens only on the WireGuard address and needs the `vap` user's password.
+- Browser test calls present a short-lived token signed with `AGENT_SECRET` (audience `vap-media`).
+- Customers' SIP hosts must resolve to public addresses, so nobody can point our switch at our own network. Their
+  passwords are encrypted at rest and never returned by the API.
+- Our line dials Indian numbers only.
+- The office gateway needs hardening first: SSH with a weak password open to the internet, passwordless sudo, and
+  Postgres, Ollama and RDP allowed through its firewall (see `runbooks/telephony.md`).

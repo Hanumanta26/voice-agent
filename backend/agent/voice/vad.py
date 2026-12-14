@@ -63,7 +63,7 @@ class Vad:
         self._min_silence = sample_rate * min_silence_ms // 1000
         self.speaking = False
         self.probability = 0.0
-        self._samples = 0  # samples processed so far
+        self.samples = 0  # samples processed so far
         self._run = 0  # samples in the current run above (or below) the threshold
         self._run_start = 0
 
@@ -79,8 +79,8 @@ class Vad:
         while len(self._pending) >= self._window:
             window, self._pending = self._pending[: self._window], self._pending[self._window :]
             p = self.probability = self._infer(window)
-            start = self._samples
-            self._samples += self._window
+            start = self.samples
+            self.samples += self._window
             if not self.speaking:
                 if p >= self._activation:
                     if self._run == 0:

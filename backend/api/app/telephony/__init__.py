@@ -113,6 +113,6 @@ async def transfer(call: Call, trunk: SipTrunk, to_e164: str) -> None:
             channel_id=transfer_channel(call.id),
             app=s.ari_app,
             app_args=f"transfer,{call.id}",
-            caller_id=call.from_number if call.direction == CallDirection.OUTBOUND else (call.to_number or ""),
+            caller_id=(call.from_number if call.direction == CallDirection.OUTBOUND else call.to_number) or "",
             timeout_s=s.sip_ring_timeout_s,
         )

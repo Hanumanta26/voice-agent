@@ -1,14 +1,15 @@
 # Voice Agent Platform
 
 Multi-tenant platform for AI phone agents (sales, support, reminders, booking, screening).
-Next.js console + FastAPI backend + LiveKit voice runtime + our Jio SIP trunk.
+Next.js console + FastAPI backend + our own voice runtime + our own phone switch (Asterisk) on our Jio SIP trunk.
 
 The full plan and roadmap is in [PLAN.md](PLAN.md). **Current state: Phase 5 (hardening) done.**
 
 ## What works
 
 - **Foundation:** JWT login, organizations, six org roles, API keys, audit log, org switcher.
-- **Calls:** browser test calls and real outbound/inbound phone calls through LiveKit and the Jio SIP trunk.
+- **Calls:** browser test calls (WebSocket audio) and outbound/inbound phone calls through Asterisk: on our Jio line
+  (paid per minute from a prepaid balance) or on a customer's own SIP line.
 - **Agents:** prompt and flow modes, templates, versions with rollback, tools, knowledge base (RAG).
 - **Campaigns:** CSV contacts, calling hours, retries, DND, pause/resume, dialer.
 - **After the call:** post-call analysis, call analytics, signed webhooks, public calls API, usage page.
@@ -24,17 +25,18 @@ backend/            Everything server-side, configured by the repo-root .env
     app/models/     SQLAlchemy tables          app/schemas/  Pydantic requests/responses
     app/services/   business logic             app/prompts/  LLM prompts, agent templates
     app/utils/      helpers                    app/workers/  background jobs
-  agent/            LiveKit Agents voice runtime
+    app/telephony/  call control on Asterisk (ARI client, call controller, customers' SIP lines)
+  agent/            voice runtime: AudioSocket (phone) and WebSocket (browser) audio, STT -> LLM -> TTS
   docs/             API guide, runbooks, security review, architecture decisions (adr/)
   scripts/          loadtest.py
 frontend/           Next.js 16 console, configured by frontend/.env.local
-infra/              docker-compose.yml, Caddy example
+infra/              docker-compose.yml, Caddy example, asterisk/ (phone switch config)
 ```
 
 ## Run with Docker
 
 ```bash
-cp .env.example .env            # set POSTGRES_PASSWORD, JWT_SECRET, LIVEKIT_*, AGENT_SECRET and provider keys
+cp .env.example .env            # set POSTGRES_PASSWORD, JWT_SECRET, AGENT_SECRET, ARI_*, MEDIA_* and provider keys
 docker compose -f infra/docker-compose.yml --env-file .env up -d --build
 docker compose -f infra/docker-compose.yml --env-file .env exec api \
   python -m app.cli create-admin --email you@company.com --password 'a-long-password'
@@ -64,11 +66,14 @@ uv run uvicorn app.main:app --reload --port 8100
 cd backend/api
 uv run python -m app.workers
 
-# Voice: LiveKit server (ws://localhost:7880) + agent runtime
-docker compose -f infra/docker-compose.yml --env-file .env up -d livekit
+# Voice runtime (browser calls on ws://localhost:8765/ws, phone audio from Asterisk on :9092)
 cd backend/agent
 uv sync
-uv run python -m livekit.agents start main.py --log-format colored
+uv run python main.py
+
+# Call controller (only with an Asterisk to talk to: ARI_URL / ARI_USER / ARI_PASSWORD)
+cd backend/api
+uv run python -m app.telephony
 
 # Web  (http://localhost:3000)
 cd frontend
@@ -112,5 +117,5 @@ applies the migrations on a real Postgres and fails if the web client types are 
 
 - `PLAN.md`: roadmap
 - `backend/docs/api.md`: public API and webhooks for customer developers
-- `backend/docs/runbooks/inbound-calls.md`: wiring inbound calls through the office gateway
+- `backend/docs/runbooks/telephony.md`: our phone switch, the Jio line, customers' own SIP lines, prices
 - `backend/docs/adr/`: architecture decisions

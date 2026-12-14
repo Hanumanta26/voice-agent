@@ -1,0 +1,27 @@
+# WireGuard between the office Asterisk (10.20.0.1) and the platform server (10.20.0.2).
+# Over it: ARI (platform -> Asterisk :8088) and call audio (Asterisk -> platform :9092, AudioSocket).
+#   wg genkey | tee private.key | wg pubkey > public.key     (on each side)
+#   sudo cp wg0.conf /etc/wireguard/ && sudo systemctl enable --now wg-quick@wg0
+
+# --- on the office gateway --------------------------------------------------------------------------------------------
+[Interface]
+Address = 10.20.0.1/24
+PrivateKey = <gateway private key>
+ListenPort = 51820
+
+[Peer]
+# the platform server
+PublicKey = <server public key>
+AllowedIPs = 10.20.0.2/32
+Endpoint = <server public IP>:51820
+PersistentKeepalive = 25
+
+# --- on the platform server (its own /etc/wireguard/wg0.conf) ---------------------------------------------------------
+# [Interface]
+# Address = 10.20.0.2/24
+# PrivateKey = <server private key>
+# ListenPort = 51820
+#
+# [Peer]
+# PublicKey = <gateway public key>
+# AllowedIPs = 10.20.0.1/32

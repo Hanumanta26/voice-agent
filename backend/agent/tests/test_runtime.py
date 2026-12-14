@@ -71,8 +71,9 @@ async def test_providers_build(monkeypatch: pytest.MonkeyPatch) -> None:
     assert isinstance(llm, ChatLLM) and llm._extra == {"reasoning_effort": "low"}
     tts = build_tts(cfg, 8000)
     assert isinstance(tts, CartesiaTts)
-    assert tts._body["voice"] == {"mode": "id", "id": "voice-123"}
-    assert tts._body["output_format"]["sample_rate"] == 8000
+    body: dict = dict(tts._body)
+    assert body["voice"] == {"mode": "id", "id": "voice-123"}
+    assert body["output_format"]["sample_rate"] == 8000
     await llm.aclose()
     await tts.aclose()
 

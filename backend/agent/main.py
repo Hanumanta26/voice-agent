@@ -10,7 +10,9 @@ import json
 import logging
 import signal
 import uuid
+from collections.abc import Coroutine
 from http import HTTPStatus
+from typing import Any
 
 import jwt
 from dotenv import load_dotenv
@@ -44,8 +46,8 @@ class Runtime:
     def _full(self) -> bool:
         return len(self.active) >= self.settings.max_calls
 
-    def _track(self, coro: object) -> asyncio.Task[None]:
-        task = asyncio.create_task(coro)  # type: ignore[arg-type]
+    def _track(self, coro: Coroutine[Any, Any, None]) -> asyncio.Task[None]:
+        task: asyncio.Task[None] = asyncio.create_task(coro)
         self.active.add(task)
         task.add_done_callback(self.active.discard)
         return task

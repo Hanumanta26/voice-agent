@@ -126,6 +126,8 @@ class Conversation:
         self._pending: list[str] = []  # final transcript pieces of the caller's current turn
         self._interim = ""
         self._last_speech_end: float | None = None
+        # Our VAD heard the caller stop and we asked STT to finalize: end the turn as soon as the final text is in.
+        self._finalizing = False
         self._tasks: list[asyncio.Task[Any]] = []
         self._interrupt_check: asyncio.Task[None] | None = None
         self.state = ""
@@ -170,12 +172,17 @@ class Conversation:
 
     async def _listen(self) -> None:
         async for frame in self.transport.frames():
-            for event in self.vad.push(frame):
+            events = self.vad.push(frame)
+            await self.stt.send(frame)
+            for event in events:
                 if event.kind == "start":
+                    self._finalizing = False
                     self._on_speech_start()
                 else:
-                    self._last_speech_end = time.monotonic()
-            await self.stt.send(frame)
+                    # When the caller actually went quiet (the VAD needs a stretch of silence to be sure).
+                    silent_for = (self.vad.samples - event.at_sample) / self.vad.sample_rate
+                    self._last_speech_end = time.monotonic() - silent_for
+                    await self._on_speech_end()
 
     def _on_speech_start(self) -> None:
         if self._interrupt_check is not None:
@@ -188,6 +195,13 @@ class Conversation:
 
         self._interrupt_check = asyncio.create_task(check())
 
+    async def _on_speech_end(self) -> None:
+        if self._pending and not self._interim:
+            await self._end_of_turn()  # every word is already final
+        else:
+            self._finalizing = True
+            await self.stt.finalize()
+
     async def on_transcript(self, t: Transcript) -> None:
         if t.text and not t.is_final:
             self._interim = t.text
@@ -199,7 +213,7 @@ class Conversation:
             self._interim = ""
             if len(" ".join(self._pending).split()) >= INTERRUPT_WORDS:
                 self.interrupt()
-        if t.speech_final and self._pending:
+        if self._pending and (t.speech_final or (self._finalizing and not self.vad.speaking)):
             await self._end_of_turn()
 
     async def on_utterance_end(self) -> None:
@@ -229,6 +243,7 @@ class Conversation:
     async def _end_of_turn(self) -> None:
         text = " ".join(self._pending).strip()
         self._pending = []
+        self._finalizing = False
         if not text:
             return
         now = time.monotonic()

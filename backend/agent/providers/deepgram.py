@@ -79,6 +79,14 @@ class DeepgramStt:
         except websockets.ConnectionClosed:
             logger.warning("Deepgram connection closed while sending audio")
 
+    async def finalize(self) -> None:
+        """Ask for the final transcript of what was said so far now, instead of waiting for Deepgram's own pause
+        detection. Used when our VAD hears the caller stop: it saves a few hundred milliseconds per turn."""
+        if self._ws is None or self._closing:
+            return
+        with contextlib.suppress(websockets.ConnectionClosed):
+            await self._ws.send(json.dumps({"type": "Finalize"}))
+
     async def _keepalive(self) -> None:
         while self._ws is not None and not self._closing:
             await asyncio.sleep(1.0)

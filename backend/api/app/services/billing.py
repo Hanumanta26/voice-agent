@@ -42,15 +42,16 @@ async def rates(session: AsyncSession) -> Rates:
     s = get_settings()
     card = await session.get(RateCard, 1)
 
-    def pick(value: int | None, default: int) -> int:
-        return default if value is None else value
+    def pick(field: str, default: int) -> int:
+        value = getattr(card, field) if card is not None else None
+        return default if value is None else int(value)
 
     return Rates(
-        phone_minute_paise=pick(card and card.phone_minute_paise, s.price_phone_minute_paise),
-        ai_minute_paise=pick(card and card.ai_minute_paise, s.price_ai_minute_paise),
-        number_month_paise=pick(card and card.number_month_paise, s.price_number_month_paise),
-        pulse_s=pick(card and card.pulse_s, s.billing_pulse_s),
-        carrier_minute_paise=pick(card and card.carrier_minute_paise, s.carrier_minute_paise),
+        phone_minute_paise=pick("phone_minute_paise", s.price_phone_minute_paise),
+        ai_minute_paise=pick("ai_minute_paise", s.price_ai_minute_paise),
+        number_month_paise=pick("number_month_paise", s.price_number_month_paise),
+        pulse_s=pick("pulse_s", s.billing_pulse_s),
+        carrier_minute_paise=pick("carrier_minute_paise", s.carrier_minute_paise),
     )
 
 
