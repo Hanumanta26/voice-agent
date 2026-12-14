@@ -1,9 +1,10 @@
-from typing import Any
-
-from livekit.agents import Agent
+from typing import TYPE_CHECKING
 
 from runtime.config import AgentRuntimeConfig
 from tools import extra_instructions
+
+if TYPE_CHECKING:
+    from voice.conversation import Conversation, Tool
 
 # Added to every prompt: the customer writes the business behaviour, we add what a phone voice needs.
 VOICE_RULES = """
@@ -57,19 +58,25 @@ def opening(cfg: AgentRuntimeConfig) -> tuple[str, str] | None:
     return None
 
 
-class PromptAgent(Agent):
+class PromptAgent:
     """Prompt mode: the customer's prompt drives the whole conversation."""
 
-    def __init__(self, cfg: AgentRuntimeConfig, tools: list[Any] | None = None) -> None:
-        super().__init__(instructions=instructions_for(cfg), tools=tools or [])
+    def __init__(self, cfg: AgentRuntimeConfig, tools: "list[Tool] | None" = None) -> None:
+        self.instructions = instructions_for(cfg)
+        self.tools = tools or []
         self._opening = opening(cfg)
+        # A verification code is read out to the end, even if the person says "hello" over it.
+        self._interruptible = not cfg.announce_only
 
-    async def on_enter(self) -> None:
+    async def on_enter(self, conv: "Conversation") -> None:
         if self._opening is None:
             return
         kind, text = self._opening
         if kind == "say":
             # Spoken word for word, so the opening line is exactly what the customer wrote.
-            self.session.say(text)
+            conv.say(text, allow_interruptions=self._interruptible)
         else:
-            self.session.generate_reply(instructions=text)
+            conv.generate_reply(instructions=text, allow_interruptions=self._interruptible)
+
+    async def on_user_turn(self, conv: "Conversation", text: str) -> bool:
+        return False

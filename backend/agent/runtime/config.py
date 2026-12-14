@@ -17,14 +17,21 @@ ENV_FILE = _repo_env_file()
 
 
 class Settings(BaseSettings):
-    """Runtime settings. LIVEKIT_URL / LIVEKIT_API_KEY / LIVEKIT_API_SECRET are read by LiveKit itself."""
+    """Runtime settings. Provider keys (DEEPGRAM_API_KEY, GROQ_API_KEY, ...) are read from the environment."""
 
     model_config = SettingsConfigDict(env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore")
 
     api_url: str = "http://localhost:8100"
+    # Shared with the API: authenticates our calls to /v1/internal and checks browsers' call tokens.
     agent_secret: str = ""
-    # Must match LIVEKIT_AGENT_NAME on the API: rooms dispatch this agent by name.
-    agent_name: str = "vap-agent"
+    # Asterisk connects here with each answered phone call (AudioSocket). Reach it only over the private tunnel.
+    audiosocket_host: str = "0.0.0.0"
+    audiosocket_port: int = 9092
+    # Browsers connect here for test calls (WebSocket at /ws). Put it behind TLS (wss://) in production.
+    media_ws_host: str = "0.0.0.0"
+    media_ws_port: int = 8765
+    # Calls this process takes at once; more are refused (Asterisk hangs up, the browser sees an error).
+    max_calls: int = 20
 
 
 @lru_cache
@@ -56,8 +63,6 @@ class AgentRuntimeConfig(BaseModel):
     direction: str
     to_number: str | None = None
     from_number: str | None = None
-    sip_trunk_id: str | None = None
-    ring_timeout_s: int = 40
     max_call_s: int = 1200
     mode: str
     prompt: str

@@ -50,3 +50,11 @@ async def post_event(call_id: uuid.UUID, body: CallEventIn, session: SessionDep)
 async def transfer(call_id: uuid.UUID, body: TransferIn, session: SessionDep) -> None:
     """The agent hands the caller to a person. Returns once the person's phone is ringing."""
     await service.transfer_call(session, await service.get_call_any_org(session, call_id), body.to_number)
+
+
+@router.get("/{call_id}/status")
+async def call_status(call_id: uuid.UUID, session: SessionDep) -> dict[str, str]:
+    """The runtime polls this during a call: once the platform has ended the call (hang-up from the console, time
+    limit, balance), the runtime stops talking."""
+    call = await service.get_call_any_org(session, call_id)
+    return {"status": call.status.value}
