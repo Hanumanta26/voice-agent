@@ -16,11 +16,18 @@ Push-Location "$root\backend\api"
 uv run alembic upgrade head
 Pop-Location
 
-# 0.0.0.0: the office server reaches the API over the LAN to report phone calls.
-Start-Part "VAP api :8001"      "backend\api"   "uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8001"
+Start-Part "VAP api :8001"      "backend\api"   "uv run uvicorn app.main:app --reload --port 8001"
 Start-Part "VAP jobs"           "backend\api"   "uv run python -m app.workers"
 Start-Part "VAP voice runtime"  "backend\agent" "uv run python main.py"
 Start-Part "VAP web :3000"      "frontend"      "npm run dev"
 
+# The tunnel to the office server: phone calls there reach this laptop's API through it (server side:
+# 127.0.0.1:18001). The key ~/.ssh/vap_edge may only open this tunnel. Reconnects by itself if it drops.
+$tunnel = "while (`$true) { ssh -i `"`$HOME\.ssh\vap_edge`" -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 " +
+          "-o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -R 127.0.0.1:18001:127.0.0.1:8001 wow@192.168.1.9; " +
+          "Write-Host 'Tunnel closed, reconnecting in 5 s...'; Start-Sleep 5 }"
+Start-Part "VAP tunnel to office server" "." $tunnel
+
 Write-Host "Started. Console: http://localhost:3000   API docs: http://localhost:8001/docs"
+Write-Host "Keep the 'VAP tunnel' window open: phone calls need it."
 Write-Host "Do NOT run 'python -m app.telephony' here: the call controller runs on the office server."
