@@ -30,6 +30,10 @@ logger = logging.getLogger("vap.transport")
 # AudioSocket message kinds (https://docs.asterisk.org/Configuration/Channel-Drivers/AudioSocket/).
 KIND_HANGUP, KIND_UUID, KIND_AUDIO, KIND_ERROR = 0x00, 0x01, 0x10, 0xFF
 
+# Each burst of speech starts this far ahead of real time. The far end (Asterisk's bridge, the browser's player)
+# buffers it, so a timer that fires a few milliseconds late never leaves a gap in the agent's voice.
+LEAD_S = 0.06
+
 
 class Transport:
     """Audio in and out of one call, with real-time paced playout."""
@@ -95,7 +99,7 @@ class Transport:
                 if not self._out:
                     self._idle.set()
                     await asyncio.sleep(FRAME_MS / 1000)
-                    next_at = time.monotonic()
+                    next_at = time.monotonic() - LEAD_S
                     continue
                 frame = bytes(self._out[: self._frame])
                 del self._out[: self._frame]
@@ -107,8 +111,8 @@ class Transport:
                 delay = next_at - time.monotonic()
                 if delay > 0:
                     await asyncio.sleep(delay)
-                elif delay < -0.2:  # fell behind (a slow send): don't burst to catch up
-                    next_at = time.monotonic()
+                elif delay < -0.2:  # fell far behind (a slow send): restart the clock instead of bursting
+                    next_at = time.monotonic() - LEAD_S
         except (ConnectionError, ConnectionClosed, OSError):
             await self.close("disconnected")
 

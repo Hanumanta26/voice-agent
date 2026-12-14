@@ -48,15 +48,25 @@ class Capture extends AudioWorkletProcessor {
     return true;
   }
 }
+// After running dry, wait for this much audio before playing again: a late packet then costs one short pause
+// instead of a stutter on every frame.
+const PREBUFFER = RATE * 0.06;
 class Playback extends AudioWorkletProcessor {
-  constructor() { super(); this.queue = []; this.head = null; this.at = 0; this.level = 0; this.ticks = 0;
-    this.port.onmessage = (e) => { if (e.data === "clear") { this.queue = []; this.head = null; } else this.queue.push(new Int16Array(e.data)); }; }
+  constructor() { super(); this.queue = []; this.queued = 0; this.head = null; this.at = 0; this.level = 0; this.ticks = 0; this.waiting = true;
+    this.port.onmessage = (e) => {
+      if (e.data === "clear") { this.queue = []; this.queued = 0; this.head = null; this.waiting = true; return; }
+      const chunk = new Int16Array(e.data); this.queue.push(chunk); this.queued += chunk.length;
+      if (this.waiting && this.queued >= PREBUFFER) this.waiting = false;
+    }; }
   process(_, outputs) {
     const out = outputs[0][0];
     const step = RATE / sampleRate;
     let sum = 0;
     for (let k = 0; k < out.length; k++) {
-      if (!this.head || this.at >= this.head.length) { this.head = this.queue.shift() || null; this.at = 0; }
+      if (!this.head || this.at >= this.head.length) {
+        this.head = this.waiting ? null : this.queue.shift() || null; this.at = 0;
+        if (this.head) this.queued -= this.head.length; else this.waiting = true;
+      }
       if (!this.head) { out[k] = 0; continue; }
       const s = this.head[Math.floor(this.at)] / 0x8000;
       out[k] = s; sum += s * s; this.at += step;

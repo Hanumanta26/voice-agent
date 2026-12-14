@@ -9,6 +9,7 @@ import contextlib
 import json
 import logging
 import signal
+import sys
 import uuid
 from collections.abc import Coroutine
 from http import HTTPStatus
@@ -125,8 +126,18 @@ class Runtime:
                 await asyncio.gather(*self.active, return_exceptions=True)
 
 
+def fine_timers() -> None:
+    """Windows wakes sleeping tasks only every ~15.6 ms by default, so 20 ms audio frames went out every 30 ms on
+    average, in bursts. Ask for 1 ms timer resolution (Linux needs nothing)."""
+    if sys.platform == "win32":
+        import ctypes
+
+        ctypes.windll.winmm.timeBeginPeriod(1)  # type: ignore[attr-defined]
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    fine_timers()
     with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(Runtime().serve())
 
