@@ -452,6 +452,10 @@ async def record_event(session: AsyncSession, call: Call, event: CallEventIn) ->
         # The code is the whole conversation: keep it out of the call log.
         await session.commit()
         return call
+    if event.type in ("ringing", "answered", "ended", "error") and call.status in FINAL_STATUSES:
+        # The phone switch and the runtime both report the end; the first one closed the call.
+        await session.commit()
+        return call
     session.add(CallEvent(call_id=call.id, org_id=call.org_id, type=event.type, payload=event.payload, at=at))
 
     if event.type == "ringing" and call.status == CallStatus.QUEUED:
@@ -465,6 +469,13 @@ async def record_event(session: AsyncSession, call: Call, event: CallEventIn) ->
     elif event.type == "metrics":
         await session.flush()
         await _store_metrics(session, call, event.payload)
+    elif event.type == "transcript" and call.status in FINAL_STATUSES and call.analyzed_at is None:
+        # The last line of a call can arrive just after its end (the agent was cut off mid-sentence): keep the saved
+        # transcript complete until the post-call analysis has read it.
+        await session.flush()
+        result = await session.scalar(select(CallResult).where(CallResult.call_id == call.id))
+        if result is not None:
+            result.transcript = transcript_from_events(await _events(session, call.id))
 
     await session.commit()
     return call

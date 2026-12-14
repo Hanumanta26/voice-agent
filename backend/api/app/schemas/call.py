@@ -115,6 +115,23 @@ class AgentRuntimeConfig(BaseModel):
     announce_only: bool = False
 
 
+class InboundCallIn(BaseModel):
+    """The call controller: someone dialled one of our numbers or an org's own (Asterisk channel `channel_id`)."""
+
+    channel_id: str = Field(min_length=1, max_length=120)
+    dialled: str = Field(min_length=1, max_length=40)
+    caller: str = Field(default="", max_length=40)
+
+
+class ControllerCall(BaseModel):
+    """What the call controller needs to know about a call to manage its legs."""
+
+    call_id: uuid.UUID
+    phone_channel: str  # the phone leg's Asterisk channel id
+    answered: bool
+    ended: bool
+
+
 class TransferIn(BaseModel):
     """Sent by the agent runtime when the agent hands the caller to a person."""
 

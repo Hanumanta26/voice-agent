@@ -1,9 +1,13 @@
-"""The call controller: follows Asterisk's events and drives each phone call. Run one: `python -m app.telephony`.
+"""The call controller: follows Asterisk's events and drives each phone call. Run one per Asterisk:
+`python -m app.telephony`.
+
+It runs next to Asterisk (on the server that holds the phone lines) and needs no database: it reports to the
+platform API over HTTP (/v1/internal/telephony and /v1/internal/calls, with AGENT_SECRET), like the voice runtime.
 
     outbound  API rings the number (app.telephony.place_call) -> Ringing -> answered (StasisStart "outbound,<id>")
-              -> we bridge the phone with a media leg to our voice runtime -> ... -> a leg hangs up -> we end the rest.
+              -> we bridge the phone with a media leg to the voice runtime -> ... -> a leg hangs up -> we end the rest.
     inbound   a caller dials one of our numbers -> Asterisk sends it here (StasisStart "inbound,<dialled number>")
-              -> we create the call for the org that owns the number, answer, and bridge it with the runtime.
+              -> the API creates the call for the org that owns the number; we answer and bridge it to the runtime.
     transfer  the agent asks for a person -> API rings them (StasisStart "transfer,<id>") -> they join the caller's
               bridge and the agent's media leg is dropped.
 
@@ -12,20 +16,13 @@ restart it carries on with calls already in progress.
 """
 
 import asyncio
-import contextlib
 import logging
 import uuid
 from typing import Any
 
-from fastapi import HTTPException
-from sqlalchemy import select
+import httpx
 
 from app.core.config import get_settings
-from app.core.db import get_sessionmaker
-from app.core.redis import get_redis
-from app.models.call import FINAL_STATUSES, Call
-from app.schemas.call import CallEventIn
-from app.services import calls
 from app.telephony import bridge_id, call_id_of, media_channel, transfer_channel
 from app.telephony.ari import Ari, AriError, events
 
@@ -46,9 +43,50 @@ def classify(cause: int | None) -> str:
     return "dial_failed"
 
 
+class Platform:
+    """The platform API, as the controller sees it."""
+
+    def __init__(self, client: httpx.AsyncClient | None = None) -> None:
+        s = get_settings()
+        self._client = client or httpx.AsyncClient(
+            base_url=s.platform_api_url.rstrip("/"),
+            headers={"X-Agent-Secret": s.agent_secret},
+            timeout=httpx.Timeout(10.0),
+        )
+
+    async def call(self, call_id: uuid.UUID) -> dict[str, Any] | None:
+        r = await self._client.get(f"/v1/internal/telephony/calls/{call_id}")
+        return None if r.status_code == 404 else r.raise_for_status().json()
+
+    async def call_on_channel(self, channel_id: str) -> dict[str, Any] | None:
+        r = await self._client.get(f"/v1/internal/telephony/channels/{channel_id}")
+        return None if r.status_code == 404 else r.raise_for_status().json()
+
+    async def inbound(self, channel_id: str, dialled: str, caller: str) -> tuple[dict[str, Any] | None, int, str]:
+        r = await self._client.post(
+            "/v1/internal/telephony/inbound", json={"channel_id": channel_id, "dialled": dialled, "caller": caller}
+        )
+        if r.status_code >= 400:
+            return None, r.status_code, r.text[:200]
+        return r.json(), r.status_code, ""
+
+    async def record(self, call_id: uuid.UUID | str, kind: str, payload: dict[str, Any]) -> None:
+        r = await self._client.post(f"/v1/internal/calls/{call_id}/events", json={"type": kind, "payload": payload})
+        if r.status_code not in (204, 404):
+            r.raise_for_status()
+
+    async def heartbeat(self) -> None:
+        r = await self._client.post("/v1/internal/telephony/heartbeat")
+        r.raise_for_status()
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+
 class Controller:
-    def __init__(self) -> None:
+    def __init__(self, platform: Platform | None = None) -> None:
         self.settings = get_settings()
+        self.platform = platform or Platform()
         # Calls whose agent left on purpose for a transfer: their media leg ending must not end the call.
         self._transferring: set[uuid.UUID] = set()
         self._tasks: set[asyncio.Task[None]] = set()
@@ -72,6 +110,7 @@ class Controller:
                 delay = min(delay * 2, 30.0)
         finally:
             heartbeat.cancel()
+            await self.platform.aclose()
 
     def _spawn(self, event: dict[str, Any]) -> None:
         task = asyncio.create_task(self._handle_safely(event))
@@ -85,12 +124,12 @@ class Controller:
             logger.exception("handling %s for %s failed", event.get("type"), (event.get("channel") or {}).get("id"))
 
     async def _heartbeat(self) -> None:
-        import time
-
-        redis = get_redis()
-        while redis is not None:
-            with contextlib.suppress(Exception):
-                await redis.set(HEARTBEAT_KEY, str(time.time()), ex=120)
+        """Tell the platform we are alive (System health shows it), through the API: we need no Redis here."""
+        while True:
+            try:
+                await self.platform.heartbeat()
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("cannot reach the platform API: %s", exc)
             await asyncio.sleep(30)
 
     # --- events -------------------------------------------------------------------------------------------------
@@ -111,28 +150,27 @@ class Controller:
                 caller = (channel.get("caller") or {}).get("number", "")
                 await self.on_inbound(channel_id, args[1] if len(args) > 1 else "", caller)
         elif kind == "ChannelStateChange" and channel.get("state") == "Ringing":
-            await self._record_for_channel(channel_id, "ringing", {})
+            call = await self.platform.call_on_channel(channel_id)
+            if call is not None:
+                await self.platform.record(call["call_id"], "ringing", {})
         elif kind == "ChannelDestroyed":
             await self.on_destroyed(channel_id, event.get("cause"), str(event.get("cause_txt", "")))
 
     async def on_answered(self, call_id: uuid.UUID, phone: str) -> None:
         if not await self._connect_media(call_id, phone):
             return
-        await self._record(call_id, "answered", {})
+        await self.platform.record(call_id, "answered", {})
 
     async def on_inbound(self, channel_id: str, dialled: str, caller: str) -> None:
-        async with get_sessionmaker()() as session:
-            try:
-                call = await calls.start_inbound_call(session, channel_id, dialled, caller)
-            except HTTPException as exc:
-                logger.info("inbound call to %s from %s rejected: %s", dialled, caller, exc.detail)
-                async with Ari() as ari:
-                    await ari.hangup(channel_id, "busy" if exc.status_code == 429 else "congestion")
-                return
-            call_id = call.id
+        call, status, detail = await self.platform.inbound(channel_id, dialled, caller)
+        if call is None:
+            logger.info("inbound call to %s from %s rejected (%s): %s", dialled, caller, status, detail)
+            async with Ari() as ari:
+                await ari.hangup(channel_id, "busy" if status == 429 else "congestion")
+            return
         async with Ari() as ari:
             await ari.answer(channel_id)
-        await self.on_answered(call_id, channel_id)
+        await self.on_answered(uuid.UUID(call["call_id"]), channel_id)
 
     async def on_transfer_answered(self, call_id: uuid.UUID, leg: str) -> None:
         self._transferring.add(call_id)
@@ -145,19 +183,19 @@ class Controller:
                 await ari.hangup(leg)
                 return
             await ari.hangup(media_channel(call_id))
-        await self._record(call_id, "transfer", {"ok": True})
+        await self.platform.record(call_id, "transfer", {"ok": True})
 
     async def on_destroyed(self, channel_id: str, cause: int | None, cause_txt: str) -> None:
         if channel_id.startswith("vapm-"):
             call_id = call_id_of(channel_id)
             if call_id is None or call_id in self._transferring:
                 return
-            # The agent hung up (or the runtime went away): end the phone leg too.
-            call = await self._call(call_id)
+            # The runtime's audio stopped. It records its own reason first (agent hung up, time limit...); if it
+            # could not (it crashed, the network dropped), this one closes the call.
+            call = await self.platform.call(call_id)
             if call is not None:
-                # Record first: ending the phone leg fires its own event, which must find the call already closed.
-                await self._record(call_id, "ended", {"reason": "agent_hangup"})
-                await self._end_legs(call)
+                await self.platform.record(call_id, "ended", {"reason": "media_closed"})
+                await self._end_legs(call_id, call["phone_channel"])
             return
         if channel_id.startswith("vapt-"):
             call_id = call_id_of(channel_id)
@@ -165,22 +203,23 @@ class Controller:
                 return
             if call_id in self._transferring:
                 # The person the call was transferred to hung up: end the call.
-                call = await self._call(call_id)
+                call = await self.platform.call(call_id)
                 if call is not None:
-                    await self._end_legs(call)
+                    await self._end_legs(call_id, call["phone_channel"])
             else:
-                await self._record(call_id, "transfer", {"ok": False, "cause": cause, "detail": cause_txt})
+                await self.platform.record(call_id, "transfer", {"ok": False, "cause": cause, "detail": cause_txt})
             return
-        call = await self._call_by_channel(channel_id)
+        call = await self.platform.call_on_channel(channel_id)
         if call is None:
             return
-        self._transferring.discard(call.id)
-        if call.started_at is None:
+        call_id = uuid.UUID(call["call_id"])
+        self._transferring.discard(call_id)
+        if not call["answered"]:
             reason = classify(cause)
-            await self._record(call.id, "ended", {"reason": reason, "sip_cause": cause, "detail": cause_txt})
+            await self.platform.record(call_id, "ended", {"reason": reason, "sip_cause": cause, "detail": cause_txt})
         else:
-            await self._record(call.id, "ended", {"reason": "user_hangup", "sip_cause": cause})
-        await self._end_legs(call)
+            await self.platform.record(call_id, "ended", {"reason": "user_hangup", "sip_cause": cause})
+        await self._end_legs(call_id, channel_id)
 
     # --- helpers ------------------------------------------------------------------------------------------------
 
@@ -199,45 +238,27 @@ class Controller:
                 await ari.add_to_bridge(bridge, phone, media_channel(call_id))
             except AriError as exc:
                 logger.error("call %s: could not connect the voice runtime: %s", call_id, exc)
+                await self.platform.record(call_id, "error", {"message": "the voice runtime could not be reached"})
                 await ari.hangup(phone)
                 await ari.hangup(media_channel(call_id))
                 await ari.destroy_bridge(bridge)
-                await self._record(call_id, "error", {"message": "the voice runtime could not be reached"})
                 return False
         return True
 
-    async def _end_legs(self, call: Call) -> None:
+    async def _end_legs(self, call_id: uuid.UUID, phone: str) -> None:
         async with Ari() as ari:
-            for leg in (call.room_name, media_channel(call.id), transfer_channel(call.id)):
+            for leg in (phone, media_channel(call_id), transfer_channel(call_id)):
                 await ari.hangup(leg)
-            await ari.destroy_bridge(bridge_id(call.id))
-
-    async def _call(self, call_id: uuid.UUID) -> Call | None:
-        async with get_sessionmaker()() as session:
-            return await session.get(Call, call_id)
-
-    async def _call_by_channel(self, channel_id: str) -> Call | None:
-        """The call whose phone leg this is (outbound: vap-<id>; inbound: the id Asterisk gave the channel)."""
-        async with get_sessionmaker()() as session:
-            return await session.scalar(select(Call).where(Call.room_name == channel_id))
-
-    async def _record_for_channel(self, channel_id: str, kind: str, payload: dict[str, Any]) -> None:
-        call = await self._call_by_channel(channel_id)
-        if call is not None:
-            await self._record(call.id, kind, payload)
-
-    async def _record(self, call_id: uuid.UUID, kind: str, payload: dict[str, Any]) -> None:
-        async with get_sessionmaker()() as session:
-            call = await session.get(Call, call_id)
-            if call is None or (call.status in FINAL_STATUSES and kind != "transfer"):
-                return
-            await calls.record_event(session, call, CallEventIn(type=kind, payload=payload))
+            await ari.destroy_bridge(bridge_id(call_id))
 
 
 async def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     from app.telephony.ari import ari_configured
 
+    s = get_settings()
     if not ari_configured():
         raise SystemExit("Set ARI_URL, ARI_USER and ARI_PASSWORD to run the call controller")
+    if not s.agent_secret or not s.media_audiosocket_addr:
+        raise SystemExit("Set AGENT_SECRET, PLATFORM_API_URL and MEDIA_AUDIOSOCKET_ADDR to run the call controller")
     await Controller().run_forever()

@@ -2,12 +2,16 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 
 from app.api.deps import SessionDep, require_agent_secret
+from app.models.call import FINAL_STATUSES, Call
 from app.schemas.call import (
     AgentRuntimeConfig,
     CallEventIn,
+    ControllerCall,
+    InboundCallIn,
     KnowledgeQuery,
     ToolCallIn,
     ToolResult,
@@ -58,3 +62,56 @@ async def call_status(call_id: uuid.UUID, session: SessionDep) -> dict[str, str]
     limit, balance), the runtime stops talking."""
     call = await service.get_call_any_org(session, call_id)
     return {"status": call.status.value}
+
+
+# --- the call controller (python -m app.telephony): follows Asterisk and reports what happens to each call -------
+
+telephony_router = APIRouter(
+    prefix="/internal/telephony",
+    tags=["internal"],
+    dependencies=[Depends(require_agent_secret)],
+    include_in_schema=False,
+)
+
+
+def _controller_view(call: Call) -> ControllerCall:
+    return ControllerCall(
+        call_id=call.id,
+        phone_channel=call.room_name,
+        answered=call.started_at is not None,
+        ended=call.status in FINAL_STATUSES,
+    )
+
+
+@telephony_router.post("/inbound", response_model=ControllerCall)
+async def inbound(body: InboundCallIn, session: SessionDep) -> ControllerCall:
+    """A call came in: create it for the org that owns the number (4xx: nobody answers it, hang up)."""
+    call = await service.start_inbound_call(session, body.channel_id, body.dialled, body.caller)
+    return _controller_view(call)
+
+
+@telephony_router.get("/calls/{call_id}", response_model=ControllerCall)
+async def controller_call(call_id: uuid.UUID, session: SessionDep) -> ControllerCall:
+    return _controller_view(await service.get_call_any_org(session, call_id))
+
+
+@telephony_router.get("/channels/{channel_id}", response_model=ControllerCall)
+async def controller_call_by_channel(channel_id: str, session: SessionDep) -> ControllerCall:
+    """The call whose phone leg is this Asterisk channel (404: not one of ours)."""
+    call = await session.scalar(select(Call).where(Call.room_name == channel_id))
+    if call is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No call on this channel")
+    return _controller_view(call)
+
+
+@telephony_router.post("/heartbeat", status_code=status.HTTP_204_NO_CONTENT)
+async def controller_heartbeat() -> None:
+    """The controller is alive (it runs next to Asterisk, away from our Redis): System health reads this."""
+    import time
+
+    from app.core.redis import get_redis
+    from app.telephony.controller import HEARTBEAT_KEY
+
+    redis = get_redis()
+    if redis is not None:
+        await redis.set(HEARTBEAT_KEY, str(time.time()), ex=120)

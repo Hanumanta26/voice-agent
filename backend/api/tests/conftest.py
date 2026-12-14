@@ -190,4 +190,17 @@ def fake_ari(monkeypatch: pytest.MonkeyPatch) -> FakeAri:
     fake = FakeAri()
     monkeypatch.setattr(controller, "Ari", fake)
     monkeypatch.setattr(provisioning, "Ari", fake)
+
+    # The controller reports to the API over HTTP: point it at this app in-process.
+    real_platform = controller.Platform
+
+    def platform() -> "controller.Platform":
+        client = AsyncClient(
+            transport=ASGITransport(app=app),
+            base_url="http://test",
+            headers={"X-Agent-Secret": os.environ["AGENT_SECRET"]},
+        )
+        return real_platform(client)
+
+    monkeypatch.setattr(controller, "Platform", platform)
     return fake

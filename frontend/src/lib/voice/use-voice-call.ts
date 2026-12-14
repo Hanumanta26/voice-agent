@@ -20,7 +20,15 @@ export function useVoiceCall({ url, token, onEnded }: { url: string; token: stri
   useEffect(() => {
     const c = new VoiceCall({
       onState: setState,
-      onLine: (line) => setLines((all) => [...all, line]),
+      // A line with a key already shown grows in place (live transcript); a new key is a new line.
+      onLine: (line) =>
+        setLines((all) => {
+          const at = all.findIndex((l) => l.key === line.key);
+          if (at === -1) return [...all, line];
+          const next = all.slice();
+          next[at] = { ...line, at: all[at].at };
+          return next;
+        }),
       onLevels: (mic, agent) => setLevels({ mic, agent }),
       onError: setError,
       onEnded: (reason) => ended.current?.(reason),

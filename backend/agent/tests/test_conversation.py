@@ -248,3 +248,58 @@ async def test_ivr_flow_follows_keywords_and_hangs_up(vad_session: Any) -> None:
     assert llm.requests == []  # ivr: the script speaks, no LLM
     assert [p.get("step") for k, p in reports if k == "step"][:2] == ["q1", "q1"]
     await finish(conv, task)
+
+
+async def test_a_noise_pauses_the_agent_then_it_carries_on(vad_session: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    import voice.conversation as conversation
+
+    monkeypatch.setattr(conversation, "FALSE_INTERRUPTION_S", 0.2)
+    long_reply = [Delta(text=f"Part {i} of a fairly long answer to say. ") for i in range(4)]
+    conv, transport, reports, task = await start(FakeLLM(long_reply), PromptAgent(cfg(first_message="")), vad_session)
+    await user_says(conv, "Tell me everything.")
+    for _ in range(100):
+        await asyncio.sleep(0.02)
+        if transport.played_total and conv.current is not None:
+            break
+    conv._hold_for_caller()  # what a cough over the agent looks like: sound, but no words
+    assert transport.paused
+    await settle(conv)
+    agent_lines = [p for kind, p in reports if kind == "transcript" and p["role"] == "agent"]
+    assert not agent_lines[-1].get("interrupted")
+    assert "Part 3" in agent_lines[-1]["text"]  # nothing was lost
+    assert conv.latency.false_interruptions == 1
+    await finish(conv, task)
+
+
+async def test_words_after_a_pause_stop_the_agent(vad_session: Any) -> None:
+    long_reply = [Delta(text=f"Part {i} of a fairly long answer to say. ") for i in range(6)]
+    conv, transport, reports, task = await start(FakeLLM(long_reply), PromptAgent(cfg(first_message="")), vad_session)
+    await user_says(conv, "Tell me everything.")
+    for _ in range(100):
+        await asyncio.sleep(0.02)
+        if transport.played_total and conv.current is not None:
+            break
+    conv._hold_for_caller()
+    await conv.on_transcript(Transcript("no wait", is_final=False, speech_final=False))
+    await settle(conv)
+    agent_lines = [p for kind, p in reports if kind == "transcript" and p["role"] == "agent"]
+    assert not agent_lines or agent_lines[-1].get("interrupted") is True
+    assert not transport.paused
+    await finish(conv, task)
+
+
+async def test_live_transcript_streams_both_sides(vad_session: Any) -> None:
+    reply = [Delta(text="One two three four five six. "), Delta(text="Seven eight nine ten eleven twelve.")]
+    conv, transport, _, task = await start(FakeLLM(reply), PromptAgent(cfg(first_message="")), vad_session)
+    await conv.on_transcript(Transcript("when is", is_final=False, speech_final=False))
+    await user_says(conv, "when is my payment due")
+    await settle(conv)
+    lines = [e for e in transport.events if e["type"] == "transcript"]
+    user = [e for e in lines if e["role"] == "user"]
+    assert user[0] == {"type": "transcript", "role": "user", "id": "u1", "text": "when is", "final": False}
+    assert user[-1]["final"] is True and user[-1]["text"] == "when is my payment due"
+    agent = [e for e in lines if e["role"] == "agent"]
+    partial = [e["text"] for e in agent if not e["final"]]
+    assert partial and len(partial[0].split()) < 12  # words appear while they are spoken, not all at the end
+    assert agent[-1]["final"] is True and agent[-1]["text"].endswith("twelve.")
+    await finish(conv, task)

@@ -4,13 +4,14 @@
  * The page sends the call token first, then the microphone as 16 kHz 16-bit mono PCM in 20 ms chunks. The runtime
  * sends the agent's voice back the same way, paced in real time, plus JSON text messages:
  *   {type: "state", state: "listening" | "thinking" | "speaking"}
- *   {type: "transcript", role: "agent" | "user", text}
+ *   {type: "transcript", role: "agent" | "user", id, text, final}  (the same id again as the line grows)
  *   {type: "ended", reason}
  * Audio runs in two AudioWorklets: one captures and resamples the microphone, one plays the agent's voice.
  */
 
 export type CallState = "connecting" | "listening" | "thinking" | "speaking" | "ended";
-export type CallLine = { id: number; who: "agent" | "person"; text: string; at: number };
+/** One line of the live transcript. `key` stays the same while the line grows; `final` once it is complete. */
+export type CallLine = { key: string; who: "agent" | "person"; text: string; at: number; final: boolean };
 
 export type VoiceCallEvents = {
   onState?: (state: CallState) => void;
@@ -135,11 +136,19 @@ export class VoiceCall {
         this.playback?.port.postMessage(e.data, [e.data]);
         return;
       }
-      const msg = JSON.parse(e.data) as { type: string; state?: CallState; role?: string; text?: string; reason?: string };
+      const msg = JSON.parse(e.data) as {
+        type: string; state?: CallState; role?: string; id?: string; text?: string; final?: boolean; reason?: string;
+      };
       if (msg.type === "state" && msg.state) this.events.onState?.(msg.state);
       else if (msg.type === "transcript" && msg.text) {
         this.lineId += 1;
-        this.events.onLine?.({ id: this.lineId, who: msg.role === "user" ? "person" : "agent", text: msg.text, at: Date.now() });
+        this.events.onLine?.({
+          key: msg.id ?? `line-${this.lineId}`,
+          who: msg.role === "user" ? "person" : "agent",
+          text: msg.text,
+          at: Date.now(),
+          final: msg.final ?? true,
+        });
       } else if (msg.type === "ended") this.finish(msg.reason ?? "ended");
     };
     ws.onclose = (e) => {

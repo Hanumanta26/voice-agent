@@ -96,6 +96,12 @@ async def _talk(cfg: AgentRuntimeConfig, transport: Transport, vad_session: Any,
 
     if web:
         reporter.send("answered", {"agent_version_id": str(cfg.agent_version_id)})
+
+    async def record_end(reason: str) -> None:
+        # Sent directly (not queued) so it reaches the platform before the phone switch notices the audio stopped.
+        await CallReporter.send_once(api, call_id, "ended", {"reason": reason or "completed"})
+
+    transport.before_close = record_end
     background = [
         asyncio.create_task(_end_on_time(cfg, conv)),
         asyncio.create_task(_follow_platform(api, call_id, transport)),
@@ -115,8 +121,6 @@ async def _talk(cfg: AgentRuntimeConfig, transport: Transport, vad_session: Any,
         with contextlib.suppress(Exception):
             await conv.aclose()
         reporter.send("metrics", latency.summary())
-        if web:
-            reporter.send("ended", {"reason": transport.close_reason or "completed"})
         await reporter.aclose()
         logger.info("call %s: ended (%s)", call_id, transport.close_reason)
 

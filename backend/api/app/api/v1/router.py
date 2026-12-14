@@ -35,7 +35,8 @@ api_router.include_router(agents.templates_router)
 api_router.include_router(phone_verification.router)
 api_router.include_router(agent_designer.router)
 api_router.include_router(calls.router)
-api_router.include_router(internal.router)  # voice runtime: AGENT_SECRET, hidden from the schema
+api_router.include_router(internal.router)  # voice runtime
+api_router.include_router(internal.telephony_router)  # call controller: AGENT_SECRET, hidden from the schema
 api_router.include_router(phone_numbers.admin_router)
 api_router.include_router(phone_numbers.org_router, dependencies=[Depends(require_customer)])
 api_router.include_router(telephony.router)

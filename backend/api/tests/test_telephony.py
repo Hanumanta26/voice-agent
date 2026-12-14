@@ -60,15 +60,31 @@ async def test_outbound_call_is_bridged_to_the_runtime_and_ends_when_the_agent_l
     assert fake_ari.bridged == [(f"vapb-{call['id']}", (phone, f"vapm-{call['id']}"))]
     assert (await _detail(client, owner_headers, org["id"], call["id"]))["status"] == "IN_PROGRESS"
 
-    # The agent hung up: its media leg ends, so the controller ends the phone leg and closes the call.
+    # The agent hung up: the runtime records why, then its media leg ends and the controller ends the phone leg.
+    internal = f"/v1/internal/calls/{call['id']}/events"
+    await client.post(internal, headers=AGENT_SECRET, json={"type": "ended", "payload": {"reason": "agent_hangup"}})
     await controller.handle({"type": "ChannelDestroyed", "channel": {"id": f"vapm-{call['id']}"}, "cause": 16})
     detail = await _detail(client, owner_headers, org["id"], call["id"])
     assert (detail["status"], detail["end_reason"]) == ("COMPLETED", "agent_hangup")
     assert phone in fake_ari.hung_up
+    assert [e["type"] for e in detail["events"]].count("ended") == 1
 
     # The phone leg's own end, arriving afterwards, changes nothing.
     await controller.handle({"type": "ChannelDestroyed", "channel": {"id": phone}, "cause": 16})
     assert (await _detail(client, owner_headers, org["id"], call["id"]))["end_reason"] == "agent_hangup"
+
+
+async def test_media_lost_without_a_reason_still_ends_the_call(
+    client: AsyncClient, owner_headers: dict[str, str], org: dict, fake_ari: Any
+) -> None:
+    call = (await _call(client, owner_headers, org["id"], await _agent(client, owner_headers, org["id"]))).json()
+    phone, controller = f"vap-{call['id']}", Controller()
+    await controller.handle({"type": "StasisStart", "args": ["outbound", call["id"]], "channel": {"id": phone}})
+    # The runtime died without a word: the controller closes the call and hangs up the phone.
+    await controller.handle({"type": "ChannelDestroyed", "channel": {"id": f"vapm-{call['id']}"}, "cause": 16})
+    detail = await _detail(client, owner_headers, org["id"], call["id"])
+    assert (detail["status"], detail["end_reason"]) == ("COMPLETED", "media_closed")
+    assert phone in fake_ari.hung_up
 
 
 @pytest.mark.parametrize(("cause", "reason"), [(17, "busy"), (19, "no_answer"), (1, "dial_failed")])

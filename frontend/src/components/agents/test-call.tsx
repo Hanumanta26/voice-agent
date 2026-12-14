@@ -138,9 +138,10 @@ export function InCall({
   const shown = STATE_TEXT[state] ?? { label: state, tone: "text-muted-foreground" };
   const elapsed = Math.floor((now - startedAt) / 1000);
   const turns = lines.map((l) => ({
-    key: String(l.id),
+    key: l.key,
     who: l.who,
     text: l.text,
+    pending: !l.final,
     time: clockFrom(new Date(startedAt).toISOString(), new Date(l.at).toISOString()),
   }));
   // The agent's voice drives the bars while it speaks, the caller's microphone otherwise.

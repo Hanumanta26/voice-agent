@@ -17,7 +17,7 @@ import logging
 import struct
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from typing import Any
 
 from websockets.asyncio.server import ServerConnection
@@ -52,6 +52,10 @@ class Transport:
         self.queued_total = 0
         self.played_total = 0
         self.close_reason = ""
+        self.paused = False
+        # Called with the reason just before the line is closed (the session records why the call ended, before the
+        # phone switch sees the audio stop and guesses).
+        self.before_close: Callable[[str], Awaitable[None]] | None = None
 
     @property
     def closed(self) -> bool:
@@ -78,7 +82,15 @@ class Transport:
         """Drop audio that has not been played (the caller interrupted)."""
         self._out.clear()
         self.queued_total = self.played_total
+        self.paused = False
         self._idle.set()
+
+    def pause(self) -> None:
+        """Hold playout (keep what is queued): the caller may be starting to talk, or it may only be a noise."""
+        self.paused = True
+
+    def resume(self) -> None:
+        self.paused = False
 
     @property
     def queued_ms(self) -> int:
@@ -96,6 +108,10 @@ class Transport:
         next_at = time.monotonic()
         try:
             while not self.closed:
+                if self.paused:
+                    await asyncio.sleep(FRAME_MS / 1000)
+                    next_at = time.monotonic() - LEAD_S
+                    continue
                 if not self._out:
                     self._idle.set()
                     await asyncio.sleep(FRAME_MS / 1000)
@@ -113,8 +129,9 @@ class Transport:
                     await asyncio.sleep(delay)
                 elif delay < -0.2:  # fell far behind (a slow send): restart the clock instead of bursting
                     next_at = time.monotonic() - LEAD_S
-        except (ConnectionError, ConnectionClosed, OSError):
-            await self.close("disconnected")
+        except (ConnectionError, ConnectionClosed, OSError) as exc:
+            logger.warning("sending audio failed: %r", exc)
+            await self.close("media_lost")
 
     def send_event(self, event: dict[str, Any]) -> None:
         """Tell the other side something (browser only)."""
@@ -125,6 +142,11 @@ class Transport:
         self.close_reason = self.close_reason or reason
         self._closed.set()
         self._idle.set()
+        if self.before_close is not None:
+            try:
+                await asyncio.wait_for(self.before_close(self.close_reason), 3)
+            except Exception:  # noqa: BLE001 - recording the reason must never keep the line open
+                logger.warning("could not record why the call ended", exc_info=True)
         if self._pacer is not None and self._pacer is not asyncio.current_task():
             self._pacer.cancel()
         await self._close()
@@ -179,8 +201,12 @@ class PhoneTransport(Transport):
                     logger.warning("AudioSocket error from Asterisk: %s", payload.hex())
                     self.close_reason = self.close_reason or "media_error"
                     break
-        except (asyncio.IncompleteReadError, ConnectionError, OSError):
+        except asyncio.IncompleteReadError:
+            # Asterisk closed the socket without a hangup message: the phone leg ended.
             self.close_reason = self.close_reason or "user_hangup"
+        except (ConnectionError, OSError) as exc:
+            logger.warning("reading phone audio failed: %r", exc)
+            self.close_reason = self.close_reason or "media_lost"
         await self.close()
 
     async def _send_audio(self, frame: bytes) -> None:

@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     ari_user: str = ""
     ari_password: str = ""
     ari_app: str = "vap"
+    # Where the call controller (python -m app.telephony, next to Asterisk) reaches this API.
+    platform_api_url: str = "http://127.0.0.1:8000"
     sip_ring_timeout_s: int = 40
     sip_max_call_s: int = 1200
 

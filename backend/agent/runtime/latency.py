@@ -16,6 +16,7 @@ class LatencyTracker:
         self.llm_ttft: list[float] = []
         self.tts_ttfb: list[float] = []
         self.replies: list[float] = []
+        self.false_interruptions = 0  # the caller's sound paused the agent, then it carried on
 
     @staticmethod
     def _add(values: list[float], seconds: float) -> None:
@@ -45,5 +46,6 @@ class LatencyTracker:
             "avg_tts_ttfb_ms": avg_ms(self.tts_ttfb),
             "avg_reply_ms": avg_ms(self.replies),
             "reply_measured": bool(self.replies),
+            "false_interruptions": self.false_interruptions,
             "reply_samples_ms": [round(r * 1000) for r in self.replies],
         }

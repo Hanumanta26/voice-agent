@@ -39,8 +39,10 @@ ToolHandler = Callable[[dict[str, Any]], Awaitable[str | None]]
 SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
 MIN_FIRST_CHUNK = 12
 MAX_TOOL_ROUNDS = 4
-INTERRUPT_AFTER_S = 0.3  # the caller must keep talking this long before the agent stops
-INTERRUPT_WORDS = 2  # ...or say this many words
+INTERRUPT_AFTER_S = 0.3  # the caller must keep talking this long before the agent pauses
+INTERRUPT_WORDS = 2  # the agent stops for good once the caller has said this many words
+FALSE_INTERRUPTION_S = 1.5  # a pause with no words after this long was a noise: the agent carries on
+TEXT_TICK_S = 0.15  # how often the live transcript of the agent's speech is updated
 
 
 @dataclass
@@ -82,14 +84,30 @@ class Speech:
     allow_interruptions: bool = True
     after_user_turn_at: float | None = None  # when the caller stopped talking (for the reply-time metric)
     interrupted: bool = False
-    # (audio position where the sentence ends, sentence): a sentence counts as said once played up to there.
-    marks: list[tuple[int, str]] = field(default_factory=list)
+    # (audio position where the sentence starts, where it ends, sentence): a sentence counts as said once played to
+    # its end. The end is set when its audio is fully queued.
+    marks: list[list[Any]] = field(default_factory=list)
     in_chat: bool = False
+    seq: int = 0
     done: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task[None] | None = None
 
     def heard(self, played_total: int) -> str:
-        return " ".join(s for end, s in self.marks if end <= played_total).strip()
+        return " ".join(s for _, end, s in self.marks if end is not None and end <= played_total).strip()
+
+    def hearing(self, played_total: int) -> str:
+        """What the caller has heard so far, word by word: whole sentences, plus the share of the current one."""
+        words: list[str] = []
+        for start, end, sentence in self.marks:
+            if end is not None and end <= played_total:
+                words += sentence.split()
+            elif start <= played_total and end is not None and end > start:
+                parts = sentence.split()
+                words += parts[: int(len(parts) * (played_total - start) / (end - start))]
+                break
+            else:
+                break
+        return " ".join(words)
 
     @property
     def generate(self) -> bool:
@@ -130,6 +148,9 @@ class Conversation:
         self._finalizing = False
         self._tasks: list[asyncio.Task[Any]] = []
         self._interrupt_check: asyncio.Task[None] | None = None
+        self._resume_check: asyncio.Task[None] | None = None
+        self._speech_seq = 0
+        self._turn_seq = 1
         self.state = ""
         self.entered = asyncio.Event()  # set once the mode has queued its opening
         self._set_state("listening")
@@ -153,13 +174,28 @@ class Conversation:
         self.mode = mode
         self.instructions = mode.instructions
         await self.stt.start()
-        self._tasks = [asyncio.create_task(self._listen()), asyncio.create_task(self._speak())]
+        self._tasks = [
+            asyncio.create_task(self._listen()),
+            asyncio.create_task(self._speak()),
+            asyncio.create_task(self._live_text()),
+        ]
+        for task in self._tasks:
+            task.add_done_callback(self._task_died)
         await mode.on_enter(self)
         self.entered.set()
         await self.transport.wait_closed()
 
+    def _task_died(self, task: asyncio.Task[Any]) -> None:
+        """A loop of the conversation must never stop silently: that would leave the caller in dead air."""
+        if task.cancelled() or self.transport.closed:
+            return
+        exc = task.exception()
+        if exc is not None:
+            logger.error("conversation loop failed", exc_info=exc)
+            asyncio.create_task(self.transport.close("runtime_error"))
+
     async def aclose(self) -> None:
-        for task in [*self._tasks, *([self._interrupt_check] if self._interrupt_check else [])]:
+        for task in [*self._tasks, *(t for t in (self._interrupt_check, self._resume_check) if t)]:
             task.cancel()
         if self.current is not None and self.current.task is not None:
             self.current.task.cancel()
@@ -191,9 +227,43 @@ class Conversation:
         async def check() -> None:
             await asyncio.sleep(INTERRUPT_AFTER_S)
             if self.vad.speaking:
-                self.interrupt()
+                self._hold_for_caller()
 
         self._interrupt_check = asyncio.create_task(check())
+
+    def _hold_for_caller(self) -> None:
+        """The caller made a sound over the agent. Pause (keep the rest of the sentence): if they say words, the
+        agent stops for good; if not (a cough, a door, background talk), it carries on where it paused."""
+        speech = self.current
+        if speech is None or not speech.allow_interruptions or self.transport.paused:
+            return
+        self.transport.pause()
+        self._set_state("listening")
+        words_before = self._words_heard()
+        if self._resume_check is not None:
+            self._resume_check.cancel()
+
+        async def resume_if_noise() -> None:
+            await asyncio.sleep(FALSE_INTERRUPTION_S)
+            while self.vad.speaking:  # wait for the sound to stop before deciding
+                await asyncio.sleep(0.1)
+            if self.transport.paused and self.current is speech and self._words_heard() == words_before:
+                logger.info("false interruption: carrying on")
+                self.latency.false_interruptions += 1
+                self.transport.resume()
+                self._set_state("speaking")
+
+        self._resume_check = asyncio.create_task(resume_if_noise())
+
+    def _words_heard(self) -> int:
+        return len(" ".join([*self._pending, self._interim]).split())
+
+    def _send_user_text(self, final: bool) -> None:
+        text = " ".join([*self._pending, *([self._interim] if self._interim else [])]).strip()
+        if text:
+            self.transport.send_event(
+                {"type": "transcript", "role": "user", "id": f"u{self._turn_seq}", "text": text, "final": final}
+            )
 
     async def _on_speech_end(self) -> None:
         if self._pending and not self._interim:
@@ -205,12 +275,14 @@ class Conversation:
     async def on_transcript(self, t: Transcript) -> None:
         if t.text and not t.is_final:
             self._interim = t.text
+            self._send_user_text(final=False)
             if len(t.text.split()) >= INTERRUPT_WORDS:
                 self.interrupt()
             return
         if t.text:
             self._pending.append(t.text)
             self._interim = ""
+            self._send_user_text(final=False)
             if len(" ".join(self._pending).split()) >= INTERRUPT_WORDS:
                 self.interrupt()
         if self._pending and (t.speech_final or (self._finalizing and not self.vad.speaking)):
@@ -252,7 +324,10 @@ class Conversation:
         self.interrupt()  # a reply still being prepared for the previous turn is out of date
         self.chat.append({"role": "user", "content": text})
         self.report("transcript", {"role": "user", "text": text})
-        self.transport.send_event({"type": "transcript", "role": "user", "text": text})
+        self.transport.send_event(
+            {"type": "transcript", "role": "user", "id": f"u{self._turn_seq}", "text": text, "final": True}
+        )
+        self._turn_seq += 1
         assert self.mode is not None
         if await self.mode.on_user_turn(self, text):
             return
@@ -262,8 +337,26 @@ class Conversation:
     # --- agent audio -------------------------------------------------------------------------------------------------
 
     def _enqueue(self, speech: Speech) -> Speech:
+        self._speech_seq += 1
+        speech.seq = self._speech_seq
         self._queue.put_nowait(speech)
         return speech
+
+    async def _live_text(self) -> None:
+        """The agent's words as the caller hears them, for the live transcript (browser calls)."""
+        last = ""
+        while True:
+            await asyncio.sleep(TEXT_TICK_S)
+            speech = self.current
+            if speech is None or self.transport.is_phone:
+                last = ""
+                continue
+            text = speech.hearing(self.transport.played_total)
+            if text and text != last:
+                last = text
+                self.transport.send_event(
+                    {"type": "transcript", "role": "agent", "id": f"a{speech.seq}", "text": text, "final": False}
+                )
 
     def _set_state(self, state: str) -> None:
         if state != self.state:
@@ -303,7 +396,9 @@ class Conversation:
         if speech.interrupted:
             payload["interrupted"] = True
         self.report("transcript", payload)
-        self.transport.send_event({"type": "transcript", "role": "agent", "text": text})
+        self.transport.send_event(
+            {"type": "transcript", "role": "agent", "id": f"a{speech.seq}", "text": text, "final": True}
+        )
 
     async def _run(self, speech: Speech) -> None:
         if speech.text is not None:
@@ -323,15 +418,19 @@ class Conversation:
         """Synthesize and queue one sentence. Returns once its audio is queued (not played): the next sentence is
         synthesized while this one plays, so there is no gap between them."""
         started = time.monotonic()
+        mark: list[Any] = [self.transport.queued_total, None, sentence]
+        speech.marks.append(mark)
         first = True
         async for chunk in self.tts.synthesize(sentence):
             if first:
                 self.latency.add_tts_ttfb(time.monotonic() - started)
                 first_audio()
-                self._set_state("speaking")
+                if not self.transport.paused:
+                    self._set_state("speaking")
+                mark[0] = self.transport.queued_total
                 first = False
             self.transport.play(chunk)
-        speech.marks.append((self.transport.queued_total, sentence))
+        mark[1] = self.transport.queued_total
 
     async def _reply(self, speech: Speech) -> None:
         self._set_state("thinking")
