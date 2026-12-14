@@ -26,6 +26,11 @@ class CallOut(ORM):
     duration_s: float | None
     end_reason: str
     analyzed_at: datetime | None
+    # Longest the call may run (plan limit, capped by the prepaid balance).
+    max_duration_s: int | None = None
+    # The line it used (null: browser call) and what it cost the org, in paise.
+    trunk_id: uuid.UUID | None = None
+    charge_paise: int = 0
 
 
 class TranscriptLine(BaseModel):
@@ -66,9 +71,15 @@ class CallDetail(CallOut):
     result: CallResultOut | None
 
 
+PHONE = r"^\+[1-9]\d{6,14}$"
+
+
 class PhoneCallCreate(BaseModel):
-    # The office gateway only dials Indian mobiles; reject anything else before it costs a channel.
-    to_number: str = Field(pattern=r"^\+91[6-9]\d{9}$", description="Indian mobile in E.164, e.g. +919876543210")
+    # Our line dials Indian numbers only (checked when the line is chosen); an org's own SIP line may dial anywhere.
+    to_number: str = Field(pattern=PHONE, description="Number in +E.164 form, e.g. +919876543210")
+    from_number: str | None = Field(
+        default=None, pattern=PHONE, description="One of your numbers to call from; default: your default number"
+    )
 
 
 # --- agent runtime (internal) -------------------------------------------------------------------------
@@ -82,11 +93,10 @@ class AgentRuntimeConfig(BaseModel):
     agent_id: uuid.UUID
     agent_version_id: uuid.UUID
     direction: CallDirection
-    # Phone calls: dial to_number through sip_trunk_id, showing from_number. None for browser calls.
+    # Phone calls: the number called and the number shown. None for browser calls. Asterisk dials; the runtime only
+    # talks once the call is answered.
     to_number: str | None = None
     from_number: str | None = None
-    sip_trunk_id: str | None = None
-    ring_timeout_s: int = 40
     max_call_s: int = 1200
     mode: str
     prompt: str
@@ -105,12 +115,10 @@ class AgentRuntimeConfig(BaseModel):
     announce_only: bool = False
 
 
-class InboundCallIn(BaseModel):
-    """Sent by the agent runtime when a phone call arrives on one of our DIDs."""
+class TransferIn(BaseModel):
+    """Sent by the agent runtime when the agent hands the caller to a person."""
 
-    room_name: str = Field(min_length=1, max_length=120)
-    to_number: str = Field(min_length=3, max_length=32, description="The DID that was called")
-    from_number: str = Field(default="", max_length=32, description="The caller, if the carrier sent it")
+    to_number: str = Field(pattern=PHONE)
 
 
 EventType = Literal["ringing", "answered", "transcript", "step", "tool", "transfer", "ended", "error", "metrics"]
@@ -127,7 +135,12 @@ class CallEventIn(BaseModel):
 
 class PublicCallCreate(BaseModel):
     agent_id: uuid.UUID
-    to_number: str = Field(pattern=r"^\+91[6-9]\d{9}$", description="Indian mobile in E.164, e.g. +919876543210")
+    to_number: str = Field(
+        pattern=PHONE, description="Number in +E.164 form. Our line calls Indian numbers only (+91 and 10 digits)"
+    )
+    from_number: str | None = Field(
+        default=None, pattern=PHONE, description="One of your numbers to call from; default: your default number"
+    )
     variables: dict[str, str | int | float | bool] = Field(
         default_factory=dict, description="Filled into {placeholders} in the agent's prompt and first message"
     )

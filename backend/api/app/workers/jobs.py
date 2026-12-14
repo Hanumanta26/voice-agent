@@ -24,8 +24,8 @@ from app.core.config import get_settings
 from app.core.db import get_sessionmaker, utcnow
 from app.models.call import Call, CallStatus
 from app.models.tenancy import Organization, OrgStatus, TrialControls
+from app.services import billing, calls, campaigns
 from app.services import call_retention as retention
-from app.services import calls, campaigns
 from app.services.admin_accounts import purge_deleted_orgs
 from app.services.call_finalize import finalize_due
 from app.services.webhooks import deliver_due
@@ -69,6 +69,15 @@ async def purge_expired(ctx: Ctx) -> int:
         purged += await purge_deleted_orgs(session)
     await job_heartbeat.record(ctx["redis"], "purge_expired")
     return purged
+
+
+async def charge_number_rent(ctx: Ctx) -> int:
+    async with get_sessionmaker()() as session:
+        charged = await billing.charge_number_rent(session)
+    await job_heartbeat.record(ctx["redis"], "charge_number_rent")
+    if charged:
+        logger.info("charged rent for %d number(s)", charged)
+    return charged
 
 
 async def enforce_call_limits(ctx: Ctx) -> int:
@@ -121,6 +130,7 @@ def _cron_jobs() -> list[Any]:
         cron(finalize_calls, second=tick, run_at_startup=True, timeout=300),
         cron(deliver_webhooks, second=tick, run_at_startup=True, timeout=120),
         cron(purge_expired, minute=0, second=0, run_at_startup=True, timeout=1800),
+        cron(charge_number_rent, minute=15, second=0, run_at_startup=True, timeout=600),
     ]
 
 

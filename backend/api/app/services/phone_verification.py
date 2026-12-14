@@ -14,15 +14,16 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app import telephony
 from app.core import ratelimit
 from app.core.config import get_settings
 from app.core.db import utcnow
 from app.models.agent import Agent
 from app.models.call import Call, CallDirection, CallStatus
 from app.models.tenancy import Organization, PhoneVerification, Plan, TrialControls, User
+from app.services import trunks
 from app.services.agents import current_version
 from app.services.entitlements import denied
-from app.services.livekit import dispatch_agent
 from app.services.tenancy import audit
 
 logger = logging.getLogger(__name__)
@@ -86,6 +87,8 @@ async def start(session: AsyncSession, org: Organization, user: User, raw_phone:
         )
     ):
         earlier.code = ""
+    # A verification call is ours to pay for: it always uses our line and our shared caller ID.
+    trunk = await trunks.platform_trunk(session)
     call_id = uuid.uuid4()
     verification = PhoneVerification(
         user_id=user.id,
@@ -101,8 +104,9 @@ async def start(session: AsyncSession, org: Organization, user: User, raw_phone:
         agent_version_id=version.id,
         direction=CallDirection.OUTBOUND,
         status=CallStatus.QUEUED,
-        room_name=f"call-{call_id}",
-        from_number=settings.livekit_sip_caller_number,
+        room_name=telephony.phone_channel(call_id),
+        trunk_id=trunk.id,
+        from_number=settings.platform_caller_number,
         to_number=phone,
         started_by=user.id,
         max_duration_s=CALL_SECONDS,
@@ -112,9 +116,9 @@ async def start(session: AsyncSession, org: Organization, user: User, raw_phone:
     audit(session, action="user.phone_verification_started", actor=user, org_id=org.id, target=phone)
     await session.commit()
     try:
-        await dispatch_agent(room=call.room_name, agent_metadata={"call_id": str(call.id)})
+        await telephony.place_call(call, trunk)
     except Exception as exc:
-        logger.exception("verification call %s: agent dispatch failed", call.id)
+        logger.exception("verification call %s: could not ring the number", call.id)
         call.status = CallStatus.FAILED
         call.end_reason = "dispatch_failed"
         call.ended_at = utcnow()

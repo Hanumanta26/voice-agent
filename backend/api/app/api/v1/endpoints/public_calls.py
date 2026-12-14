@@ -74,6 +74,7 @@ async def create_call(
             webhook_url=str(body.webhook_url) if body.webhook_url else None,
             idempotency_key=idempotency_key,
             api_key_id=ctx.key.id,
+            from_number=body.from_number,
         )
     except IntegrityError:
         # Two requests with the same key raced; the other one created the call.

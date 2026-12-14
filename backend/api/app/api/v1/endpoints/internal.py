@@ -1,4 +1,4 @@
-"""Endpoints the voice agent runtime calls during a call. Protected by the shared AGENT_SECRET."""
+"""Endpoints the voice runtime calls during a call. Protected by the shared AGENT_SECRET."""
 
 import uuid
 
@@ -8,10 +8,10 @@ from app.api.deps import SessionDep, require_agent_secret
 from app.schemas.call import (
     AgentRuntimeConfig,
     CallEventIn,
-    InboundCallIn,
     KnowledgeQuery,
     ToolCallIn,
     ToolResult,
+    TransferIn,
 )
 from app.services import calls as service
 from app.services import tool_runner
@@ -22,12 +22,6 @@ router = APIRouter(
     dependencies=[Depends(require_agent_secret)],
     include_in_schema=False,
 )
-
-
-@router.post("/inbound", response_model=AgentRuntimeConfig)
-async def inbound_call(body: InboundCallIn, session: SessionDep) -> AgentRuntimeConfig:
-    """A phone call arrived on a DID: create the call and return the config of the agent that answers it."""
-    return await service.runtime_config(session, await service.start_inbound_call(session, body))
 
 
 @router.get("/{call_id}/config", response_model=AgentRuntimeConfig)
@@ -50,3 +44,9 @@ async def run_tool(call_id: uuid.UUID, name: str, body: ToolCallIn, session: Ses
 @router.post("/{call_id}/events", status_code=status.HTTP_204_NO_CONTENT)
 async def post_event(call_id: uuid.UUID, body: CallEventIn, session: SessionDep) -> None:
     await service.record_event(session, await service.get_call_any_org(session, call_id), body)
+
+
+@router.post("/{call_id}/transfer", status_code=status.HTTP_204_NO_CONTENT)
+async def transfer(call_id: uuid.UUID, body: TransferIn, session: SessionDep) -> None:
+    """The agent hands the caller to a person. Returns once the person's phone is ringing."""
+    await service.transfer_call(session, await service.get_call_any_org(session, call_id), body.to_number)

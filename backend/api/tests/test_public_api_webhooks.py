@@ -9,10 +9,9 @@ from app.core.config import get_settings
 from app.core.db import get_sessionmaker
 from app.services import call_analysis as analysis
 from app.services import call_finalize as finalize
-from app.services import calls as calls_service
 from app.services import webhooks
 
-AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
+AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
 MOBILE = "+919876543210"
 CONFIG = {
     "prompt": "You remind {name} that EMI {amount} is due.",
@@ -25,19 +24,10 @@ CONFIG = {
 }
 
 
-@pytest.fixture(autouse=True)
-def no_livekit(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    deleted: list[str] = []
-
-    async def fake_dispatch(**_: Any) -> None:
-        return None
-
-    async def fake_delete(room: str) -> None:
-        deleted.append(room)
-
-    monkeypatch.setattr(calls_service, "dispatch_agent", fake_dispatch)
-    monkeypatch.setattr(calls_service, "delete_room", fake_delete)
-    return deleted
+@pytest.fixture
+def hung_up(switch) -> list[str]:  # noqa: ANN001
+    """Phone legs the API asked Asterisk to hang up."""
+    return switch.ended
 
 
 async def _key(client: AsyncClient, owner: dict[str, str], org_id: str, scopes: list[str] | None = None) -> dict:
@@ -102,12 +92,12 @@ async def test_scopes_and_org_isolation(client: AsyncClient, owner_headers: dict
     assert (await client.get(f"/v1/calls/{agent_id}", headers=read_only)).status_code == 404
 
 
-async def test_cancel(client: AsyncClient, owner_headers: dict[str, str], org: dict, no_livekit: list[str]) -> None:
+async def test_cancel(client: AsyncClient, owner_headers: dict[str, str], org: dict, hung_up: list[str]) -> None:
     key = await _key(client, owner_headers, org["id"])
     call = (await _place(client, key, await _agent(client, owner_headers, org["id"]))).json()
     r = await client.post(f"/v1/calls/{call['id']}/cancel", headers=key)
     assert (r.json()["status"], r.json()["end_reason"]) == ("FAILED", "cancelled")
-    assert no_livekit == [f"call-{call['id']}"]
+    assert hung_up == [f"vap-{call['id']}"]
 
 
 # --- finalize: analysis + webhooks ----------------------------------------------------------------------

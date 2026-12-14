@@ -4,23 +4,16 @@ import pytest
 from httpx import AsyncClient
 
 from app.core.config import get_settings
-from app.services import calls as calls_service
 
-AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
+AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
 CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello!", "language": "en-IN"}
 MOBILE = "+919876543210"
 
 
 @pytest.fixture
-def dispatched(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    """Capture agent dispatches instead of calling LiveKit."""
-    calls: list[dict[str, Any]] = []
-
-    async def fake_dispatch(*, room: str, agent_metadata: dict[str, Any]) -> None:
-        calls.append({"room": room, "metadata": agent_metadata})
-
-    monkeypatch.setattr(calls_service, "dispatch_agent", fake_dispatch)
-    return calls
+def dispatched(switch) -> list[dict[str, Any]]:  # noqa: ANN001
+    """What the API asked Asterisk to ring."""
+    return switch.rang
 
 
 async def _agent(client: AsyncClient, headers: dict[str, str], org_id: str) -> str:
@@ -39,10 +32,13 @@ async def test_phone_call_dispatches_agent_with_dial_details(
     call = r.json()
     assert (call["direction"], call["status"]) == ("OUTBOUND", "QUEUED")
     assert (call["to_number"], call["from_number"]) == (MOBILE, "+912200000000")
-    assert dispatched == [{"room": f"call-{call['id']}", "metadata": {"call_id": call["id"]}}]
+    assert [{"room": d["room"], "metadata": d["metadata"]} for d in dispatched] == [
+        {"room": f"vap-{call['id']}", "metadata": {"call_id": call["id"]}}
+    ]
+    assert dispatched[0]["endpoint"] == "PJSIP/+919876543210@jio"
 
     cfg = (await client.get(f"/v1/internal/calls/{call['id']}/config", headers=AGENT_SECRET)).json()
-    assert (cfg["to_number"], cfg["sip_trunk_id"], cfg["ring_timeout_s"]) == (MOBILE, "ST_test", 40)
+    assert (cfg["to_number"], cfg["from_number"], cfg["max_call_s"]) == (MOBILE, "+912200000000", 1200)
 
     internal = f"/v1/internal/calls/{call['id']}/events"
     await client.post(internal, headers=AGENT_SECRET, json={"type": "ringing"})
@@ -68,7 +64,7 @@ async def test_unanswered_call_fails_with_reason(
     assert (detail["status"], detail["end_reason"]) == ("FAILED", "busy")
 
 
-@pytest.mark.parametrize("number", ["9876543210", "+14155550100", "+915876543210", "+91987654321"])
+@pytest.mark.parametrize("number", ["9876543210", "+14155550100", "+910876543210", "+91987654321"])
 async def test_only_indian_mobiles(
     client: AsyncClient, owner_headers: dict[str, str], org: dict, dispatched: list[dict[str, Any]], number: str
 ) -> None:
@@ -96,12 +92,9 @@ async def test_concurrency_limit(
 
 
 async def test_dispatch_failure_marks_call_failed(
-    client: AsyncClient, owner_headers: dict[str, str], org: dict, monkeypatch: pytest.MonkeyPatch
+    client: AsyncClient, owner_headers: dict[str, str], org: dict, switch: Any
 ) -> None:
-    async def broken(**_: Any) -> None:
-        raise ConnectionError("livekit down")
-
-    monkeypatch.setattr(calls_service, "dispatch_agent", broken)
+    switch.fail_next = True
     agent_id = await _agent(client, owner_headers, org["id"])
     r = await client.post(
         f"/v1/orgs/{org['id']}/agents/{agent_id}/phone-call", headers=owner_headers, json={"to_number": MOBILE}
@@ -114,7 +107,7 @@ async def test_dispatch_failure_marks_call_failed(
 async def test_phone_calls_need_trunk(
     client: AsyncClient, owner_headers: dict[str, str], org: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(get_settings(), "livekit_sip_trunk_id", "")
+    monkeypatch.setattr(get_settings(), "ari_url", "")
     agent_id = await _agent(client, owner_headers, org["id"])
     r = await client.post(
         f"/v1/orgs/{org['id']}/agents/{agent_id}/phone-call", headers=owner_headers, json={"to_number": MOBILE}

@@ -134,5 +134,6 @@ class TestCallOut(BaseModel):
     max_duration_s: int = 1200
     call_id: uuid.UUID
     room_name: str
-    livekit_url: str
+    # The browser opens a WebSocket to media_url and sends this token first; audio flows both ways on that socket.
+    media_url: str
     token: str

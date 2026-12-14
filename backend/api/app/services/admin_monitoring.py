@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core import job_heartbeat
 from app.core.config import get_settings
 from app.core.db import utcnow
+from app.core.redis import get_redis
 from app.models.agent import Agent
 from app.models.call import FINAL_STATUSES, Call, CallDirection, CallMetrics, CallStatus
 from app.models.phone_number import PhoneNumber
@@ -48,7 +49,6 @@ from app.schemas.admin import (
     TopOrg,
 )
 from app.services.call_retention import mask_phone
-from app.services.livekit import list_room_count
 from app.utils.stats import percentile
 
 logger = logging.getLogger(__name__)
@@ -460,6 +460,62 @@ async def _jobs_check() -> HealthCheck:
     return check(status, f"Last run {age:.0f} s ago" if status == "ok" else f"Job {job} last finished {age:.0f} s ago")
 
 
+async def _telephony_checks(session: AsyncSession) -> list[HealthCheck]:
+    """Our phone switch (Asterisk), the call controller that follows it, and whether our line has a price."""
+    from app.services import billing
+    from app.telephony.ari import Ari, ari_configured
+    from app.telephony.controller import HEARTBEAT_KEY
+
+    s = get_settings()
+    out: list[HealthCheck] = []
+
+    def add(key: str, label: str, status: CheckStatus, detail: str, latency_ms: float | None = None) -> None:
+        out.append(
+            HealthCheck(key=key, label=label, group="voice", status=status, detail=detail, latency_ms=latency_ms)
+        )
+
+    if not ari_configured():
+        add("asterisk", "Phone switch (Asterisk)", "off", "Not configured (ARI_URL): phone calls cannot be placed")
+    else:
+        try:
+            async with Ari() as ari:
+                info, ms = await _timed(ari.info())
+            version = ((info or {}).get("system") or {}).get("version", "")
+            add("asterisk", "Phone switch (Asterisk)", "ok", f"Answering, Asterisk {version}".strip(), ms)
+        except Exception as exc:  # noqa: BLE001
+            add("asterisk", "Phone switch (Asterisk)", "down", f"Not reachable: {str(exc)[:160]}")
+
+        redis = get_redis()
+        beat = None
+        if redis is not None:
+            try:
+                beat = await redis.get(HEARTBEAT_KEY)
+            except Exception:  # noqa: BLE001
+                beat = None
+        if redis is None:
+            add("call_controller", "Call controller", "off", "No Redis configured: cannot see the controller")
+        elif beat is None:
+            add("call_controller", "Call controller", "down", "Not running (python -m app.telephony)")
+        else:
+            age = time.time() - float(beat)
+            add("call_controller", "Call controller", "ok" if age < 90 else "down", f"Last seen {age:.0f} s ago")
+
+    rates = await billing.rates(session)
+    if not s.platform_caller_number:
+        add("sip_trunk", "Our phone line", "off", "PLATFORM_CALLER_NUMBER is not set: calls on our line cannot start")
+    elif rates.phone_minute_paise <= 0:
+        add("sip_trunk", "Our phone line", "warn", "No per-minute price set: customers' calls on our line are free")
+    else:
+        add(
+            "sip_trunk",
+            "Our phone line",
+            "ok",
+            f"Caller ID {s.platform_caller_number}, {s.platform_sip_channels} channels, "
+            f"₹{rates.phone_minute_paise / 100:.2f}/min",
+        )
+    return out
+
+
 async def health(session: AsyncSession) -> HealthOut:
     s = get_settings()
     now = utcnow()
@@ -473,43 +529,7 @@ async def health(session: AsyncSession) -> HealthOut:
     except Exception as exc:  # noqa: BLE001 - any failure is "down"
         checks.append(HealthCheck(key="database", label="Database", group="core", status="down", detail=str(exc)[:200]))
 
-    if not (s.livekit_api_key and s.livekit_api_secret):
-        checks.append(HealthCheck(key="livekit", label="LiveKit", group="voice", status="off", detail="Not configured"))
-    else:
-        try:
-            rooms, ms = await _timed(list_room_count())
-            checks.append(
-                HealthCheck(
-                    key="livekit",
-                    label="LiveKit",
-                    group="voice",
-                    status="ok",
-                    detail=f"{rooms} rooms open",
-                    latency_ms=ms,
-                )
-            )
-        except Exception as exc:  # noqa: BLE001
-            checks.append(
-                HealthCheck(
-                    key="livekit",
-                    label="LiveKit",
-                    group="voice",
-                    status="down",
-                    detail=f"Not reachable: {type(exc).__name__}",
-                )
-            )
-
-    checks.append(
-        HealthCheck(
-            key="sip_trunk",
-            label="SIP trunk (outbound)",
-            group="voice",
-            status="ok" if s.livekit_sip_trunk_id else "off",
-            detail=(f"Trunk {s.livekit_sip_trunk_id}, caller ID {s.livekit_sip_caller_number or 'not set'}")
-            if s.livekit_sip_trunk_id
-            else "No outbound trunk configured: phone calls cannot be placed",
-        )
-    )
+    checks.extend(await _telephony_checks(session))
 
     hour_ago = now - timedelta(hours=1)
     joined = await session.scalar(

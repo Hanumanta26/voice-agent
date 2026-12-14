@@ -1,7 +1,6 @@
 """Verify your own phone by a code we read out, then have a trial agent call it."""
 
 import uuid
-from typing import Any
 
 import pytest
 from httpx import AsyncClient
@@ -11,30 +10,34 @@ from app.core import ratelimit
 from app.core.db import get_sessionmaker
 from app.models.call import Call
 from app.models.tenancy import PhoneVerification
-from app.services import call_finalize, phone_verification
-from app.services import calls as calls_service
+from app.services import call_finalize
 from tests.test_trial_access import trial_workspace
 
-AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
+AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
 CONFIG = {"prompt": "You remind {name} from {company} about payments.", "first_message": "Hello {name}!"}
 
 
 @pytest.fixture
-def dispatched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    rooms: list[str] = []
-
-    async def fake_dispatch(*, room: str, agent_metadata: dict[str, Any]) -> None:
-        rooms.append(room)
-
-    monkeypatch.setattr(calls_service, "dispatch_agent", fake_dispatch)
-    monkeypatch.setattr(phone_verification, "dispatch_agent", fake_dispatch)
+def dispatched(switch, monkeypatch: pytest.MonkeyPatch) -> list[str]:  # noqa: ANN001
+    """The phone legs the API asked Asterisk to ring."""
 
     # Shared (Redis) limits fall back to the in-process counter in tests.
     async def local(key: str, *, limit: int, window_s: float, shared: bool = False) -> None:
         ratelimit._check_local(key, limit, window_s)
 
     monkeypatch.setattr(ratelimit, "check", local)
-    return rooms
+    return _Rooms(switch.rang)
+
+
+class _Rooms(list):
+    def __init__(self, rang: list) -> None:
+        self._rang = rang
+
+    def __len__(self) -> int:
+        return len(self._rang)
+
+    def __getitem__(self, i):  # noqa: ANN001, ANN204
+        return self._rang[i]["room"]
 
 
 async def _agent(client: AsyncClient, headers: dict[str, str], org_id: str) -> str:
@@ -72,7 +75,7 @@ async def test_verify_then_call_my_phone_on_a_trial(client, org, owner_headers, 
     assert len(code) == 6
 
     # The runtime reads the code out and hangs up; the code never reaches the call log.
-    call_id = dispatched[0].removeprefix("call-")
+    call_id = dispatched[0].removeprefix("vap-")
     cfg = (await client.get(f"/v1/internal/calls/{call_id}/config", headers=AGENT_SECRET)).json()
     assert cfg["announce_only"] and ", ".join(code) in cfg["first_message"] and cfg["to_number"] == "+919876543210"
     events = f"/v1/internal/calls/{call_id}/events"

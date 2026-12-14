@@ -29,3 +29,17 @@ async def assert_public_url(url: str) -> None:
         ip = ipaddress.ip_address(info[4][0])
         if not ip.is_global:
             raise UnsafeUrl("URLs that point to a private network are not allowed")
+
+
+async def assert_public_host(host: str, port: int) -> None:
+    """Raise UnsafeUrl unless every address `host` resolves to is public (a customer's SIP provider must not point
+    our phone gateway at our own private network)."""
+    if get_settings().allow_private_urls:
+        return
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, port)
+    except socket.gaierror as exc:
+        raise UnsafeUrl(f"Cannot resolve {host}") from exc
+    for info in infos:
+        if not ipaddress.ip_address(info[4][0]).is_global:
+            raise UnsafeUrl("Addresses on a private network are not allowed")

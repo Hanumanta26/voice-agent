@@ -9,7 +9,6 @@ from sqlalchemy import select
 from app.core.db import get_sessionmaker, utcnow
 from app.models.call import Call, CallStatus
 from app.models.campaign import Campaign, Contact, ContactStatus
-from app.services import calls as calls_service
 from app.services import campaigns
 
 CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello {name}!", "language": "en-IN"}
@@ -26,14 +25,9 @@ CSV = "\n".join(
 
 
 @pytest.fixture
-def dispatched(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    calls: list[dict[str, Any]] = []
-
-    async def fake_dispatch(*, room: str, agent_metadata: dict[str, Any]) -> None:
-        calls.append({"room": room, "metadata": agent_metadata})
-
-    monkeypatch.setattr(calls_service, "dispatch_agent", fake_dispatch)
-    return calls
+def dispatched(switch) -> list[dict[str, Any]]:  # noqa: ANN001
+    """What the API asked Asterisk to ring."""
+    return switch.rang
 
 
 async def _campaign(client: AsyncClient, headers: dict[str, str], org_id: str, **over: object) -> dict:
