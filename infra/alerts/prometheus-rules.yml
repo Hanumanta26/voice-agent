@@ -33,7 +33,7 @@ groups:
         labels: { severity: page }
         annotations:
           summary: "{{ $value }} call(s) queued for over 5 minutes"
-          description: "The voice agent did not join the room. Is the agent worker running and registered with LiveKit?"
+          description: "Calls are not starting. Is the voice runtime running, and for phone calls Asterisk and the call controller (python -m app.telephony)?"
 
       - alert: CallsNotFinalized
         expr: vap_calls_unfinalized > 3

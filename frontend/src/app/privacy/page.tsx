@@ -10,8 +10,8 @@ export default function Privacy() {
         address and browser information.
       </p>
       <p>
-        Browser calls send microphone audio through LiveKit. Deepgram processes speech, Groq generates replies
-        and Cartesia produces the agent voice. We store transcripts, summaries and call performance in the
+        Browser calls send microphone audio to our voice service. Deepgram processes speech, Groq generates replies
+        and Cartesia produces the agent voice (speech-to-speech agents use OpenAI for all three). We store transcripts, summaries and call performance in the
         workspace. Workspace members with call access can read these records.
       </p>
       <p>
