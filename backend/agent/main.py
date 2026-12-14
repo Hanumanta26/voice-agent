@@ -30,7 +30,7 @@ if ENV_FILE is not None:
 from runtime.config import get_settings  # noqa: E402
 from runtime.session import run_call  # noqa: E402
 from runtime.transport import BrowserTransport, PhoneTransport, message, read_call_id  # noqa: E402
-from voice.vad import load_session  # noqa: E402
+from voice.loader import load_models  # noqa: E402
 
 logger = logging.getLogger("vap.runtime")
 
@@ -41,7 +41,7 @@ TOKEN_WAIT_S = 10
 class Runtime:
     def __init__(self) -> None:
         self.settings = get_settings()
-        self.vad = load_session()  # loaded once per process, not once per call
+        self.models = load_models(self.settings)  # loaded once per process, not once per call
         self.active: set[asyncio.Task[None]] = set()
 
     def _full(self) -> bool:
@@ -69,7 +69,7 @@ class Runtime:
             writer.close()
             return
         logger.info("call %s: phone audio connected from %s", call_id, peer)
-        await self._track(run_call(str(call_id), PhoneTransport(reader, writer), self.vad))
+        await self._track(run_call(str(call_id), PhoneTransport(reader, writer), self.models))
 
     # --- browser: WebSocket ---------------------------------------------------------------------------------------
 
@@ -95,7 +95,7 @@ class Runtime:
             await ws.close(1013, "busy, try again shortly")
             return
         logger.info("call %s: browser audio connected", call_id)
-        await self._track(run_call(call_id, BrowserTransport(ws), self.vad))
+        await self._track(run_call(call_id, BrowserTransport(ws), self.models))
 
     async def serve(self) -> None:
         s = self.settings

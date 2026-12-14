@@ -22,6 +22,9 @@ runtime/latency.py      per-turn latency summary
 voice/conversation.py   STT -> LLM -> TTS: turn-taking, barge-in, sentence-by-sentence speech, tool calls
 voice/realtime.py       speech-to-speech agents (OpenAI Realtime)
 voice/vad.py            Silero VAD (ONNX model in voice/models)
+voice/denoise.py        noise suppression on the caller's audio (GTCRN)
+voice/smart_turn.py     end-of-turn model: has the caller finished, or only paused (Smart Turn v3.2)
+voice/loader.py         loads the three models once per process (voice/models/README.md: sources, licences)
 providers/              Deepgram (STT), Groq/OpenAI (LLM), Cartesia (TTS), and the builders
 modes/                  prompt mode, flow mode (flow_engine.py is the pure state machine)
 tools/                  knowledge search, webhook/database tools (run on the API), transfer, end call
@@ -40,3 +43,21 @@ Reads the repo-root `.env`: `API_URL`, `AGENT_SECRET`, and the provider keys (`D
 `MEDIA_AUDIOSOCKET_ADDR` must be `<this host as Asterisk reaches it>:9092`.
 
 Health: `GET http://<host>:8765/healthz`.
+
+## Hearing the caller
+
+Each frame of caller audio goes through noise suppression, then to the VAD, the turn model and speech-to-text.
+
+- **Noise suppression** (`NOISE_SUPPRESSION`, on by default) removes steady and street noise before anything listens,
+  so noise neither pauses the agent nor turns into stray words. It costs about 7% of one CPU core per call and
+  delays what the runtime hears by about 6 ms. `NOISE_SUPPRESSION_STT=false` sends speech-to-text the original audio
+  (turn-taking still uses the cleaned audio).
+- **Smart turn** (`SMART_TURN`, on by default): when the VAD hears a 300 ms pause, the model judges the last few
+  seconds of the caller's voice. Finished (probability at or above `SMART_TURN_THRESHOLD`, 0.5): the turn ends as soon
+  as speech-to-text has the words. Only a pause ("my number is 98450... 12345"): the agent waits up to
+  `SMART_TURN_MAX_WAIT_S` (2 s) of silence for them to go on. Deepgram's own end of utterance no longer ends a turn,
+  except when our VAD never heard the caller (very quiet speech) or is stuck hearing noise as speech. With it off,
+  the turn ends after 450 ms of silence, as before.
+
+The call's `metrics` event reports `avg_turn_model_ms` and `turns_held` (pauses the model judged as not finished).
+Speech-to-speech agents (OpenAI Realtime) use neither: that model hears the raw audio and decides turns itself.

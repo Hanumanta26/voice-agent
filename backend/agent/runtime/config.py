@@ -32,6 +32,16 @@ class Settings(BaseSettings):
     media_ws_port: int = 8765
     # Calls this process takes at once; more are refused (Asterisk hangs up, the browser sees an error).
     max_calls: int = 20
+    # Clean the caller's audio (GTCRN) before VAD, turn detection and speech-to-text. About 7% of one CPU core per
+    # call. NOISE_SUPPRESSION_STT=false sends the original audio to speech-to-text (cleaned audio still drives
+    # turn-taking), in case a provider transcribes the cleaned audio worse.
+    noise_suppression: bool = True
+    noise_suppression_stt: bool = True
+    # Decide the end of the caller's turn with the Smart Turn model instead of silence alone. Below the threshold the
+    # caller only paused: wait up to SMART_TURN_MAX_WAIT_S of silence for them to go on.
+    smart_turn: bool = True
+    smart_turn_threshold: float = 0.5
+    smart_turn_max_wait_s: float = 2.0
 
 
 @lru_cache

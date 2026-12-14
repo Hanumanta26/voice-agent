@@ -1,8 +1,14 @@
 """One voice conversation: caller audio in, agent audio out, through speech-to-text -> LLM -> text-to-speech.
 
+Listening
+    The caller's audio is cleaned first (noise suppression, voice/denoise.py) when it is on, so background noise
+    neither pauses the agent nor becomes stray words.
+
 Turn-taking
-    The caller's turn ends when Deepgram reports the end of an utterance (a pause after speech) and we have their
-    words. Silero VAD runs alongside to notice the caller starting to speak quickly.
+    Silero VAD notices the caller start and pause. With Smart Turn on (voice/smart_turn.py), each pause is judged by
+    the model: finished, so we end the turn as soon as speech-to-text has the words; or only a pause, so we wait for
+    them to go on (at most `turn_max_wait_s` of silence). Without it, the turn ends when Deepgram reports the end of
+    an utterance, or when our VAD hears silence and Deepgram finalizes.
 
 Barge-in
     If the caller talks over the agent for a moment (VAD) or says a couple of words (STT), the agent stops: audio not
@@ -27,6 +33,8 @@ from providers.chat import ChatLLM, ToolCall
 from providers.deepgram import DeepgramStt, Transcript
 from runtime.latency import LatencyTracker
 from runtime.transport import Transport
+from voice.denoise import Denoiser
+from voice.smart_turn import TurnDetector
 from voice.vad import Vad
 
 logger = logging.getLogger("vap.conversation")
@@ -128,9 +136,17 @@ class Conversation:
         make_stt: Callable[["Conversation"], DeepgramStt],
         report: Report,
         latency: LatencyTracker,
+        denoiser: Denoiser | None = None,
+        denoise_stt: bool = True,
+        turn: TurnDetector | None = None,
+        turn_max_wait_s: float = 2.0,
     ) -> None:
         self.transport = transport
         self.vad = vad
+        self.denoiser = denoiser
+        self.denoise_stt = denoise_stt
+        self.turn = turn
+        self.turn_max_wait_s = turn_max_wait_s
         self.llm = llm
         self.tts = tts
         self.report = report
@@ -146,6 +162,9 @@ class Conversation:
         self._last_speech_end: float | None = None
         # Our VAD heard the caller stop and we asked STT to finalize: end the turn as soon as the final text is in.
         self._finalizing = False
+        self._vad_heard_turn = False  # our VAD heard the caller during the current turn
+        self._speech_since_final = False  # our VAD heard the caller after the last final words came in
+        self._turn_wait: asyncio.Task[None] | None = None  # judging a pause with the turn model
         self._tasks: list[asyncio.Task[Any]] = []
         self._interrupt_check: asyncio.Task[None] | None = None
         self._resume_check: asyncio.Task[None] | None = None
@@ -195,7 +214,7 @@ class Conversation:
             asyncio.create_task(self.transport.close("runtime_error"))
 
     async def aclose(self) -> None:
-        for task in [*self._tasks, *(t for t in (self._interrupt_check, self._resume_check) if t)]:
+        for task in [*self._tasks, *(t for t in (self._interrupt_check, self._resume_check, self._turn_wait) if t)]:
             task.cancel()
         if self.current is not None and self.current.task is not None:
             self.current.task.cancel()
@@ -207,18 +226,57 @@ class Conversation:
     # --- caller audio ------------------------------------------------------------------------------------------------
 
     async def _listen(self) -> None:
-        async for frame in self.transport.frames():
+        async for raw in self.transport.frames():
+            frame = self.denoiser.process(raw) if self.denoiser is not None else raw
+            if self.denoiser is not None and not self.denoise_stt:
+                await self.stt.send(raw)
+            if not frame:
+                continue  # the denoiser hands out audio in 16 ms steps
             events = self.vad.push(frame)
-            await self.stt.send(frame)
+            if self.turn is not None:
+                self.turn.push(frame)
+            if self.denoiser is None or self.denoise_stt:
+                await self.stt.send(frame)
             for event in events:
                 if event.kind == "start":
                     self._finalizing = False
+                    self._vad_heard_turn = True
+                    self._speech_since_final = True
+                    self._stop_judging()
+                    if self.turn is not None:
+                        self.turn.speech_started(event.at_sample)
                     self._on_speech_start()
                 else:
                     # When the caller actually went quiet (the VAD needs a stretch of silence to be sure).
                     silent_for = (self.vad.samples - event.at_sample) / self.vad.sample_rate
                     self._last_speech_end = time.monotonic() - silent_for
-                    await self._on_speech_end()
+                    if self.turn is None:
+                        await self._on_speech_end()
+                    else:
+                        self._turn_wait = asyncio.create_task(self._judge_pause())
+
+    def _stop_judging(self) -> None:
+        if self._turn_wait is not None:
+            self._turn_wait.cancel()
+            self._turn_wait = None
+
+    async def _judge_pause(self) -> None:
+        """The caller paused: ask the turn model whether they have finished. If not, give them time to go on; their
+        next sound cancels this task."""
+        assert self.turn is not None
+        started = time.monotonic()
+        probability = await self.turn.probability()
+        self.latency.add_turn_model(time.monotonic() - started)
+        if self.vad.speaking:
+            return  # they went on while the model was thinking
+        if probability < self.turn.threshold:
+            self.latency.turns_held += 1
+            logger.debug("turn model: only a pause (p=%.2f), waiting", probability)
+            await asyncio.sleep(self.turn_max_wait_s)
+            if self.vad.speaking:
+                return
+        self._turn_wait = None  # decided: from here on a new sound must not cancel ending the turn
+        await self._on_speech_end()
 
     def _on_speech_start(self) -> None:
         if self._interrupt_check is not None:
@@ -266,7 +324,7 @@ class Conversation:
             )
 
     async def _on_speech_end(self) -> None:
-        if self._pending and not self._interim:
+        if self._pending and not self._interim and not self._speech_since_final:
             await self._end_of_turn()  # every word is already final
         else:
             self._finalizing = True
@@ -282,14 +340,23 @@ class Conversation:
         if t.text:
             self._pending.append(t.text)
             self._interim = ""
+            if not self.vad.speaking:
+                self._speech_since_final = False
             self._send_user_text(final=False)
             if len(" ".join(self._pending).split()) >= INTERRUPT_WORDS:
                 self.interrupt()
-        if self._pending and (t.speech_final or (self._finalizing and not self.vad.speaking)):
+        # With the turn model, Deepgram's own end of utterance does not end the turn: the model decides (via
+        # _finalizing). Without it, either signal does.
+        speech_final = t.speech_final and self.turn is None
+        if self._pending and (speech_final or (self._finalizing and not self.vad.speaking)):
             await self._end_of_turn()
 
     async def on_utterance_end(self) -> None:
-        if self._pending:
+        """Deepgram heard no words for a while. With the turn model this only ends the turn when our VAD cannot
+        judge it: it never heard this caller (very quiet speech), or it is stuck hearing noise as speech."""
+        if not self._pending:
+            return
+        if self.turn is None or self._finalizing or not self._vad_heard_turn or self.vad.speaking:
             await self._end_of_turn()
 
     def interrupt(self) -> None:
@@ -318,6 +385,11 @@ class Conversation:
         self._finalizing = False
         if not text:
             return
+        self._vad_heard_turn = False
+        self._speech_since_final = False
+        self._stop_judging()
+        if self.turn is not None:
+            self.turn.turn_ended()
         now = time.monotonic()
         ended_at = self._last_speech_end if self._last_speech_end and not self.vad.speaking else now
         self.latency.add_eou(now - ended_at)

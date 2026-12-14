@@ -107,7 +107,9 @@ class DeepgramStt:
                     alts = (msg.get("channel") or {}).get("alternatives") or [{}]
                     text = str(alts[0].get("transcript") or "").strip()
                     t = Transcript(text, bool(msg.get("is_final")), bool(msg.get("speech_final")))
-                    if text or t.speech_final:
+                    # An empty result still matters when it ends an utterance or answers our Finalize: it says
+                    # there are no more words to wait for.
+                    if text or t.speech_final or msg.get("from_finalize"):
                         await self._on_transcript(t)
                 elif kind == "UtteranceEnd":
                     await self._on_utterance_end()

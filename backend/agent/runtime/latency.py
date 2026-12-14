@@ -9,6 +9,7 @@ class LatencyTracker:
     reply: the caller stopped talking -> the agent's voice started (what the caller waits).
     end_of_utterance: the caller stopped talking -> we decided their turn was over.
     llm_ttft: request -> first token. tts_ttfb: sentence sent -> first audio.
+    turn_model: time the end-of-turn model took to judge a pause; turns_held: pauses it judged as "not finished".
     """
 
     def __init__(self) -> None:
@@ -16,6 +17,8 @@ class LatencyTracker:
         self.llm_ttft: list[float] = []
         self.tts_ttfb: list[float] = []
         self.replies: list[float] = []
+        self.turn_model: list[float] = []
+        self.turns_held = 0
         self.false_interruptions = 0  # the caller's sound paused the agent, then it carried on
 
     @staticmethod
@@ -35,6 +38,9 @@ class LatencyTracker:
     def add_reply(self, seconds: float) -> None:
         self._add(self.replies, seconds)
 
+    def add_turn_model(self, seconds: float) -> None:
+        self._add(self.turn_model, seconds)
+
     def summary(self) -> dict[str, object]:
         def avg_ms(values: list[float]) -> float | None:
             return round(mean(values) * 1000) if values else None
@@ -47,5 +53,7 @@ class LatencyTracker:
             "avg_reply_ms": avg_ms(self.replies),
             "reply_measured": bool(self.replies),
             "false_interruptions": self.false_interruptions,
+            "avg_turn_model_ms": avg_ms(self.turn_model),
+            "turns_held": self.turns_held,
             "reply_samples_ms": [round(r * 1000) for r in self.replies],
         }

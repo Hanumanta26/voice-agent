@@ -123,6 +123,11 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      NOISE_SUPPRESSION: ${NOISE_SUPPRESSION:-true}
+      NOISE_SUPPRESSION_STT: ${NOISE_SUPPRESSION_STT:-true}
+      SMART_TURN: ${SMART_TURN:-true}
+      SMART_TURN_THRESHOLD: ${SMART_TURN_THRESHOLD:-0.5}
+      SMART_TURN_MAX_WAIT_S: ${SMART_TURN_MAX_WAIT_S:-2.0}
     ports:
       # Browser test calls (WebSocket /ws): Caddy serves it as wss:// (MEDIA_PUBLIC_URL).
       - "127.0.0.1:${MEDIA_WS_PORT:-8765}:8765"

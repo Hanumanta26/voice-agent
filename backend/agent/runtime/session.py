@@ -19,7 +19,10 @@ from runtime.latency import LatencyTracker
 from runtime.transport import Transport
 from tools import build_tools
 from voice.conversation import Conversation
+from voice.denoise import Denoiser
+from voice.loader import Models
 from voice.realtime import RealtimeConversation
+from voice.smart_turn import TurnDetector
 from voice.vad import Vad
 
 logger = logging.getLogger("vap.agent")
@@ -30,7 +33,7 @@ GOODBYE = "Our time is up. Thank you for calling. Goodbye!"
 
 
 def build_conversation(
-    cfg: AgentRuntimeConfig, transport: Transport, vad_session: Any, report: Any, latency: LatencyTracker
+    cfg: AgentRuntimeConfig, transport: Transport, models: Models, report: Any, latency: LatencyTracker
 ) -> Conversation | RealtimeConversation:
     """Standard calls chain STT, LLM and TTS; speech-to-speech calls use one realtime model."""
     if cfg.engine == "realtime":
@@ -41,9 +44,19 @@ def build_conversation(
             report=report,
             latency=latency,
         )
+    settings = models.settings or get_settings()
+    rate = transport.sample_rate
+    turn = None
+    if models.turn is not None:
+        turn = TurnDetector(models.turn, rate, threshold=settings.smart_turn_threshold)
     return Conversation(
         transport=transport,
-        vad=Vad(vad_session, transport.sample_rate),
+        # With the turn model a short pause is enough to ask it; without, the silence itself must end the turn.
+        vad=Vad(models.vad, rate, min_silence_ms=300 if turn is not None else 450),
+        denoiser=Denoiser(models.denoise, rate) if models.denoise is not None else None,
+        denoise_stt=settings.noise_suppression_stt,
+        turn=turn,
+        turn_max_wait_s=settings.smart_turn_max_wait_s,
         llm=build_llm(cfg),
         tts=build_tts(cfg, transport.sample_rate),
         make_stt=lambda conv: build_stt(cfg, transport.sample_rate, conv.on_transcript, conv.on_utterance_end),
@@ -52,7 +65,7 @@ def build_conversation(
     )
 
 
-async def run_call(call_id: str, transport: Transport, vad_session: Any, api: PlatformApi | None = None) -> None:
+async def run_call(call_id: str, transport: Transport, models: Models, api: PlatformApi | None = None) -> None:
     api = api or PlatformApi(get_settings())
     transport.start()
     try:
@@ -62,19 +75,19 @@ async def run_call(call_id: str, transport: Transport, vad_session: Any, api: Pl
             logger.warning("call %s: could not load agent config: %s", call_id, exc)
             await CallReporter.send_once(api, call_id, "error", {"message": f"could not load agent config: {exc}"})
             return
-        await _talk(cfg, transport, vad_session, api)
+        await _talk(cfg, transport, models, api)
     finally:
         await transport.close(transport.close_reason or "ended")
         await api.aclose()
 
 
-async def _talk(cfg: AgentRuntimeConfig, transport: Transport, vad_session: Any, api: PlatformApi) -> None:
+async def _talk(cfg: AgentRuntimeConfig, transport: Transport, models: Models, api: PlatformApi) -> None:
     call_id = str(cfg.call_id)
     reporter = CallReporter(api, call_id)
     latency = LatencyTracker()
     web = cfg.direction == "WEB"
     try:
-        conv = build_conversation(cfg, transport, vad_session, reporter.send, latency)
+        conv = build_conversation(cfg, transport, models, reporter.send, latency)
     except Exception as exc:  # usually a missing provider API key
         logger.exception("call %s: could not set up the voice providers", call_id)
         reporter.send("error", {"message": f"could not set up voice providers: {exc}"})

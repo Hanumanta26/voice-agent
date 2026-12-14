@@ -158,8 +158,9 @@ office server. Never run `python -m app.telephony` on the laptop: the controller
 1. **Jio's rate.** Take it from the Jio bill (service 2235346101) and set the prices in Admin → Billing (₹0 today).
 2. **Gateway security.** SSH accepts a weak password from the internet, the main user has passwordless sudo, and
    Postgres, Ollama and RDP are open in the firewall. Fix before customer traffic.
-3. **Smoother calls:** noise suppression on caller audio (RNNoise or DeepFilterNet), Pipecat's open-source
-   smart-turn model for end of turn, and a live transcript on the phone call page.
+3. **Smoother calls:** noise suppression (GTCRN) and the Smart Turn end-of-turn model are in the runtime, on by
+   default (`backend/agent/README.md`, "Hearing the caller"). Still to do: try them on real Jio calls in Hindi and
+   Hinglish (reply time, cut-offs, stray barge-ins), and a live transcript on the phone call page.
 4. **Incoming calls on our numbers:** point `[from-jio]` at `vap-inbound` (runbook §2).
 5. **Recording:** Asterisk MixMonitor to S3 (LiveKit Egress was never switched on).
 6. **Screening service:** move it onto the same edge, then retire LiveKit Cloud.
