@@ -192,7 +192,7 @@ export function AgentForm({
 
   return (
     <form onSubmit={handleSubmit} onInvalidCapture={showInvalid}>
-      <fieldset disabled={readOnly || pending} className="space-y-5">
+      <fieldset disabled={readOnly || pending} className="space-y-4">
         <div className="space-y-1.5">
           <Label htmlFor="name">Name</Label>
           <Input id="name" name="name" required maxLength={120} defaultValue={initialName} className="h-10 text-base" />
@@ -202,7 +202,7 @@ export function AgentForm({
           label="Agent settings"
           value={tab}
           onChange={setTab}
-          className="w-full sm:w-auto"
+          className="w-full flex-wrap border-0 border-b bg-transparent p-0 pb-2 [&>button]:text-[13px] [&>button]:aria-selected:bg-accent [&>button]:aria-selected:text-accent-foreground"
           options={TABS.map(({ value, label, icon: Icon }) => ({
             value,
             label: (
@@ -307,8 +307,8 @@ export function AgentForm({
               />
             </Field>
           )}
-          <fieldset className="space-y-3 rounded-xl border p-4">
-            <legend className="px-1 text-sm font-medium">Answering machines</legend>
+          <fieldset className="space-y-3 rounded-xl border bg-muted/35 p-4">
+            <legend className="px-1 text-sm font-semibold">Answering machines</legend>
             <label className="flex items-start gap-2 text-sm">
               <input
                 type="checkbox"

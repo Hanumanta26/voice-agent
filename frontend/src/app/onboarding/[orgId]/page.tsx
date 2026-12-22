@@ -2,7 +2,6 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  AudioLines,
   BellRing,
   CalendarCheck,
   Headset,
@@ -21,6 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MeLoadError } from "@/components/shell/me-load-error";
+import { Brand } from "@/components/shell/brand";
 import { Segmented } from "@/components/ui/segmented";
 import { api, errorMessage, type Schemas } from "@/lib/api/client";
 import { logout, useMe } from "@/lib/hooks";
@@ -116,19 +116,14 @@ export default function Onboarding() {
 
   const firstName = me.full_name.split(" ")[0];
   return (
-    <main className="min-h-dvh bg-muted/50 px-4 py-8 sm:py-12">
+    <main className="min-h-dvh bg-linear-to-b from-accent/60 to-background px-4 py-8 sm:py-12">
       <div className="mx-auto w-full max-w-2xl">
-        <div className="mb-8 flex items-center gap-3 font-heading text-lg font-bold tracking-tight">
-          <span className="grid size-9 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-            <AudioLines className="size-5" aria-hidden="true" />
-          </span>
-          Voice Agents
-        </div>
-        <h1 className="font-heading text-3xl font-extrabold tracking-tight sm:text-4xl">
+        <div className="mb-8"><Brand /></div>
+        <h1 className="font-heading text-3xl font-semibold tracking-tight sm:text-4xl">
           {firstName ? `Welcome, ${firstName}` : "Welcome"}. Set up your workspace.
         </h1>
         <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted-foreground">
-          Tell us about your business. We build your first agent from your answers, so you can talk to it in a minute.
+          Choose a task and a language. You can test the first draft in your browser and edit it anytime.
         </p>
 
         <form onSubmit={onSubmit} className="mt-8 space-y-8 rounded-2xl border bg-card p-5 shadow-xs sm:p-8">

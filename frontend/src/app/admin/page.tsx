@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, Building2, CircleCheck, Phone, Radio, Users } from "lucide-react";
+import { ArrowRight, Building2, CircleCheck, Phone, Radio, Users, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 
 import { severityStyle, UpdatedAt } from "@/components/admin/admin-ui";
@@ -36,7 +36,7 @@ export default function CommandCenter() {
       {!data && isError ? (
         <LoadError title="Platform metrics couldn’t load." retry={() => void refetch()} />
       ) : !data || !t || !p ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-5">
           {Array.from({ length: 8 }, (_, i) => (
             <Skeleton key={i} className="h-[118px] rounded-xl" />
           ))}
@@ -47,12 +47,12 @@ export default function CommandCenter() {
             <h2 className="text-lg font-semibold">Platform performance</h2>
             <UpdatedAt at={dataUpdatedAt} every="15 s" />
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-5">
             <StatTile
               label="Calls running now"
               value={data.live.total}
               tone={data.live.total ? "live" : undefined}
-              icon={data.live.total ? <Radio className="size-4 text-live motion-safe:animate-pulse" /> : undefined}
+              icon={<Radio className={data.live.total ? "text-live motion-safe:animate-pulse" : "text-muted-foreground"} />}
               hint={
                 <span>
                   {data.live.in_progress} talking · {data.live.ringing} ringing · {data.live.queued} queued
@@ -61,17 +61,20 @@ export default function CommandCenter() {
             />
             <StatTile
               label="Phone calls (24 h)"
+              icon={<Phone />}
               value={num(t.calls)}
               change={change(t.calls, p.calls)}
               hint="vs the 24 h before"
             />
             <StatTile
               label="Answer rate (outbound)"
+              icon={<CircleCheck className="text-success" />}
               value={rate(t.answer_rate)}
               hint={`${num(t.outbound_connected)} of ${num(t.outbound)} picked up`}
             />
             <StatTile
               label="Failure rate"
+              icon={<TriangleAlert className="text-warning" />}
               value={<span className={cn((t.failure_rate ?? 0) >= 0.1 && "text-destructive")}>{rate(t.failure_rate)}</span>}
               hint={`${num(t.failed)} calls failed · was ${rate(p.failure_rate)}`}
             />
@@ -124,7 +127,7 @@ export default function CommandCenter() {
             </Card>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-5">
             <StatTile
               label="Reply time (95%)"
               value={<span className={cn((t.p95_reply_ms ?? 0) > 2000 && "text-destructive")}>{ms(t.p95_reply_ms)}</span>}

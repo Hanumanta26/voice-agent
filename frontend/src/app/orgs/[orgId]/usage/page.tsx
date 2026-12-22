@@ -1,6 +1,6 @@
 "use client";
 
-import { Download } from "lucide-react";
+import { Download, Clock3, Phone, Wallet } from "lucide-react";
 import { useState } from "react";
 
 import { StatTile, ValueColumns } from "@/components/charts/stats";
@@ -62,9 +62,9 @@ export default function UsagePage() {
     <>
       <PageHeader
         title="Usage"
-        description="Connected minutes and estimated cost. Minutes are rounded up to 6 seconds; costs are estimates from our per-minute rates."
+        description="Connected time rounds up to the next six seconds. Costs use estimated per-minute rates."
         action={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Segmented
               role="radiogroup"
               label="Period"
@@ -90,10 +90,11 @@ export default function UsagePage() {
         <div className="grid gap-4 sm:grid-cols-3">
           {t ? (
             <>
-              <StatTile label="Calls" value={t.calls} hint={`last ${days} days`} />
-              <StatTile label="Minutes" value={t.minutes.toFixed(1)} hint={t.calls ? `${(t.minutes / t.calls).toFixed(1)} min per call` : undefined} />
+              <StatTile label="Calls" icon={<Phone />} value={t.calls} hint={`last ${days} days`} />
+              <StatTile label="Minutes" icon={<Clock3 />} value={t.minutes.toFixed(1)} hint={t.calls ? `${(t.minutes / t.calls).toFixed(1)} min per call` : undefined} />
               <StatTile
                 label="Estimated cost"
+                icon={<Wallet />}
                 value={usd(t.cost_usd)}
                 hint={t.minutes ? `${usd(t.cost_usd / t.minutes)} per minute` : undefined}
               />

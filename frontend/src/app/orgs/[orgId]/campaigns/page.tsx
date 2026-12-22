@@ -7,7 +7,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { CampaignStatusPill, finishedCount, ProgressBar } from "@/components/campaigns/progress";
-import { EmptyState, PageHeader } from "@/components/shell/app-shell";
+import { EmptyState, LoadError, PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -30,9 +30,11 @@ export default function CampaignsPage() {
   const [creating, setCreating] = useState(false);
   const path = { org_id: orgId };
 
-  const { data: campaigns, isLoading } = useCampaigns(orgId);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("all");
+  const { data: campaigns, isLoading, isError, refetch } = useCampaigns(orgId);
   const { data: agents } = useAgents(orgId);
-  const { data: dnd } = useDnd(orgId);
+  const { data: dnd, isError: dndError, refetch: retryDnd } = useDnd(orgId);
   const agentName = (id: string) => agents?.find((a) => a.id === id)?.name ?? "Deleted agent";
 
   const create = useMutation({
@@ -79,8 +81,12 @@ export default function CampaignsPage() {
     onError: (e) => toast.error(e.message),
   });
 
-  const newButton = canManage && (
-    <Button size="lg" onClick={() => setCreating(true)} disabled={agents?.length === 0}>
+  const needle = query.trim().toLowerCase();
+  const visible = campaigns?.filter(c => (status === "all" || c.status === status) &&
+    [c.name, agentName(c.agent_id)].some(name => name.toLowerCase().includes(needle)));
+  const newButton = canManage && (agents?.length === 0 ?
+    <Button render={<Link href={`/orgs/${orgId}/agents`} />} nativeButton={false}>Go to agents</Button> :
+    <Button size="lg" onClick={() => setCreating(true)} disabled={!agents}>
       <Plus /> New campaign
     </Button>
   );
@@ -157,6 +163,7 @@ export default function CampaignsPage() {
       </Dialog>
 
       <div className="space-y-8">
+        {!campaigns && isError && <LoadError title="Campaigns couldn’t load." retry={() => void refetch()} />}
         {isLoading && (
           <div className="grid gap-4 md:grid-cols-2">
             <Skeleton className="h-40 rounded-xl" />
@@ -176,46 +183,57 @@ export default function CampaignsPage() {
           />
         )}
         {campaigns && campaigns.length > 0 && (
-          <div className="grid gap-4 md:grid-cols-2">
-            {campaigns.map((c) => {
-              const done = finishedCount(c.progress);
-              return (
-                <Link
-                  key={c.id}
-                  href={`/orgs/${orgId}/campaigns/${c.id}`}
-                  className="group rounded-xl border bg-card p-5 transition-colors outline-none hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <h2 className="truncate font-heading text-base font-bold group-hover:text-primary">{c.name}</h2>
-                      <p className="truncate text-xs text-muted-foreground">
-                        {agentName(c.agent_id)} · created <TimeAgo date={c.created_at} />
-                      </p>
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <Input type="search" className="sm:max-w-sm" aria-label="Search campaigns" placeholder="Search campaign or agent" value={query} onChange={e => setQuery(e.target.value)} />
+              <select className={selectClass + " sm:max-w-44"} value={status} aria-label="Campaign status" onChange={e => setStatus(e.target.value)}>
+                <option value="all">All statuses</option>
+                {["Running", "Paused", "Draft", "Completed", "Cancelled"].map(label => <option key={label} value={label.toUpperCase()}>{label}</option>)}
+              </select>
+              <span role="status" className="text-sm text-muted-foreground sm:ml-auto">{visible?.length} of {campaigns.length} campaigns</span>
+            </div>
+            {!visible?.length && <EmptyState title="No matching campaigns" action={<Button variant="outline" onClick={() => {setStatus("all"); setQuery("");}}>Clear filters</Button>} />}
+            <div className="grid gap-4 lg:grid-cols-2">
+              {visible?.map((c) => {
+                const done = finishedCount(c.progress);
+                return (
+                  <Link
+                    key={c.id}
+                    href={`/orgs/${orgId}/campaigns/${c.id}`}
+                    className="surface group p-5 transition-colors outline-none hover:border-primary/40 focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h2 className="truncate font-heading text-base font-bold group-hover:text-primary">{c.name}</h2>
+                        <p className="truncate text-xs text-muted-foreground">
+                          {agentName(c.agent_id)} · created <TimeAgo date={c.created_at} />
+                        </p>
+                      </div>
+                      <CampaignStatusPill status={c.status} />
                     </div>
-                    <CampaignStatusPill status={c.status} />
-                  </div>
-                  <div className="mt-5 mb-2 flex items-baseline justify-between text-sm">
-                    <span>
-                      <span className="font-heading text-2xl font-extrabold tabular-nums">{done}</span>
-                      <span className="text-muted-foreground"> of {c.progress.total} contacts</span>
-                    </span>
-                    <span className="font-semibold tabular-nums">
-                      {c.progress.total ? Math.round((done / c.progress.total) * 100) : 0}%
-                    </span>
-                  </div>
-                  <ProgressBar progress={c.progress} size="sm" />
-                  <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="size-3.5" /> {c.window_start.slice(0, 5)}–{c.window_end.slice(0, 5)}
-                    </span>
-                    <span>{c.max_concurrency} at once</span>
-                    <span>{c.max_attempts} attempts</span>
-                    {c.progress.calling > 0 && <span className="font-medium text-live">{c.progress.calling} on a call</span>}
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+                    <div className="mt-5 mb-2 flex items-baseline justify-between text-sm">
+                      <span>
+                        <span className="font-heading text-2xl font-extrabold tabular-nums">{done}</span>
+                        <span className="text-muted-foreground"> of {c.progress.total} contacts</span>
+                      </span>
+                      <span className="font-semibold tabular-nums">
+                        {c.progress.total ? Math.round((done / c.progress.total) * 100) : 0}%
+                      </span>
+                    </div>
+                    <ProgressBar progress={c.progress} size="sm" />
+                    <div className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="size-3.5" /> {c.window_start.slice(0, 5)}–{c.window_end.slice(0, 5)}
+                      </span>
+                      <span>{c.max_concurrency} at once</span>
+                      <span>{c.max_attempts} attempts</span>
+                      {c.progress.calling > 0 && <span className="font-medium text-live">{c.progress.calling} on a call</span>}
+                    </div>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
         )}
 
         <Card>
@@ -247,6 +265,7 @@ export default function CampaignsPage() {
                 </Button>
               </form>
             )}
+            {!dnd && dndError && <LoadError title="The do-not-call list couldn’t load." retry={() => void retryDnd()} />}
             {dnd?.length === 0 && <p className="text-sm text-muted-foreground">The list is empty.</p>}
             <ul className="flex flex-wrap gap-2">
               {dnd?.map((d) => (

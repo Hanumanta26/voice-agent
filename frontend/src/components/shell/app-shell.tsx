@@ -4,7 +4,7 @@ import {
   Check,
   ChevronRight,
   ChevronsUpDown,
-  AudioLines,
+  PanelLeft,
   CircleAlert,
   LockKeyhole,
   LogOut,
@@ -21,6 +21,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { Brand } from "./brand";
 import { CommandMenu, useCommandMenu } from "@/components/shell/command-menu";
 import { PasswordGate } from "@/components/shell/password-gate";
 import { ADMIN_NAV, ADMIN_NAV_GROUPS, ORG_NAV, WORKSPACE_NAV, isAdminActive, isTrialLocked, isWorkspaceActive, type NavItem } from "@/components/shell/nav";
@@ -49,17 +50,6 @@ function useAdminLiveCount(enabled: boolean): number {
   return useAdminLiveCalls({ enabled, poll: REFRESH.ACTIVE }).data?.calls.length ?? 0;
 }
 
-function Logo() {
-  return (
-    <div className="flex items-center gap-3 font-heading text-lg font-bold tracking-tight">
-      <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-        <AudioLines className="size-5" aria-hidden="true" />
-      </span>
-      Voice Agents
-    </div>
-  );
-}
-
 function NavLink({
   item,
   href,
@@ -80,12 +70,12 @@ function NavLink({
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex min-h-9 items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+        "relative flex min-h-9 items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium text-sidebar-foreground/80 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
         active &&
-          "bg-primary/10 font-semibold text-primary before:absolute before:inset-y-2 before:left-0 before:w-0.5 before:rounded-full before:bg-primary hover:bg-primary/15 hover:text-primary",
+          "bg-accent font-semibold text-accent-foreground hover:bg-accent hover:text-accent-foreground",
       )}
     >
-      <Icon className={cn("size-4 shrink-0", !active && "text-muted-foreground")} />
+      <Icon className={cn("size-[17px] shrink-0", !active && "text-muted-foreground")} />
       {item.label}
       {!!badge && (
         <span className="ml-auto inline-flex items-center gap-1 rounded-full bg-live/12 px-2 py-0.5 text-[11px] font-semibold text-live">
@@ -112,12 +102,12 @@ function SidebarNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: ()
       {orgId &&
         ORG_NAV.map(({ group, items }) => (
           <div key={group ?? "top"} className="pb-1">
-            {group && <div className="px-3 pt-4 pb-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground">{group}</div>}
+            {group && <div className="eyebrow px-3 pt-2.5 pb-1 text-muted-foreground">{group}</div>}
             {items.map((item) => {
               if (isTrialLocked(item.href, plan)) {
                 const Icon = item.icon;
                 return (
-                  <div key={item.href} className="flex min-h-9 items-center gap-2.5 px-3 py-2 text-sm text-muted-foreground" title="Available in customer workspaces">
+                  <div key={item.href} className="flex min-h-9 items-center gap-3 px-3 py-2 text-[13px] text-muted-foreground" title="Available in customer workspaces">
                     <Icon className="size-4 shrink-0" aria-hidden="true" />
                     {item.label}
                     <LockKeyhole className="ml-auto size-3.5 shrink-0" aria-hidden="true" />
@@ -142,7 +132,7 @@ function SidebarNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: ()
         ))}
       {isAdmin && orgId && !inAdmin && (
         <div className="pb-1">
-          <div className="px-3 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">Platform</div>
+          <div className="eyebrow px-3 pt-2.5 pb-1 text-muted-foreground">Platform</div>
           <NavLink item={ADMIN_NAV_GROUPS[0].items[0]} href="/admin" active={false} onNavigate={onNavigate} />
         </div>
       )}
@@ -150,7 +140,7 @@ function SidebarNav({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: ()
         (inAdmin || !orgId) &&
         ADMIN_NAV_GROUPS.map(({ group, items }) => (
           <div key={group} className="pb-1">
-            <div className="px-3 pt-4 pb-1.5 text-xs font-medium text-muted-foreground">{group}</div>
+            <div className="eyebrow px-3 pt-2.5 pb-1 text-muted-foreground">{group}</div>
             {items.map((item) => (
               <NavLink
                 key={item.href}
@@ -184,11 +174,11 @@ function OrgSwitcher({ onNavigate }: { onNavigate?: () => void }) {
   const subtitle = inAdmin ? "All organizations" : current?.slug;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border bg-background px-2.5 py-2 text-left text-sm shadow-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
+      <DropdownMenuTrigger className="flex min-h-11 w-full items-center gap-2.5 rounded-lg border bg-card px-2.5 py-1.5 text-left text-sm shadow-xs outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring">
         <span
           className={cn(
             "grid size-7 shrink-0 place-items-center rounded-md font-heading text-xs font-bold",
-            inAdmin ? "bg-primary text-primary-foreground" : "bg-muted",
+            inAdmin ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground",
           )}
         >
           {inAdmin ? <ShieldCheck className="size-4" /> : (current?.name ?? "—").slice(0, 2).toUpperCase()}
@@ -280,10 +270,10 @@ function UserMenu() {
 function SidebarBody({ isAdmin, onNavigate }: { isAdmin: boolean; onNavigate?: () => void }) {
   return (
     <>
-      <div className="flex h-16 shrink-0 items-center px-5">
-        <Logo />
+      <div className="flex h-14 shrink-0 items-center px-5">
+        <Brand />
       </div>
-      <div className="px-3 pt-2 pb-4">
+      <div className="px-3 pt-1 pb-3">
         <OrgSwitcher onNavigate={onNavigate} />
       </div>
       <SidebarNav isAdmin={isAdmin} onNavigate={onNavigate} />
@@ -330,12 +320,13 @@ function useOnboardingRedirect() {
 export function AppShell({ children }: { children: ReactNode }) {
   const { data: me } = useMe();
   const isAdmin = !!me?.is_platform_admin;
+  const [collapsed, setCollapsed] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useCommandMenu();
   useOnboardingRedirect();
 
   return (
-    <div className="flex min-h-dvh bg-muted/50">
+    <div className="flex min-h-dvh bg-background">
       <a
         href="#main"
         className="sr-only z-50 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
@@ -344,11 +335,11 @@ export function AppShell({ children }: { children: ReactNode }) {
       </a>
       <CommandMenu open={commandOpen} onOpenChange={setCommandOpen} />
       <PasswordGate />
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col border-r border-sidebar-border bg-sidebar md:flex xl:w-60">
+      <aside id="workspace-navigation" className={cn("sticky top-0 hidden h-dvh w-52 shrink-0 flex-col border-r border-sidebar-border bg-sidebar xl:w-56", !collapsed && "md:flex")}>
         <SidebarBody isAdmin={isAdmin} />
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur md:gap-4 md:px-7">
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b bg-card/95 px-3 backdrop-blur md:gap-4 md:px-7">
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger render={<Button variant="ghost" size="icon-lg" className="md:hidden" aria-label="Open menu" />}>
               <Menu />
@@ -358,6 +349,11 @@ export function AppShell({ children }: { children: ReactNode }) {
               <SidebarBody isAdmin={isAdmin} onNavigate={() => setMenuOpen(false)} />
             </SheetContent>
           </Sheet>
+          <Button variant="ghost" size="icon" aria-label={collapsed ? "Show navigation" : "Hide navigation"}
+            className="hidden text-muted-foreground md:inline-flex" aria-expanded={!collapsed}
+            aria-controls="workspace-navigation" onClick={() => setCollapsed(v => !v)}>
+            <PanelLeft />
+          </Button>
           <HeaderLocation />
           <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
             <button
@@ -365,16 +361,16 @@ export function AppShell({ children }: { children: ReactNode }) {
               onClick={() => setCommandOpen(true)}
               aria-label="Search and commands"
               aria-keyshortcuts="Control+K Meta+K"
-              className="flex min-h-11 items-center gap-2 rounded-lg border bg-muted/40 px-3 text-sm text-muted-foreground transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:min-h-9 lg:w-56"
+              className="flex min-h-11 items-center gap-2 rounded-lg border bg-background px-3 text-sm text-muted-foreground transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:min-h-9 lg:w-64"
             >
               <Search className="size-4" />
-              <span className="hidden flex-1 text-left lg:inline">Jump to…</span>
+              <span className="hidden flex-1 text-left lg:inline">Search or jump to…</span>
               <kbd className="hidden rounded border bg-background px-1.5 font-mono text-[10px] lg:inline">Ctrl K</kbd>
             </button>
             <UserMenu />
           </div>
         </header>
-        <main id="main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[90rem] flex-1 p-4 outline-none sm:p-6 xl:p-8">{children}</main>
+        <main id="main" tabIndex={-1} className="mx-auto w-full min-w-0 max-w-[98rem] flex-1 p-4 outline-none sm:p-6 xl:px-8">{children}</main>
       </div>
     </div>
   );
@@ -382,10 +378,10 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 export function PageHeader({ title, description, action }: { title: string; description?: string; action?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b pb-5 sm:mb-7 sm:pb-6">
+    <div className="mb-5 flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
       <div className="min-w-0">
-        <h1 className="font-heading text-3xl font-bold tracking-tight wrap-anywhere sm:text-4xl">{title}</h1>
-        {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>}
+        <h1 className="font-heading text-[26px] leading-tight font-semibold tracking-[-0.025em] wrap-anywhere sm:text-[29px]">{title}</h1>
+        {description && <p className="mt-1 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>}
       </div>
       {action}
     </div>
@@ -415,13 +411,13 @@ export function EmptyState({
   action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-xl border border-dashed bg-card px-5 py-10 text-center sm:py-12">
+    <div className="surface flex flex-col items-center px-5 py-14 text-center sm:py-20">
       {Icon && (
-        <span className="mb-4 grid size-11 place-items-center rounded-full bg-primary/10 text-primary">
+        <span className="mb-6 grid size-14 place-items-center rounded-2xl bg-accent text-primary ring-8 ring-accent/40">
           <Icon className="size-5" />
         </span>
       )}
-      <h3 className="font-heading text-base font-bold">{title}</h3>
+      <h3 className="font-heading text-lg font-semibold">{title}</h3>
       {description && <p className="mt-1 max-w-sm text-sm text-muted-foreground">{description}</p>}
       {action && <div className="mt-5">{action}</div>}
     </div>

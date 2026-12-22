@@ -24,12 +24,12 @@ function Comparison({ orgId, id }: { orgId: string; id: string }) {
   );
   if (!call) return null;
   return (
-    <article className="space-y-3 rounded-xl border p-4">
-      <h3 className="font-semibold">
+    <article className="surface space-y-4 p-5 text-sm">
+      <h3 className="text-base font-semibold">
         {call.agent_name} · {new Date(call.created_at).toLocaleTimeString()}
       </h3>
       {call.metrics ? (
-        <dl className="grid grid-cols-2 gap-1 text-sm">
+        <dl className="grid grid-cols-2 gap-3 rounded-xl bg-muted/60 p-4 text-sm [&_dd]:font-semibold [&_dd]:tabular-nums [&_dt]:text-xs [&_dt]:text-muted-foreground">
           {Object.entries({
             "Average reply": call.metrics.avg_reply_ms,
             "95th percentile": call.metrics.p95_reply_ms,
@@ -51,13 +51,14 @@ function Comparison({ orgId, id }: { orgId: string; id: string }) {
       )}
       <p>{call.result?.summary || (call.analyzed_at ? "No summary recorded." : "Preparing summary…")}</p>
       <details>
-        <summary>Transcript ({call.transcript.length})</summary>
+        <summary className="mb-2 font-medium text-primary">Transcript ({call.transcript.length})</summary>
         {call.transcript.map((t, i) => (
           <p key={i}>
             <strong>{t.role}</strong> {t.text}
           </p>
         ))}
       </details>
+      <Link href={`/orgs/${orgId}/calls/${id}`} className="inline-block font-medium text-primary hover:underline">Review call →</Link>
       <label className="flex items-center gap-3 text-sm">
         Rating{" "}
         <select
@@ -117,7 +118,7 @@ export default function Playground() {
           <PartyPopper className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden="true" />
           <p>
             <span className="font-semibold">Your {agent.name.toLowerCase()} agent{workspace ? ` for ${workspace.name}` : ""} is ready.</span>{" "}
-            Press <span className="font-medium">Start call</span> and talk to it the way your customers would. You can change what it says
+            Press <span className="font-medium">Start test call</span> and talk to it the way your customers would. You can change what it says
             anytime in <Link href={`/orgs/${orgId}/agents/${agent.id}`} className="font-medium text-primary underline-offset-4 hover:underline">Agents</Link>.
           </p>
         </div>
@@ -138,13 +139,12 @@ export default function Playground() {
             : <Link className={buttonVariants()} href={`/orgs/${orgId}/agents/new`}><Plus /> New agent</Link>}
         />
       ) : (
-        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <div className="grid min-w-0 gap-5">
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(320px,1fr)_minmax(0,1.75fr)]">
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 font-semibold"><SlidersHorizontal className="size-4 text-primary" /> Call setup</CardTitle>
             </CardHeader>
-            <CardContent className="grid gap-4 sm:grid-cols-3 xl:grid-cols-1">
+            <CardContent className="grid gap-4 sm:grid-cols-2 xl:grid-cols-1">
               <label className="grid min-w-0 gap-1.5 font-medium">
                 Agent
                 <select className={selectClass} value={agent.id} onChange={(e) => {
@@ -183,29 +183,28 @@ export default function Playground() {
                   setLanguageOverride(e.target.value as typeof languageOverride);
                   setVoiceOverride("");
                 }}>
-                  <option value="">Agent default</option>
+                  <option value="">Agent default · {LANGUAGES.find(l => l.value === agent.current_version?.language)?.label ?? agent.current_version?.language}</option>
                   {LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                 </select>
               </label>
-              <label className="grid min-w-0 gap-1.5 font-medium">
+              {engine !== "realtime" && <label className="grid min-w-0 gap-1.5 font-medium">
                 Voice
                 <select className={selectClass} value={voice?.id ?? ""} onChange={(e) => setVoiceOverride(e.target.value)} disabled={!available.length}>
                   <option value="">{fallbackVoice ? `Auto · ${fallbackVoice.name}` : savedVoice ? `Agent default · ${savedVoice.name}` : "Agent default"}</option>
                   {available.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
                 </select>
-              </label>
-              {voiceQuery.isError && !voiceQuery.data && <div className="sm:col-span-3 xl:col-span-1"><LoadError title="Voice options couldn’t load." retry={() => void voiceQuery.refetch()} /></div>}
-              {selectedVoice?.samples?.[language] && <audio className="w-full sm:col-span-3 xl:col-span-1" aria-label="Voice preview" controls src={selectedVoice.samples[language]} />}
+              </label>}
+              {engine !== "realtime" && voiceQuery.isError && !voiceQuery.data && <div className="sm:col-span-2 xl:col-span-1"><LoadError title="Voice options couldn’t load." retry={() => void voiceQuery.refetch()} /></div>}
+              {engine !== "realtime" && selectedVoice?.samples?.[language] && <audio className="w-full sm:col-span-2 xl:col-span-1" aria-label="Voice preview" controls src={selectedVoice.samples[language]} />}
             </CardContent>
           </Card>
-          <CallMyPhone orgId={orgId} agentId={agent.id} />
-          </div>
           <TestCall orgId={orgId} agentId={agent.id} overrides={{
             language: languageOverride || undefined,
-            voice: (voice ?? fallbackVoice)?.id,
+            voice: engine === "realtime" ? undefined : (voice ?? fallbackVoice)?.id,
             engine: engineOverride || undefined,
             realtime_voice: engine === "realtime" ? realtimeVoice || undefined : undefined,
           }} />
+          <div className="max-w-2xl xl:col-span-2"><CallMyPhone orgId={orgId} agentId={agent.id} /></div>
         </div>
       )}
       {!!recent.length && (

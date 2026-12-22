@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Headphones, PhoneOutgoing, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Headphones, History, PhoneOutgoing, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
@@ -15,7 +15,7 @@ import { TestCall } from "@/components/agents/test-call";
 import { CallStatusBadge, formatDuration } from "@/components/calls/call-status";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
 import { Segmented } from "@/components/ui/segmented";
@@ -88,7 +88,7 @@ export default function AgentPage() {
   const back = (
     <Link
       href={`/orgs/${orgId}/agents`}
-      className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
+      className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground"
     >
       <ArrowLeft className="size-4" /> All agents
     </Link>
@@ -110,7 +110,7 @@ export default function AgentPage() {
       <>
         {back}
         <Skeleton className="mb-8 h-10 w-64" />
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(300px,2fr)]">
           <Skeleton className="h-[480px] rounded-xl" />
           <Skeleton className="h-64 rounded-xl" />
         </div>
@@ -126,7 +126,7 @@ export default function AgentPage() {
       {back}
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="font-heading text-3xl font-extrabold tracking-tight">{agent.name}</h1>
+          <h1 className="font-heading text-3xl font-semibold tracking-tight wrap-anywhere">{agent.name}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2">
             {v ? (
               <>
@@ -141,69 +141,72 @@ export default function AgentPage() {
             )}
           </div>
         </div>
-        {canBuild && (
-          <Button
-            variant="outline"
-            disabled={remove.isPending}
-            onClick={async () =>
-              (await confirm({
-                title: `Delete "${agent.name}"?`,
-                description: "The agent stops taking calls. Its past calls and their transcripts are kept.",
-                action: "Delete agent",
-              })) && remove.mutate()
-            }
-          >
-            <Trash2 /> Delete
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <a href="#versions" className={buttonVariants({ variant: "outline" })}><History /> Versions</a>
+          <Link className={buttonVariants({ variant: "outline" })} href={`/orgs/${orgId}/calls?agent=${agentId}`}>Call history</Link>
+          {canBuild && <a className={buttonVariants()} href="#test-agent"><Headphones /> Test agent</a>}
+        </div>
       </div>
-
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <AgentForm
-          key={v?.id}
-          initialName={agent.name}
-          initial={v}
-          submitLabel="Save new version"
-          saveHint={canBuild ? `Saving creates version ${nextVersion} and makes it live.` : undefined}
-          pending={save.isPending}
-          readOnly={!canBuild}
-          onSubmit={(values) => save.mutate(values)}
-        />
-
-        <div className="space-y-4 lg:sticky lg:top-20">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(325px,2fr)]">
+        <div className="min-w-0 space-y-5">
+          <AgentForm
+            key={v?.id}
+            initialName={agent.name}
+            initial={v}
+            submitLabel="Save new version"
+            saveHint={canBuild ? `Saving creates version ${nextVersion} and makes it live.` : undefined}
+            pending={save.isPending}
+            readOnly={!canBuild}
+            onSubmit={(values) => save.mutate(values)}
+          />
+        </div>
+        <aside id="test-agent" className="min-w-0 scroll-mt-20 space-y-4 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6.5rem)] lg:overflow-y-auto lg:p-0.5">
           {canBuild ? (
             <>
-              {v && <ChangeWithAi orgId={orgId} agentId={agent.id} nextVersion={nextVersion} />}
+              {v && <p className="text-sm text-muted-foreground">Testing <strong className="text-foreground">version {v.version}</strong>. Unsaved changes are excluded.</p>}
               {org?.plan !== "TRIAL" && <Segmented
                 label="Try the agent"
                 value={tryWith}
                 onChange={setTryWith}
                 className="w-full [&>button]:flex-1 [&>button]:justify-center"
                 options={[
-                  { value: "browser", label: <><Headphones className="size-4" /> In the browser</> },
-                  { value: "phone", label: <><PhoneOutgoing className="size-4" /> On a phone</> },
+                  { value: "browser", label: <><Headphones className="size-4" /> Browser</> },
+                  { value: "phone", label: <><PhoneOutgoing className="size-4" /> Phone</> },
                 ]}
               />}
-              {/* Both stay mounted, so switching does not drop a call in progress. */}
+              {/* Keep both sessions mounted while the user switches modes. */}
               <div className={cn(tryWith !== "browser" && "hidden")}>
                 <TestCall orgId={orgId} agentId={agent.id} disabled={!v} />
               </div>
               <div className={cn(tryWith !== "phone" && "hidden")}>
                 {org?.plan !== "TRIAL" && <PhoneCall orgId={orgId} agentId={agent.id} fields={placeholdersIn(v)} disabled={!v} />}
               </div>
+              {v && <ChangeWithAi orgId={orgId} agentId={agent.id} nextVersion={nextVersion} />}
             </>
           ) : (
-            <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-              Your role can view this agent but not change or test it.
-            </p>
+            <p className="surface p-4 text-sm text-muted-foreground">Your role allows you to view this agent. A builder can edit and test it.</p>
           )}
-        </div>
+        </aside>
       </div>
-
-      <div className="mt-8 grid gap-6 lg:grid-cols-2">
+      <div id="versions" className="mt-8 grid scroll-mt-20 gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader>
-            <CardTitle className="font-heading text-base">Versions</CardTitle>
+          <CardHeader className="flex flex-wrap items-center justify-between gap-2">
+            <CardTitle>Versions</CardTitle>
+            {canBuild && (
+              <Button
+                variant="ghost" size="sm" className="text-destructive"
+                disabled={remove.isPending}
+                onClick={async () =>
+                  (await confirm({
+                    title: `Delete "${agent.name}"?`,
+                    description: "The agent stops taking calls. Its past calls and their transcripts are kept.",
+                    action: "Delete agent",
+                  })) && remove.mutate()
+                }
+              >
+                <Trash2 /> Delete agent
+              </Button>
+            )}
           </CardHeader>
           <CardContent>
             <ol className="divide-y text-sm">
@@ -243,7 +246,7 @@ export default function AgentPage() {
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="font-heading text-base">Recent calls</CardTitle>
-            <Link href={`/orgs/${orgId}/calls`} className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
+            <Link href={`/orgs/${orgId}/calls?agent=${agentId}`} className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
               All calls <ArrowRight className="size-3.5" />
             </Link>
           </CardHeader>

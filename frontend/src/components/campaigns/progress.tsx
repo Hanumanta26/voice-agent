@@ -50,7 +50,7 @@ const SEGMENTS: { key: keyof Omit<Progress, "total">; label: string; className: 
   { key: "exhausted", label: "Not reached", className: "bg-destructive/70" },
   { key: "dnd", label: "Do not call", className: "bg-warning/70" },
   { key: "skipped", label: "No consent", className: "bg-warning/40" },
-  { key: "calling", label: "On a call", className: "bg-live motion-safe:animate-pulse" },
+  { key: "calling", label: "On a call", className: "bg-primary motion-safe:animate-pulse" },
 ];
 
 export function finishedCount(p: Progress): number {

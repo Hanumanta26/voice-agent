@@ -11,22 +11,22 @@ import { useAppQuery } from "@/lib/queries/use-app-query";
 const whileLive = liveWhile<Call>((c) => LIVE_STATUSES.has(c.status));
 
 /** The organization's recent calls (up to 500), for the call log and per-agent / per-number stats. */
-export function useCalls(orgId: string) {
+export function useCalls(orgId: string, agent?: string) {
   return useAppQuery({
-    queryKey: qk.calls.list(orgId),
+    queryKey: qk.calls.list(orgId, agent),
     refetchInterval: whileLive,
     queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { limit: 500 } } })),
+      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { limit: 500, agent_id: agent } } })),
   });
 }
 
 /** The last 50 calls, for the dashboard. */
-export function useRecentCalls(orgId: string) {
+export function useRecentCalls(orgId: string, agent?: string) {
   return useAppQuery({
-    queryKey: qk.calls.recent(orgId),
+    queryKey: qk.calls.recent(orgId, agent),
     refetchInterval: whileLive,
     queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { limit: 50 } } })),
+      unwrap(await api.GET("/v1/orgs/{org_id}/calls", { params: { path: { org_id: orgId }, query: { limit: 50, agent_id: agent } } })),
   });
 }
 
@@ -65,11 +65,11 @@ export function useCall(orgId: string, callId: string) {
 }
 
 /** Dashboard numbers for the last `days` days. */
-export function useCallAnalytics(orgId: string, days: number) {
+export function useCallAnalytics(orgId: string, days: number, agent?: string) {
   return useAppQuery({
-    queryKey: qk.calls.analytics(orgId, days),
+    queryKey: qk.calls.analytics(orgId, days, agent),
     refetchInterval: REFRESH.ACTIVE,
     queryFn: async () =>
-      unwrap(await api.GET("/v1/orgs/{org_id}/calls/analytics/summary", { params: { path: { org_id: orgId }, query: { days } } })),
+      unwrap(await api.GET("/v1/orgs/{org_id}/calls/analytics/summary", { params: { path: { org_id: orgId }, query: { days, agent_id: agent } } })),
   });
 }

@@ -52,78 +52,67 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.56 0.19 33);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.52 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.55 0.2 18);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.56 0.19 33);
-  --chart-1: oklch(0.56 0.19 33);
-  --chart-2: oklch(0.52 0.1 172);
-  --chart-3: oklch(0.53 0.12 62);
-  --chart-4: oklch(0.55 0.14 255);
-  --chart-5: oklch(0.556 0 0);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.975 0.002 250);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.56 0.19 33);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.56 0.19 33);
-  --success: oklch(0.52 0.1 172);
-  --warning: oklch(0.53 0.12 62);
-  --live: oklch(0.56 0.19 33);
+  color-scheme: light;
+  --background: #f8f9f9;
+  --foreground: #161d1c;
+  --card: #fff;
+  --card-foreground: var(--foreground);
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --primary: #006b56;
+  --primary-foreground: #fff;
+  --secondary: #e4f4ec;
+  --secondary-foreground: #005b49;
+  --muted: #f0f3f2;
+  --muted-foreground: #596663;
+  --accent: #def4e9;
+  --accent-foreground: #005943;
+  --destructive: #bd2944;
+  --border: #dfe6e3;
+  --input: #cdd6d2;
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+  --chart-2: #357dda;
+  --chart-3: #ce761b;
+  --chart-4: #3483ea;
+  --chart-5: #9262de;
+  --radius: 0.5rem;
+  --sidebar: var(--card);
+  --sidebar-foreground: var(--foreground);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--muted);
+  --sidebar-accent-foreground: var(--foreground);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--ring);
+  --success: #04785e;
+  --warning: #97520a;
+  --live: #007c73;
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.77 0.15 40);
-  --primary-foreground: oklch(0.16 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.77 0.15 20);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.77 0.15 40);
-  --chart-1: oklch(0.77 0.15 40);
-  --chart-2: oklch(0.72 0.13 170);
-  --chart-3: oklch(0.78 0.14 70);
-  --chart-4: oklch(0.7 0.13 255);
-  --chart-5: oklch(0.6 0 0);
-  --sidebar: oklch(0.18 0.004 250);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.77 0.15 40);
-  --sidebar-primary-foreground: oklch(0.16 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.77 0.15 40);
-  --success: oklch(0.72 0.13 170);
-  --warning: oklch(0.78 0.14 70);
-  --live: oklch(0.77 0.15 40);
+  color-scheme: dark;
+  --background: #101514;
+  --foreground: #edf5f2;
+  --card: #18201e;
+  --primary: #63e0ba;
+  --primary-foreground: #052a20;
+  --secondary: #203d35;
+  --secondary-foreground: #acf0d9;
+  --muted: #222d29;
+  --muted-foreground: #a9bbb6;
+  --accent: #203d35;
+  --accent-foreground: #b3fce1;
+  --destructive: #ff90a3;
+  --border: #2e3c38;
+  --input: #41554d;
+  --chart-2: #81baff;
+  --chart-3: #ffb662;
+  --chart-4: #74b0ff;
+  --chart-5: #c698ff;
+  --success: #60debe;
+  --live: #64e2dc;
+  --warning: #ffc07a;
 }
 
 @layer base {
@@ -152,4 +141,46 @@
       min-height: 2.75rem;
     }
   }
+}
+
+@layer base {
+  button:enabled, summary, select:enabled, [role="button"]:not([aria-disabled="true"]) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 3px; }
+  ::selection { background: color-mix(in srgb, var(--primary) 22%, transparent); }
+  input, select, textarea { accent-color: var(--primary); }
+  audio { max-width: 100%; }
+  h1, h2, h3 { text-wrap: balance; }
+  [data-slot="card"], article, section, fieldset { min-width: 0; }
+  svg.lucide { stroke-width: 1.8; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer components {
+  .surface, [data-slot="card"] {
+    box-shadow: 0 1px 2px #16261e06;
+  }
+  .surface { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius-xl); }
+  .eyebrow { font-size: .68rem; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
+  .soft-grid {
+    background-image: radial-gradient(color-mix(in srgb, var(--primary) 14%, transparent) .8px, transparent 1px);
+    background-size: 17px 17px;
+  }
+  .voice-stage {
+    background: radial-gradient(ellipse at 62% 40%, #41d8b631, transparent 54%),
+                radial-gradient(ellipse at 35% 65%, #85e6a92e, transparent 56%);
+  }
+}
+
+div:has(> input[type=range].opacity-0:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+/* Wide contour bands frame the sample controls without intercepting pointer events. */
+.sound-stage {
+  background: radial-gradient(ellipse at center bottom, #9bf5c531, transparent 68%), var(--card);
+}
+.sound-stage h1 { font-size: clamp(2.8rem, 5.8vw, 5.8rem); letter-spacing: -.028em; line-height: 1.02; }
+.voice-sample { box-shadow: 0 28px 65px -22px #063e373f, 0 5px 15px #063e3708; }
+@media (max-width: 430px) {
+  .sound-stage h1 { font-size: clamp(2.125rem, 10.4vw, 2.8rem); }
 }
