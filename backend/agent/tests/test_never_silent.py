@@ -238,6 +238,33 @@ async def test_the_llm_is_reminded_of_the_language_each_turn() -> None:
     await _stop(conv, task)
 
 
+class Unsure:
+    """A turn model that always takes a pause for unfinished."""
+
+    threshold = 0.5
+
+    async def probability(self) -> float:
+        return 0.1
+
+    def turn_ended(self) -> None: ...
+
+
+@pytest.mark.parametrize(
+    ("heard", "waits"), [("Yes.", False), ("हां जी.", False), ("ठीक है", False), ("Yes, I have", True), ("मुझे दो", True)]
+)
+async def test_a_short_answer_is_not_kept_waiting(heard: str, waits: bool) -> None:
+    conv, _, _, task = await _start(FakeLLM())
+    conv.turn, conv.turn_max_wait_s = Unsure(), 1.2  # type: ignore[assignment]
+    conv._interim = heard
+    conv._last_words = asyncio.get_running_loop().time() + 60  # keep the stuck-turn check out of it
+    started = asyncio.get_running_loop().time()
+    await conv._judge_pause()
+    took = asyncio.get_running_loop().time() - started
+    assert took > 1.1 if waits else 0.3 < took < 0.8
+    conv._interim = ""
+    await _stop(conv, task)
+
+
 # --- speech-to-text -------------------------------------------------------------------------------------------------
 
 

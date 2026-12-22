@@ -54,6 +54,69 @@ def caller_language(text: str, before: str | None) -> str | None:
     return "en" if len(words) >= 3 else before
 
 
+# Words that make a whole answer by themselves, in the spellings speech-to-text uses.
+SHORT_ANSWER = set(
+    [
+        "yes",
+        "yeah",
+        "yep",
+        "yup",
+        "no",
+        "nope",
+        "ok",
+        "okay",
+        "sure",
+        "right",
+        "correct",
+        "speaking",
+        "hello",
+        "hi",
+        "fine",
+        "thanks",
+        "haan",
+        "han",
+        "ha",
+        "ji",
+        "nahi",
+        "nahin",
+        "theek",
+        "thik",
+        "hai",
+        "bilkul",
+        "boliye",
+        "bolo",
+        "sahi",
+        "हां",
+        "हाँ",
+        "हा",
+        "जी",
+        "नहीं",
+        "नही",
+        "ठीक",
+        "है",
+        "ओके",
+        "यस",
+        "येस",
+        "नो",
+        "बोलिए",
+        "बोलिये",
+        "बोलो",
+        "हैलो",
+        "हेलो",
+        "हलो",
+        "बिल्कुल",
+        "बिलकुल",
+        "सही",
+    ]
+)
+
+
+def is_short_answer(text: str) -> bool:
+    """ "Yes.", "हां जी", "ठीक है": nothing more needs to follow, so the reply need not wait for it."""
+    words = re.sub(r"[.,!?।]", " ", text.lower()).split()
+    return 0 < len(words) <= 4 and all(w in SHORT_ANSWER for w in words)
+
+
 def pick(language: str, last_said: str) -> Phrases:
     """Hinglish agents switch between languages during a call: go by what they said last."""
     if language == "hi" or (language == "multi" and DEVANAGARI.search(last_said)):

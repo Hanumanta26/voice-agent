@@ -61,6 +61,7 @@ FALSE_INTERRUPTION_S = 1.5  # a pause with no words after this long was a noise:
 # Longest the agent stays paused for a sound that brings no words. A noisy phone line can keep the voice detector
 # on for good: without this limit the agent would stay silent for the rest of the call.
 MAX_HOLD_S = 4.0
+SHORT_ANSWER_WAIT_S = 0.35  # after "yes" or "ठीक है" the caller gets this long to go on, not turn_max_wait_s
 ONE_MOMENT_S = 2.5  # no reply yet after this long: say "one moment"
 STUCK_TURN_S = 3.0  # words heard but the end of the turn never confirmed: answer them anyway
 IDLE_STEPS_S = (6.0, 8.0, 8.0)  # nobody speaks: ask if they are there, ask again, say goodbye
@@ -352,7 +353,13 @@ class Conversation:
         if probability < self.turn.threshold:
             self.latency.turns_held += 1
             logger.debug("turn model: only a pause (p=%.2f), waiting", probability)
-            await asyncio.sleep(self.turn_max_wait_s)
+            give_up = started + self.turn_max_wait_s
+            while (now := time.monotonic()) < give_up:
+                # One word sounds unfinished to the model, but "yes" is an answer: do not leave the caller waiting.
+                heard = " ".join([*self._pending, self._interim])
+                if now - started >= SHORT_ANSWER_WAIT_S and phrases.is_short_answer(heard):
+                    break
+                await asyncio.sleep(0.05)
             if self.vad.speaking:
                 return
         self._turn_wait = None  # decided: from here on a new sound must not cancel ending the turn
