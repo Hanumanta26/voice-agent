@@ -18,6 +18,11 @@ Replies
     The LLM streams text; each sentence goes to the voice as soon as it is complete, so the agent starts talking
     after the first sentence instead of the whole reply. Tool calls run between LLM rounds. A reply ends with its
     first question, whatever the LLM wrote after it: small models go on to invent the answer and ask the next one.
+
+Never silent
+    A slow reply gets a "one moment"; a failed one an apology and another chance, and the second in a row ends the
+    call politely. A caller who goes quiet is asked twice if they are there. Words speech-to-text never confirmed
+    are answered anyway. The phrases are prepared early, so they can be said when text-to-speech is down.
 """
 
 import asyncio
@@ -25,15 +30,16 @@ import contextlib
 import logging
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Coroutine
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from providers.cartesia import CartesiaTts
 from providers.chat import ChatLLM, ToolCall
 from providers.deepgram import DeepgramStt, Transcript
+from providers.resilient import FallbackLLM, ResilientTts
 from runtime.latency import LatencyTracker
 from runtime.transport import Transport
+from voice import phrases
 from voice.denoise import Denoiser
 from voice.smart_turn import TurnDetector
 from voice.vad import Vad
@@ -55,6 +61,11 @@ FALSE_INTERRUPTION_S = 1.5  # a pause with no words after this long was a noise:
 # Longest the agent stays paused for a sound that brings no words. A noisy phone line can keep the voice detector
 # on for good: without this limit the agent would stay silent for the rest of the call.
 MAX_HOLD_S = 4.0
+ONE_MOMENT_S = 2.5  # no reply yet after this long: say "one moment"
+STUCK_TURN_S = 3.0  # words heard but the end of the turn never confirmed: answer them anyway
+IDLE_STEPS_S = (6.0, 8.0, 8.0)  # nobody speaks: ask if they are there, ask again, say goodbye
+NOISE_ONLY_S = 10.0  # sound without any words for this long is noise, not a caller talking
+MAX_FAILED_REPLIES = 2
 TEXT_TICK_S = 0.15  # how often the live transcript of the agent's speech is updated
 
 
@@ -106,6 +117,7 @@ class Speech:
     # its end. The end is set when its audio is fully queued.
     marks: list[list[Any]] = field(default_factory=list)
     in_chat: bool = False
+    is_notice: bool = False  # one of our own phrases about a problem
     seq: int = 0
     done: asyncio.Event = field(default_factory=asyncio.Event)
     task: asyncio.Task[None] | None = None
@@ -141,8 +153,8 @@ class Conversation:
         *,
         transport: Transport,
         vad: Vad,
-        llm: ChatLLM,
-        tts: CartesiaTts,
+        llm: ChatLLM | FallbackLLM,
+        tts: ResilientTts,
         make_stt: Callable[["Conversation"], DeepgramStt],
         report: Report,
         latency: LatencyTracker,
@@ -150,6 +162,8 @@ class Conversation:
         denoise_stt: bool = True,
         turn: TurnDetector | None = None,
         turn_max_wait_s: float = 2.0,
+        language: str = "en-IN",
+        watch_silence: bool = True,
     ) -> None:
         self.transport = transport
         self.vad = vad
@@ -161,6 +175,14 @@ class Conversation:
         self.tts = tts
         self.report = report
         self.latency = latency
+        self.language = language
+        self.watch_silence = watch_silence
+        self._last_said = ""
+        self._failed_replies = 0
+        self._last_words = 0.0  # when speech-to-text last heard a word
+        self._quiet_until = 0.0  # no "are you there?" before this (a transfer is ringing)
+        self._closing_call = False  # a goodbye is queued: nothing else is said
+        self._helpers: set[asyncio.Task[Any]] = set()
         self.stt = make_stt(self)
         self.mode: Mode | None = None
         self.instructions = ""
@@ -197,6 +219,39 @@ class Conversation:
     def generate_reply(self, instructions: str | None = None, *, allow_interruptions: bool = True) -> Speech:
         return self._enqueue(Speech(instructions=instructions, allow_interruptions=allow_interruptions))
 
+    def hold(self, seconds: float) -> None:
+        """The caller was asked to wait (a transfer is ringing): their silence means nothing."""
+        self._quiet_until = time.monotonic() + seconds
+
+    def end_with(self, text: str, reason: str) -> None:
+        """Say a last sentence, then hang up."""
+        if self._closing_call or self.transport.closed:
+            return
+        self._closing_call = True
+        speech = self._notice(text, allow_interruptions=False)
+
+        async def later() -> None:
+            await speech.wait_for_playout()
+            await self.hangup(reason)
+
+        self._helper(later())
+
+    async def on_stt_down(self) -> None:
+        """Speech-to-text cannot be brought back: we cannot hear the caller any more."""
+        self.end_with(self.phrases.trouble_goodbye, "technical_error")
+
+    @property
+    def phrases(self) -> phrases.Phrases:
+        return phrases.pick(self.language, self._last_said)
+
+    def _notice(self, text: str, *, allow_interruptions: bool = True) -> Speech:
+        return self._enqueue(Speech(text=text, allow_interruptions=allow_interruptions, is_notice=True))
+
+    def _helper(self, coro: Coroutine[Any, Any, None]) -> None:
+        task = asyncio.create_task(coro)
+        self._helpers.add(task)
+        task.add_done_callback(self._helpers.discard)
+
     def update_instructions(self, instructions: str) -> None:
         self.instructions = instructions
 
@@ -213,6 +268,9 @@ class Conversation:
             asyncio.create_task(self._speak()),
             asyncio.create_task(self._live_text()),
         ]
+        if self.watch_silence:
+            self._tasks.append(asyncio.create_task(self._watch()))
+            self._helper(self.tts.prefetch(phrases.to_prepare(self.language)))
         for task in self._tasks:
             task.add_done_callback(self._task_died)
         await mode.on_enter(self)
@@ -229,7 +287,11 @@ class Conversation:
             asyncio.create_task(self.transport.close("runtime_error"))
 
     async def aclose(self) -> None:
-        for task in [*self._tasks, *(t for t in (self._interrupt_check, self._resume_check, self._turn_wait) if t)]:
+        for task in [
+            *self._tasks,
+            *self._helpers,
+            *(t for t in (self._interrupt_check, self._resume_check, self._turn_wait) if t),
+        ]:
             task.cancel()
         if self.current is not None and self.current.task is not None:
             self.current.task.cancel()
@@ -353,6 +415,8 @@ class Conversation:
         for text_tap in self.text_taps:
             if t.text:
                 text_tap(t.text, t.is_final)
+        if t.text:
+            self._last_words = time.monotonic()
         if t.text and not t.is_final:
             self._interim = t.text
             self._send_user_text(final=False)
@@ -422,13 +486,48 @@ class Conversation:
             {"type": "transcript", "role": "user", "id": f"u{self._turn_seq}", "text": text, "final": True}
         )
         self._turn_seq += 1
-        if self.hold_replies:
+        if self.hold_replies or self._closing_call:
             return
         assert self.mode is not None
         if await self.mode.on_user_turn(self, text):
             return
         speech = self.generate_reply()
         speech.after_user_turn_at = ended_at
+
+    async def _watch(self) -> None:
+        """Nobody may be left in silence: neither a caller whose words got stuck, nor one who thinks we are gone."""
+        await self.entered.wait()
+        quiet_since = time.monotonic()
+        sound_since: float | None = None
+        asked = 0
+        while not self.transport.closed:
+            await asyncio.sleep(0.1)
+            now = time.monotonic()
+            busy = self.current is not None or not self._queue.empty() or self.transport.queued_ms > 0
+            if (self._pending or self._interim) and now - self._last_words > STUCK_TURN_S and not busy:
+                logger.warning("the end of the caller's turn was never confirmed: answering what was heard")
+                if self._interim:
+                    self._pending.append(self._interim)
+                    self._interim = ""
+                await self._end_of_turn()
+                continue
+            sound_since = (sound_since or now) if self.vad.speaking else None
+            talking = sound_since is not None and now - sound_since < NOISE_ONLY_S
+            if self._last_words > quiet_since:
+                asked = 0
+            if busy or talking or now < self._quiet_until or self.hold_replies or self._closing_call:
+                quiet_since = now
+                continue
+            quiet_since = max(quiet_since, self._last_words)
+            if now - quiet_since < IDLE_STEPS_S[asked]:
+                continue
+            quiet_since = now
+            asked += 1
+            if asked == len(IDLE_STEPS_S):
+                spoke = any(m["role"] == "user" for m in self.chat)
+                self.end_with(self.phrases.silence_goodbye, "caller_silent" if spoke else "no_response")
+            else:
+                self._notice(self.phrases.still_there if asked == 1 else self.phrases.hear_me)
 
     # --- agent audio -------------------------------------------------------------------------------------------------
 
@@ -464,7 +563,11 @@ class Conversation:
             speech = await self._queue.get()
             if speech.done.is_set():
                 continue  # dropped by an interruption while it waited
+            if self._closing_call and not speech.is_notice:
+                speech.done.set()
+                continue
             self.current = speech
+            failed = False
             speech.task = asyncio.create_task(self._run(speech))
             try:
                 await speech.task
@@ -475,20 +578,36 @@ class Conversation:
                 if not speech.interrupted or (me is not None and me.cancelling()):
                     raise
             except Exception:
-                # A provider failed mid-reply (timeout, rate limit): the caller hears silence for this turn and can
-                # speak again; one failed reply should not end the call.
+                # Every retry and backup failed (timeout, rate limit).
                 logger.exception("speaking failed")
+                failed = True
+            else:
+                if speech.generate:
+                    self._failed_replies = 0
             finally:
                 self._record(speech)
                 speech.done.set()
                 self.current = None
                 if not self.transport.closed:
                     self._set_state("listening")
+            if failed and self.watch_silence and not self.transport.closed:
+                await self._recover(speech)
+
+    async def _recover(self, failed: Speech) -> None:
+        """A reply or a line could not be said: tell the caller instead of leaving them in silence."""
+        self._failed_replies += 1
+        if failed.is_notice:  # not even our own words can be spoken
+            await self.hangup("technical_error")
+        elif self._failed_replies >= MAX_FAILED_REPLIES:
+            self.end_with(self.phrases.trouble_goodbye, "technical_error")
+        else:
+            self._notice(self.phrases.trouble)
 
     def _record(self, speech: Speech) -> None:
         text = speech.heard(self.transport.played_total)
         if not text:
             return
+        self._last_said = text
         if not speech.in_chat:
             self.chat.append({"role": "assistant", "content": text})
         payload: dict[str, Any] = {"role": "agent", "text": text}
@@ -535,12 +654,32 @@ class Conversation:
         self._set_state("thinking")
         reply_measured = False
 
+        async def one_moment() -> None:
+            await asyncio.sleep(ONE_MOMENT_S)
+            text = self.phrases.one_moment
+            audio = self.tts.cached(text) if self.watch_silence else None
+            if audio:
+                start = self.transport.queued_total
+                self.transport.play(audio)
+                # Before a sentence whose audio is still on its way.
+                at = next((i for i, m in enumerate(speech.marks) if m[1] is None), len(speech.marks))
+                speech.marks.insert(at, [start, self.transport.queued_total, text])
+
+        waiting = asyncio.create_task(one_moment())
+
         def first_audio() -> None:
             nonlocal reply_measured
+            waiting.cancel()
             if speech.after_user_turn_at is not None and not reply_measured:
                 self.latency.add_reply(time.monotonic() - speech.after_user_turn_at)
                 reply_measured = True
 
+        try:
+            await self._reply_rounds(speech, first_audio)
+        finally:
+            waiting.cancel()
+
+    async def _reply_rounds(self, speech: Speech, first_audio: Callable[[], None]) -> None:
         tools = self.mode.tools if self.mode else []
         by_name = {t.name: t for t in tools}
         for _ in range(MAX_TOOL_ROUNDS):

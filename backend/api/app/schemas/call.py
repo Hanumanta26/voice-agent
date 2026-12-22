@@ -147,7 +147,17 @@ class TransferIn(BaseModel):
 
 
 EventType = Literal[
-    "ringing", "answered", "transcript", "step", "tool", "transfer", "ended", "error", "metrics", "voicemail"
+    "ringing",
+    "answered",
+    "transcript",
+    "step",
+    "tool",
+    "transfer",
+    "ended",
+    "error",
+    "metrics",
+    "voicemail",
+    "warning",  # a provider failed and the runtime worked around it: {"part": "llm" | "tts" | "stt", "message"}
 ]
 
 

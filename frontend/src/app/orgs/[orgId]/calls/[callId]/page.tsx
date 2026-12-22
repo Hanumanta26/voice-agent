@@ -26,6 +26,10 @@ const END_REASONS: Record<string, string> = {
   dial_failed: "Could not connect",
   dispatch_failed: "Agent could not be started",
   agent_did_not_join: "Agent did not join",
+  technical_error: "Technical problem",
+  runtime_error: "Technical problem",
+  no_response: "Nobody spoke",
+  caller_silent: "Caller went quiet",
   error: "Error",
 };
 
@@ -37,12 +41,17 @@ const EVENT_LABELS: Record<string, string> = {
   transfer: "Transferred",
   voicemail: "Answering machine detected",
   metrics: "Latency measured",
+  warning: "Problem during the call",
   error: "Error",
   ended: "Call ended",
 };
 
 /** One line per event; tool and transfer events say which. */
 function eventLabel(type: string, payload: Record<string, unknown>): string {
+  if (type === "warning") {
+    const part = { llm: "AI model", tts: "Voice", stt: "Speech recognition" }[String(payload.part)] ?? "Provider";
+    return `${part} problem: ${String(payload.message ?? "")}`;
+  }
   if (type === "tool" && typeof payload.name === "string") {
     return payload.name === "search_knowledge" ? "Searched the knowledge base" : `Used ${humanize(payload.name)}`;
   }
@@ -274,7 +283,7 @@ export default function CallPage() {
                     <li key={e.id} className="relative">
                       <span
                         className={`absolute top-1.5 -left-[24.5px] size-2 rounded-full ring-4 ring-card ${
-                          e.type === "error" ? "bg-destructive" : e.type === "ended" ? "bg-muted-foreground" : "bg-primary"
+                          e.type === "error" ? "bg-destructive" : e.type === "warning" ? "bg-amber-500" : e.type === "ended" ? "bg-muted-foreground" : "bg-primary"
                         }`}
                       />
                       <div className="flex justify-between gap-3">

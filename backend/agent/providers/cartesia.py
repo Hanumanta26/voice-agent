@@ -1,7 +1,7 @@
 """Cartesia text-to-speech: one streaming HTTP request per sentence, raw PCM back at the rate we ask for."""
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 
 import httpx
 
@@ -33,10 +33,15 @@ class CartesiaTts:
         self._client = client or httpx.AsyncClient(
             base_url=URL,
             headers={"X-API-Key": api_key, "Cartesia-Version": API_VERSION},
-            timeout=httpx.Timeout(20.0, connect=5.0),
+            timeout=httpx.Timeout(20.0, connect=2.5),
         )
 
-    async def synthesize(self, text: str) -> AsyncIterator[bytes]:
+    @property
+    def settings(self) -> dict[str, object]:
+        """Everything that decides how a text sounds (cached audio is kept per these)."""
+        return dict(self._body)
+
+    async def synthesize(self, text: str) -> AsyncGenerator[bytes]:
         async with self._client.stream("POST", "/tts/bytes", json=self._body | {"transcript": text}) as r:
             if r.status_code >= 400:
                 detail = (await r.aread()).decode(errors="replace")[:500]

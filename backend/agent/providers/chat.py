@@ -49,7 +49,7 @@ class ChatLLM:
         self._temperature = temperature
         self._extra = extra or {}
         self._client = client or httpx.AsyncClient(
-            base_url=base_url, headers={"Authorization": f"Bearer {api_key}"}, timeout=httpx.Timeout(30.0, connect=5.0)
+            base_url=base_url, headers={"Authorization": f"Bearer {api_key}"}, timeout=httpx.Timeout(30.0, connect=2.5)
         )
 
     async def stream(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> AsyncGenerator[Delta]:

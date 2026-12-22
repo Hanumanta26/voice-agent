@@ -360,7 +360,7 @@ async def reconcile(session: AsyncSession) -> int:
             call.ended_at = now
         reason = call.end_reason if call is not None else "call_missing"
         reached = call is not None and call.status in (CallStatus.COMPLETED, CallStatus.CALL_ENDED) and call.started_at
-        if reached and reason not in analysis.MACHINE_END_REASONS:  # a voicemail is not the person: try again
+        if reached and reason not in analysis.RETRY_END_REASONS:
             contact.status = ContactStatus.DONE
         elif contact.attempts >= campaign.max_attempts:
             contact.status = ContactStatus.EXHAUSTED

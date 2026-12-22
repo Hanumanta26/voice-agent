@@ -73,6 +73,11 @@ class FakeTts:
     def __init__(self) -> None:
         self.texts: list[str] = []
 
+    def cached(self, text: str) -> bytes | None:
+        return None
+
+    async def prefetch(self, texts: list[str]) -> None: ...
+
     async def synthesize(self, text: str) -> AsyncIterator[bytes]:
         self.texts.append(text)
         for _ in text.split():

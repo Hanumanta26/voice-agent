@@ -25,10 +25,15 @@ END_REASON_OUTCOMES = {
     "error": "failed",
     "cancelled": "cancelled",
     "voicemail": "voicemail",
+    "technical_error": "failed",
+    "runtime_error": "failed",
 }
 
 # Ended this way, whatever was said came from a recording: nothing to analyse.
 MACHINE_END_REASONS = {"voicemail"}
+
+# The call connected but the person was not served: a campaign calls them again.
+RETRY_END_REASONS = MACHINE_END_REASONS | {"technical_error", "runtime_error", "no_response"}
 
 
 def _transcript_text(transcript: list[dict[str, Any]]) -> str:

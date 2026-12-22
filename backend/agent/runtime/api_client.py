@@ -21,7 +21,14 @@ class PlatformApi:
         )
 
     async def get_config(self, call_id: str) -> AgentRuntimeConfig:
-        r = await self._client.get(f"/v1/internal/calls/{call_id}/config")
+        for last in (False, False, True):  # someone is already on the line: a short network blip must not end it
+            try:
+                r = await self._client.get(f"/v1/internal/calls/{call_id}/config", timeout=4.0)
+                break
+            except httpx.TransportError:
+                if last:
+                    raise
+                await asyncio.sleep(0.3)
         r.raise_for_status()
         return AgentRuntimeConfig.model_validate(r.json())
 

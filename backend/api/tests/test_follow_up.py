@@ -17,6 +17,7 @@ from app.services import call_analysis as analysis
 from app.services import campaigns
 from app.services.call_finalize import aware
 from tests.test_campaigns import _campaign, _contacts, _end_call, _tick
+from tests.test_speech_to_speech import AGENT_SECRET
 
 
 async def _answered_with(client: AsyncClient, headers: dict, org: dict, outcome: str, **result: object) -> Contact:
@@ -143,3 +144,27 @@ async def test_analysis_reads_the_callback_time(monkeypatch: pytest.MonkeyPatch)
 def test_callback_times_that_are_ignored(value: object) -> None:
     now = datetime.fromisoformat("2026-12-22T10:00:00+05:30")
     assert analysis.parse_callback(value, now) is None
+
+
+@pytest.mark.parametrize("reason", ["technical_error", "no_response"])
+async def test_a_person_we_failed_is_called_again(
+    client: AsyncClient, owner_headers: dict, org: dict, reason: str
+) -> None:
+    """The call connected, but broke down or stayed silent: that is not a conversation."""
+    c = await _campaign(client, owner_headers, org["id"])
+    url = f"/v1/orgs/{org['id']}/campaigns/{c['id']}"
+    body = {"consent_confirmed": True, "csv": "phone\n9876543210"}
+    await client.post(f"{url}/contacts/import", headers=owner_headers, json=body)
+    await client.post(f"{url}/start", headers=owner_headers)
+    await _tick()
+    call_id = (await _contacts())[0].last_call_id
+    r = await client.post(
+        f"/v1/internal/calls/{call_id}/events",
+        headers=AGENT_SECRET,
+        json={"type": "warning", "payload": {"part": "llm", "message": "timeout"}},
+    )
+    assert r.status_code == 204, r.text
+    await _end_call(call_id, CallStatus.CALL_ENDED, reason, started=True)
+    await _tick()
+    contact = (await _contacts())[0]
+    assert (contact.status, contact.last_result) == (ContactStatus.PENDING, reason)

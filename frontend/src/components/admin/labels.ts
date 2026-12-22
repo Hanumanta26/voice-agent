@@ -31,5 +31,9 @@ export const END_REASON: Record<string, string> = {
   user_hangup: "Caller hung up",
   participant_disconnected: "Caller hung up",
   completed: "Completed",
+  technical_error: "Technical problem, agent apologised",
+  runtime_error: "Voice runtime failed",
+  no_response: "Nobody spoke",
+  caller_silent: "Caller went quiet",
   error: "Error",
 };

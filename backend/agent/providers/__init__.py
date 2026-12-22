@@ -3,12 +3,15 @@
 API keys come from the environment (DEEPGRAM_API_KEY, GROQ_API_KEY, CARTESIA_API_KEY, OPENAI_API_KEY).
 """
 
+import contextlib
 import os
+from collections.abc import Awaitable, Callable
 from typing import Any
 
 from providers.cartesia import CartesiaTts
 from providers.chat import GROQ_URL, OPENAI_URL, ChatLLM
 from providers.deepgram import DeepgramStt, OnTranscript, OnUtteranceEnd
+from providers.resilient import FallbackLLM, OnProblem
 from runtime.config import AgentRuntimeConfig
 
 # Agent language -> (Deepgram STT language, Cartesia TTS language).
@@ -42,7 +45,12 @@ def languages(cfg: AgentRuntimeConfig) -> tuple[str, str]:
 
 
 def build_stt(
-    cfg: AgentRuntimeConfig, sample_rate: int, on_transcript: OnTranscript, on_utterance_end: OnUtteranceEnd
+    cfg: AgentRuntimeConfig,
+    sample_rate: int,
+    on_transcript: OnTranscript,
+    on_utterance_end: OnUtteranceEnd,
+    on_problem: OnProblem | None = None,
+    on_down: Callable[[], Awaitable[None]] | None = None,
 ) -> DeepgramStt:
     provider = cfg.stt.get("provider", "deepgram")
     if provider != "deepgram":
@@ -54,6 +62,8 @@ def build_stt(
         sample_rate=sample_rate,
         on_transcript=on_transcript,
         on_utterance_end=on_utterance_end,
+        on_problem=on_problem,
+        on_down=on_down,
     )
 
 
@@ -77,6 +87,21 @@ def build_llm(cfg: AgentRuntimeConfig) -> ChatLLM:
             temperature=temperature,
         )
     raise UnsupportedProvider(f"LLM provider {provider!r}")
+
+
+# Asked in this order when the agent's own model fails (each only if its key is set). OpenAI comes first: it is a
+# different company, with its own limits, so it still answers when Groq is unreachable or our quota there is used up.
+BACKUP_MODELS = [("openai", "gpt-4.1-mini"), ("groq", "openai/gpt-oss-120b"), ("groq", "openai/gpt-oss-20b")]
+
+
+def build_llm_with_backups(cfg: AgentRuntimeConfig, on_problem: OnProblem | None = None) -> FallbackLLM:
+    models = [build_llm(cfg)]
+    for provider, model in BACKUP_MODELS:
+        if model == models[0].model:
+            continue
+        with contextlib.suppress(MissingKey):
+            models.append(build_llm(cfg.model_copy(update={"llm": {**cfg.llm, "provider": provider, "model": model}})))
+    return FallbackLLM(models, on_problem)
 
 
 def build_tts(cfg: AgentRuntimeConfig, sample_rate: int) -> CartesiaTts:

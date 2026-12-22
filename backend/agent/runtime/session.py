@@ -12,7 +12,8 @@ from typing import Any
 
 from modes.flow_mode import FlowAgent
 from modes.prompt_mode import PromptAgent
-from providers import build_llm, build_stt, build_tts
+from providers import build_llm_with_backups, build_stt, build_tts
+from providers.resilient import ResilientTts
 from runtime.api_client import CallReporter, PlatformApi
 from runtime.config import AgentRuntimeConfig, get_settings
 from runtime.latency import LatencyTracker
@@ -31,6 +32,8 @@ logger = logging.getLogger("vap.agent")
 
 FINAL = {"COMPLETED", "CALL_ENDED", "FAILED"}
 STATUS_POLL_S = 5.0
+MAX_WARNINGS = 10  # per call, so a provider that keeps failing cannot flood the call's timeline
+TRANSFER_RING_S = 45.0
 GOODBYE = "Our time is up. Thank you for calling. Goodbye!"
 
 
@@ -47,6 +50,15 @@ def build_conversation(
             latency=latency,
         )
     settings = models.settings or get_settings()
+    warned = 0
+
+    def problem(part: str, message: str) -> None:
+        """Failures the caller may notice show up on the call's page, not only in this server's log."""
+        nonlocal warned
+        warned += 1
+        if warned <= MAX_WARNINGS:
+            report("warning", {"part": part, "message": message})
+
     rate = transport.sample_rate
     turn = None
     if models.turn is not None:
@@ -59,9 +71,13 @@ def build_conversation(
         denoise_stt=settings.noise_suppression_stt,
         turn=turn,
         turn_max_wait_s=settings.smart_turn_max_wait_s,
-        llm=build_llm(cfg),
-        tts=build_tts(cfg, transport.sample_rate),
-        make_stt=lambda conv: build_stt(cfg, transport.sample_rate, conv.on_transcript, conv.on_utterance_end),
+        llm=build_llm_with_backups(cfg, problem),
+        tts=ResilientTts(build_tts(cfg, transport.sample_rate), problem),
+        make_stt=lambda conv: build_stt(
+            cfg, transport.sample_rate, conv.on_transcript, conv.on_utterance_end, problem, conv.on_stt_down
+        ),
+        language=cfg.language,
+        watch_silence=not cfg.announce_only,
         report=report,
         latency=latency,
     )
@@ -104,7 +120,12 @@ async def _talk(cfg: AgentRuntimeConfig, transport: Transport, models: Models, a
             await conv.current.wait_for_playout()
         await transport.wait_idle()
 
-    tools = build_tools(cfg, api, report=reporter.send, hangup=conv.hangup, speech_done=speech_done)
+    def tool_report(kind: str, payload: dict[str, Any]) -> None:
+        if kind == "transfer" and payload.get("requested") and isinstance(conv, Conversation):
+            conv.hold(TRANSFER_RING_S)
+        reporter.send(kind, payload)
+
+    tools = build_tools(cfg, api, report=tool_report, hangup=conv.hangup, speech_done=speech_done)
     voicemail = None
     if isinstance(conv, Conversation) and VoicemailWatch.wanted(cfg):
         voicemail = VoicemailWatch(cfg, conv, reporter.send, transport.sample_rate)
