@@ -21,10 +21,11 @@ Start-Part "VAP jobs"           "backend\api"   "uv run python -m app.workers"
 Start-Part "VAP voice runtime"  "backend\agent" "uv run python main.py"
 Start-Part "VAP web :3000"      "frontend"      "npm run dev"
 
-# The tunnel to the office server: phone calls there reach this laptop's API through it (server side:
-# 127.0.0.1:18001). The key ~/.ssh/vap_edge may only open this tunnel. Reconnects by itself if it drops.
+# The tunnel to the office server, both ways: phone calls there reach this laptop's API through it (server side:
+# 127.0.0.1:18001), and the API here reaches the phone switch (laptop side: 127.0.0.1:18088, so ARI_URL in .env is
+# http://127.0.0.1:18088/ari). The key ~/.ssh/vap_edge may only open these two. Reconnects by itself if it drops.
 $tunnel = "while (`$true) { ssh -i `"`$HOME\.ssh\vap_edge`" -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 " +
-          "-o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -R 127.0.0.1:18001:127.0.0.1:8001 wow@192.168.1.9; " +
+          "-o ServerAliveCountMax=3 -o StrictHostKeyChecking=accept-new -R 127.0.0.1:18001:127.0.0.1:8001 -L 127.0.0.1:18088:192.168.1.9:8088 wow@192.168.1.9;" +
           "Write-Host 'Tunnel closed, reconnecting in 5 s...'; Start-Sleep 5 }"
 Start-Part "VAP tunnel to office server" "." $tunnel
 
