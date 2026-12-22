@@ -38,20 +38,28 @@ class Settings(BaseSettings):
     # Comma-separated origins allowed to call the API from a browser.
     cors_origins: str = "http://localhost:3000"
 
-    # LiveKit: the browser and the agent runtime both connect to livekit_url.
-    livekit_url: str = "ws://localhost:7880"
-    livekit_api_key: str = ""
-    livekit_api_secret: str = ""
-    # Name the agent runtime registers with; rooms dispatch this agent explicitly.
-    livekit_agent_name: str = "vap-agent"
-    # Shared secret the agent runtime sends in X-Agent-Secret to the /v1/internal endpoints.
+    # Shared secret the voice runtime sends in X-Agent-Secret to the /v1/internal endpoints. It also signs the
+    # short-lived tokens browsers present to the runtime for a test call.
     agent_secret: str = ""
 
-    # Outbound phone calls: a LiveKit SIP outbound trunk (-> office Jio gateway) and the caller ID it may use.
-    livekit_sip_trunk_id: str = ""
-    livekit_sip_caller_number: str = ""
+    # Our voice runtime (backend/agent). Browsers open a WebSocket to media_public_url for test calls; Asterisk
+    # streams answered phone calls to media_audiosocket_addr (host:port, reachable from Asterisk).
+    media_public_url: str = "ws://localhost:8765/ws"
+    media_audiosocket_addr: str = ""
+
+    # Asterisk REST Interface: our phone switch. ari_url e.g. http://10.20.0.1:8088/ari (over the private tunnel).
+    ari_url: str = ""
+    ari_user: str = ""
+    ari_password: str = ""
+    ari_app: str = "vap"
+    # Where the call controller (python -m app.telephony, next to Asterisk) reaches this API.
+    platform_api_url: str = "http://127.0.0.1:8000"
     sip_ring_timeout_s: int = 40
     sip_max_call_s: int = 1200
+
+    # Call recordings (WAV, one per call) are kept on this disk, under <recordings_dir>/<org id>/<call id>.wav.
+    recordings_dir: str = "data/recordings"
+    recording_max_mb: int = Field(200, ge=1)
 
     # Post-call analysis (summary, outcome, per-agent fields) through Groq's OpenAI-compatible API.
     groq_api_key: str = ""
@@ -91,7 +99,22 @@ class Settings(BaseSettings):
     cost_stt_per_min: float = 0.0043  # Deepgram nova-3 streaming
     cost_llm_per_min: float = 0.002
     cost_tts_per_min: float = 0.03
-    cost_telephony_per_min: float = 0.0  # our own Jio trunk: no per-minute carrier markup
+    cost_telephony_per_min: float = 0.0  # our Jio line, in USD: set from the Jio bill for the usage page
+
+    # Prices in paise (100 paise = 1 rupee). Defaults until a platform admin saves the rate card in the console.
+    # phone: per started minute on our line (outbound). ai: per started minute of every call, any line.
+    price_phone_minute_paise: int = Field(0, ge=0)
+    price_ai_minute_paise: int = Field(0, ge=0)
+    price_number_month_paise: int = Field(0, ge=0)
+    # Billing step: 60 = each started minute is billed as a full minute.
+    billing_pulse_s: int = Field(60, ge=1, le=60)
+    # What Jio charges us per minute (admin-only, for the margin).
+    carrier_minute_paise: int = Field(0, ge=0)
+
+    # Our phone line: the PJSIP endpoint on the gateway's Asterisk, its channels, and the shared caller ID.
+    platform_sip_endpoint: str = "jio"
+    platform_sip_channels: int = Field(10, ge=1)
+    platform_caller_number: str = ""
 
     @model_validator(mode="after")
     def _production_safety(self) -> "Settings":
@@ -113,11 +136,12 @@ class Settings(BaseSettings):
 
     @property
     def phone_calls_configured(self) -> bool:
-        return self.livekit_configured and bool(self.livekit_sip_trunk_id and self.livekit_sip_caller_number)
+        return bool(self.ari_url and self.ari_user and self.ari_password and self.media_audiosocket_addr)
 
     @property
-    def livekit_configured(self) -> bool:
-        return bool(self.livekit_api_key and self.livekit_api_secret)
+    def media_configured(self) -> bool:
+        """Browser test calls need the runtime's address and the secret that signs their tokens."""
+        return bool(self.media_public_url and self.agent_secret)
 
     @property
     def cors_origin_list(self) -> list[str]:

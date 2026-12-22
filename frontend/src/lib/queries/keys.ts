@@ -47,6 +47,12 @@ export const qk = {
 
   knowledge: { list: (orgId: string) => ["kbs", orgId] as const },
   numbers: { list: (orgId: string) => ["numbers", orgId] as const },
+  /** Balance, prices and charges; the org's own SIP lines. */
+  billing: { detail: (orgId: string) => ["billing", orgId] as const },
+  trunks: {
+    list: (orgId: string) => ["trunks", orgId] as const,
+    state: (orgId: string, trunkId: string) => ["trunks", orgId, trunkId, "state"] as const,
+  },
 
   developers: {
     apiKeys: (orgId: string) => ["api-keys", orgId] as const,
@@ -71,5 +77,7 @@ export const qk = {
     authEvents: (p: Params) => ["admin", "auth-events", p] as const,
     campaigns: (status: string) => ["admin", "campaigns", status] as const,
     numbers: ["admin", "numbers"] as const,
+    rates: ["admin", "rates"] as const,
+    orgBilling: (orgId: string) => ["admin", "org-billing", orgId] as const,
   },
 };

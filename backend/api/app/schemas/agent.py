@@ -21,7 +21,7 @@ class SttConfig(BaseModel):
 
 class LlmConfig(BaseModel):
     provider: Literal["groq"] = "groq"
-    model: str = Field(default="openai/gpt-oss-20b", max_length=120)
+    model: str = Field(default="openai/gpt-oss-120b", max_length=120)
     temperature: float = Field(default=0.6, ge=0, le=2)
 
 
@@ -42,6 +42,23 @@ class RealtimeConfig(BaseModel):
     provider: Literal["openai"] = "openai"
     model: str = Field(default="gpt-realtime", max_length=80)
     voice: RealtimeVoice = "marin"
+
+
+class VoicemailConfig(BaseModel):
+    """Outbound calls answered by a machine: a voicemail greeting, an operator announcement ("switched off", "not
+    reachable") or a recorded menu. The call ends with the reason "voicemail", and campaigns call the contact again."""
+
+    detect: bool = Field(default=True, description="Listen for a machine in the first 30 seconds of outbound calls")
+    action: Literal["hangup", "leave_message"] = Field(
+        default="hangup", description="hangup: end the call at once. leave_message: wait for the beep, say `message`"
+    )
+    message: str = Field(default="", max_length=500, description="Left on voicemail; {name} placeholders work")
+
+    @model_validator(mode="after")
+    def _message(self) -> "VoicemailConfig":
+        if self.action == "leave_message" and not self.message.strip():
+            raise ValueError("write the message to leave on voicemail")
+        return self
 
 
 class AnalysisField(BaseModel):
@@ -69,6 +86,7 @@ class AgentConfig(BaseModel):
     tts: TtsConfig = Field(default_factory=TtsConfig)
     engine: Engine = Field(default="pipeline", description="pipeline: STT, LLM and TTS. realtime: speech-to-speech")
     realtime: RealtimeConfig = Field(default_factory=RealtimeConfig)
+    voicemail: VoicemailConfig = Field(default_factory=VoicemailConfig)
     analysis_fields: list[AnalysisField] = Field(default_factory=list, max_length=30)
     kb_ids: list[uuid.UUID] = Field(default_factory=list, max_length=10, description="Knowledge bases to search")
     tools: list[ToolConfig] = Field(default_factory=list, max_length=12)
@@ -116,6 +134,7 @@ class AgentVersionOut(ToolsOutMixin, ORM):
     tts: TtsConfig
     engine: Engine = "pipeline"
     realtime: RealtimeConfig = Field(default_factory=RealtimeConfig)
+    voicemail: VoicemailConfig = Field(default_factory=VoicemailConfig)
     analysis_fields: list[AnalysisField]
     kb_ids: list[uuid.UUID]
     tools: list[ToolConfig]
@@ -134,5 +153,6 @@ class TestCallOut(BaseModel):
     max_duration_s: int = 1200
     call_id: uuid.UUID
     room_name: str
-    livekit_url: str
+    # The browser opens a WebSocket to media_url and sends this token first; audio flows both ways on that socket.
+    media_url: str
     token: str

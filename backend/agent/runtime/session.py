@@ -1,247 +1,217 @@
-import asyncio
-import json
-import logging
+"""One call, start to end: load the agent's config, run the conversation, report the timeline.
 
-from livekit import rtc
-from livekit.agents import (
-    Agent,
-    AgentSession,
-    CloseEvent,
-    ConversationItemAddedEvent,
-    ErrorEvent,
-    JobContext,
-    MetricsCollectedEvent,
-    TurnHandlingOptions,
-    UserStateChangedEvent,
-    inference,
-)
-from livekit.agents.voice import room_io
+Phone calls arrive from Asterisk once answered (the call controller rang the number and records ringing, answered and
+the end of the call). Browser calls arrive from the console's test-call panel; for those the runtime itself reports
+"answered" and "ended".
+"""
+
+import asyncio
+import contextlib
+import logging
+from typing import Any
 
 from modes.flow_mode import FlowAgent
 from modes.prompt_mode import PromptAgent
-from providers import build_llm, build_realtime, build_stt, build_tts
+from providers import build_llm_with_backups, build_stt, build_tts
+from providers.resilient import ResilientTts
 from runtime.api_client import CallReporter, PlatformApi
 from runtime.config import AgentRuntimeConfig, get_settings
-from runtime.dialing import PHONE_IDENTITY, dial
 from runtime.latency import LatencyTracker
+from runtime.transport import Transport
 from tools import build_tools
+from voice.conversation import Conversation
+from voice.denoise import Denoiser
+from voice.loader import Models
+from voice.realtime import RealtimeConversation
+from voice.recorder import CallRecorder
+from voice.smart_turn import TurnDetector
+from voice.vad import Vad
+from voice.voicemail import VoicemailWatch
 
 logger = logging.getLogger("vap.agent")
 
-ROLES = {"assistant": "agent", "user": "user"}
+FINAL = {"COMPLETED", "CALL_ENDED", "FAILED"}
+STATUS_POLL_S = 5.0
+MAX_WARNINGS = 10  # per call, so a provider that keeps failing cannot flood the call's timeline
+TRANSFER_RING_S = 45.0
+GOODBYE = "Our time is up. Thank you for calling. Goodbye!"
 
 
-async def announce_and_hang_up(session: AgentSession, ctx: JobContext, wait_for_start_s: float = 3.0) -> None:
-    """Let the opening line (started in on_enter) play to the end, then hang up. Used to read out a code."""
-    waited = 0.0
-    while session.current_speech is None and waited < wait_for_start_s:
-        await asyncio.sleep(0.1)
-        waited += 0.1
-    if session.current_speech is not None:
-        await session.current_speech.wait_for_playout()
-    await asyncio.sleep(0.5)  # let the last word leave the phone line
-    try:
-        await ctx.delete_room()
-    finally:
-        ctx.shutdown("announced")
-
-
-def turn_handling() -> TurnHandlingOptions:
-    """How the agent decides the caller has finished, set here so an SDK upgrade cannot change it unnoticed.
-
-    The turn detector model (bundled, runs on CPU) listens to how the caller speaks, not only for silence, so the
-    agent neither cuts people off mid-sentence nor waits out a long pause. It supports Hindi; Deepgram labels
-    Hinglish "multi", which falls back to the English threshold (0.250 against Hindi's 0.246, close enough).
-    The LLM starts on each final transcript before the turn is confirmed (preemptive generation) and is discarded
-    if the caller keeps talking; TTS waits for the confirmation, so a discarded guess is never spoken.
-    """
-    return {
-        "turn_detection": inference.TurnDetector(),
-        "preemptive_generation": {
-            "enabled": True,
-            "preemptive_tts": False,
-            "max_speech_duration": 10.0,
-            "max_retries": 3,
-        },
-    }
-
-
-def build_session(cfg: AgentRuntimeConfig, vad: object) -> AgentSession:
-    """Standard calls chain STT, LLM and TTS; speech-to-speech calls use one realtime model, which also decides
-    when the caller has finished speaking."""
+def build_conversation(
+    cfg: AgentRuntimeConfig, transport: Transport, models: Models, report: Any, latency: LatencyTracker
+) -> Conversation | RealtimeConversation:
+    """Standard calls chain STT, LLM and TTS; speech-to-speech calls use one realtime model."""
     if cfg.engine == "realtime":
-        return AgentSession(llm=build_realtime(cfg), turn_handling={"turn_detection": "realtime_llm"})
-    return AgentSession(
-        stt=build_stt(cfg),
-        llm=build_llm(cfg),
-        tts=build_tts(cfg),
-        vad=vad,  # type: ignore[arg-type]
-        turn_handling=turn_handling(),
+        return RealtimeConversation(
+            transport=transport,
+            model=cfg.realtime.get("model", "gpt-realtime"),
+            voice=cfg.realtime.get("voice", "marin"),
+            report=report,
+            latency=latency,
+        )
+    settings = models.settings or get_settings()
+    warned = 0
+
+    def problem(part: str, message: str) -> None:
+        """Failures the caller may notice show up on the call's page, not only in this server's log."""
+        nonlocal warned
+        warned += 1
+        if warned <= MAX_WARNINGS:
+            report("warning", {"part": part, "message": message})
+
+    rate = transport.sample_rate
+    turn = None
+    if models.turn is not None:
+        turn = TurnDetector(models.turn, rate, threshold=settings.smart_turn_threshold)
+    return Conversation(
+        transport=transport,
+        # With the turn model a short pause is enough to ask it; without, the silence itself must end the turn.
+        vad=Vad(models.vad, rate, min_silence_ms=300 if turn is not None else 450),
+        denoiser=Denoiser(models.denoise, rate) if models.denoise is not None else None,
+        denoise_stt=settings.noise_suppression_stt,
+        turn=turn,
+        turn_max_wait_s=settings.smart_turn_max_wait_s,
+        llm=build_llm_with_backups(cfg, problem),
+        tts=ResilientTts(build_tts(cfg, transport.sample_rate), problem),
+        make_stt=lambda conv: build_stt(
+            cfg, transport.sample_rate, conv.on_transcript, conv.on_utterance_end, problem, conv.on_stt_down
+        ),
+        language=cfg.language,
+        watch_silence=not cfg.announce_only,
+        report=report,
+        latency=latency,
     )
 
 
-async def run_call(ctx: JobContext) -> None:
-    """One job = one call.
-
-    Browser and outbound calls: the API dispatched the room with metadata {"call_id": ...}.
-    Inbound calls: LiveKit's SIP dispatch rule sent us with {"direction": "INBOUND"}; the API creates the call
-    once we tell it which DID was dialled.
-    """
-    meta = json.loads(ctx.job.metadata or "{}")
-    api = PlatformApi(get_settings())
-    room_options = room_io.RoomOptions()
-
-    if meta.get("direction") == "INBOUND":
-        await ctx.connect()
-        caller = await ctx.wait_for_participant(kind=rtc.ParticipantKind.PARTICIPANT_KIND_SIP)
-        attrs = caller.attributes
-        to_number, from_number = attrs.get("sip.trunkPhoneNumber", ""), attrs.get("sip.phoneNumber", "")
+async def run_call(call_id: str, transport: Transport, models: Models, api: PlatformApi | None = None) -> None:
+    api = api or PlatformApi(get_settings())
+    transport.start()
+    try:
         try:
-            cfg = await api.start_inbound(ctx.room.name, to_number, from_number)
-        except Exception as exc:
-            # Unknown number, no agent picked, org at its limit...: hang up instead of leaving the caller in silence.
-            logger.warning("inbound call to %s from %s rejected: %s", to_number, from_number, exc)
-            await api.aclose()
-            await ctx.delete_room()
-            ctx.shutdown("inbound_rejected")
-            return
-        room_options = room_io.RoomOptions(participant_identity=caller.identity)
-    else:
-        call_id = str(meta.get("call_id") or "")
-        if not call_id:
-            logger.error("job %s has no call_id in its metadata; leaving", ctx.job.id)
-            await api.aclose()
-            return
-        try:
-            await ctx.connect()
             cfg = await api.get_config(call_id)
         except Exception as exc:
-            logger.exception("call %s: could not load agent config", call_id)
+            logger.warning("call %s: could not load agent config: %s", call_id, exc)
             await CallReporter.send_once(api, call_id, "error", {"message": f"could not load agent config: {exc}"})
-            await api.aclose()
-            # An ended call's token can still recreate its room; close it so nobody sits in an empty room.
-            try:
-                await ctx.delete_room()
-            except Exception:
-                logger.warning("call %s: could not close the room after a config error", call_id, exc_info=True)
-            ctx.shutdown("config_error")
             return
+        await _talk(cfg, transport, models, api)
+    finally:
+        await transport.close(transport.close_reason or "ended")
+        await api.aclose()
 
+
+async def _talk(cfg: AgentRuntimeConfig, transport: Transport, models: Models, api: PlatformApi) -> None:
     call_id = str(cfg.call_id)
     reporter = CallReporter(api, call_id)
     latency = LatencyTracker()
-
-    async def cleanup() -> None:
-        await reporter.aclose()
-        await api.aclose()
-
-    ctx.add_shutdown_callback(cleanup)
-
+    web = cfg.direction == "WEB"
+    if cfg.record and not cfg.announce_only:
+        transport.recorder = CallRecorder(transport.sample_rate, max_seconds=cfg.max_call_s + 60)
     try:
-        session = build_session(cfg, ctx.proc.userdata["vad"])
+        conv = build_conversation(cfg, transport, models, reporter.send, latency)
     except Exception as exc:  # usually a missing provider API key
-        logger.exception("call %s: could not set up STT/LLM/TTS", call_id)
+        logger.exception("call %s: could not set up the voice providers", call_id)
         reporter.send("error", {"message": f"could not set up voice providers: {exc}"})
-        ctx.shutdown("provider_error")
+        await reporter.aclose()
         return
-
-    @session.on("conversation_item_added")
-    def _on_item(ev: ConversationItemAddedEvent) -> None:
-        role = ROLES.get(getattr(ev.item, "role", ""))
-        text = getattr(ev.item, "text_content", None)
-        if role == "agent":
-            # The SDK's own measure of this reply: caller went quiet -> agent started speaking.
-            latency.add_reply((getattr(ev.item, "metrics", None) or {}).get("e2e_latency"))
-        if role and text:
-            payload: dict[str, object] = {"role": role, "text": text}
-            if getattr(ev.item, "interrupted", False):
-                payload["interrupted"] = True
-            reporter.send("transcript", payload)
-
-    @session.on("user_state_changed")
-    def _on_user_state(ev: UserStateChangedEvent) -> None:
-        # No transcript text here (personal data); just enough to tell "caller silent" from "audio not arriving".
-        if ev.new_state == "speaking":
-            logger.info("call %s: caller is speaking", call_id)
-
-    @session.on("metrics_collected")
-    def _on_metrics(ev: MetricsCollectedEvent) -> None:
-        latency.add(ev.metrics)
-
-    @session.on("error")
-    def _on_error(ev: ErrorEvent) -> None:
-        recoverable = bool(getattr(ev.error, "recoverable", True))
-        logger.warning("call %s: %s error (recoverable=%s): %s", call_id, ev.source, recoverable, ev.error)
-        if not recoverable:
-            reporter.send("error", {"message": str(ev.error)})
-
-    @session.on("close")
-    def _on_close(ev: CloseEvent) -> None:
-        reporter.send("metrics", latency.summary())
-        reporter.send("ended", {"reason": str(getattr(ev.reason, "value", ev.reason))})
-
-    if cfg.direction == "INBOUND":
-        reporter.send("ringing", {"from": cfg.from_number})
-    elif cfg.direction == "OUTBOUND":
-        reporter.send("ringing", {"to": cfg.to_number})
-        failure = await dial(ctx, cfg)
-        if failure:
-            payload = {"reason": failure.reason, "sip_status_code": failure.sip_status_code, "detail": failure.detail}
-            reporter.send("ended", payload)
-            ctx.shutdown(failure.reason)
-            return
-        # Listen to the phone, not to anyone else who joins the room.
-        room_options = room_io.RoomOptions(participant_identity=PHONE_IDENTITY)
 
     async def speech_done() -> None:
         await asyncio.sleep(0.5)
-        handle = session.current_speech
-        if handle is not None:
-            await handle.wait_for_playout()
+        if conv.current is not None:
+            await conv.current.wait_for_playout()
+        await transport.wait_idle()
 
-    phone_identity = PHONE_IDENTITY if cfg.direction == "OUTBOUND" else (room_options.participant_identity or "")
-    tools = build_tools(
-        cfg,
-        api,
-        ctx.api,
-        room_name=ctx.room.name,
-        phone_identity=str(phone_identity),
-        report=reporter.send,
-        hangup=ctx.delete_room,
-        speech_done=speech_done,
-    )
-    agent: Agent
+    def tool_report(kind: str, payload: dict[str, Any]) -> None:
+        if kind == "transfer" and payload.get("requested") and isinstance(conv, Conversation):
+            conv.hold(TRANSFER_RING_S)
+        reporter.send(kind, payload)
+
+    tools = build_tools(cfg, api, report=tool_report, hangup=conv.hangup, speech_done=speech_done)
+    voicemail = None
+    if isinstance(conv, Conversation) and VoicemailWatch.wanted(cfg):
+        voicemail = VoicemailWatch(cfg, conv, reporter.send, transport.sample_rate)
+        voicemail.attach()
+        tools.append(voicemail.tool())
+    mode: Any
     if cfg.mode == "FLOW" and cfg.flow_graph:
-        agent = FlowAgent(cfg, report=reporter.send, hangup=ctx.delete_room, tools=tools)
+        mode = FlowAgent(cfg, report=reporter.send, hangup=conv.hangup, tools=tools)
     else:
-        agent = PromptAgent(cfg, tools=tools)
-    await session.start(agent=agent, room=ctx.room, room_options=room_options)
-    reporter.send("answered", {"agent_version_id": str(cfg.agent_version_id)})
+        mode = PromptAgent(cfg, tools=tools)
 
+    if web:
+        reporter.send("answered", {"agent_version_id": str(cfg.agent_version_id)})
+
+    async def record_end(reason: str) -> None:
+        # Sent directly (not queued) so it reaches the platform before the phone switch notices the audio stopped.
+        await CallReporter.send_once(api, call_id, "ended", {"reason": reason or "completed"})
+
+    transport.before_close = record_end
+    background = [
+        asyncio.create_task(_end_on_time(cfg, conv)),
+        asyncio.create_task(_follow_platform(api, call_id, transport)),
+    ]
     if cfg.announce_only:
-        await announce_and_hang_up(session, ctx)
+        background.append(asyncio.create_task(_announce(conv)))
+    logger.info("call %s: agent live (%s, version %s, %s)", call_id, cfg.direction, cfg.agent_version_id, cfg.language)
+    try:
+        await conv.run(mode)
+    except Exception as exc:
+        logger.exception("call %s: the conversation failed", call_id)
+        reporter.send("error", {"message": f"the voice session failed: {exc}"})
+    finally:
+        for task in background:
+            task.cancel()
+        await asyncio.gather(*background, return_exceptions=True)
+        if voicemail is not None:
+            await voicemail.aclose()
+        with contextlib.suppress(Exception):
+            await conv.aclose()
+        reporter.send("metrics", latency.summary())
+        await reporter.aclose()
+        await _upload_recording(api, call_id, transport)
+        logger.info("call %s: ended (%s)", call_id, transport.close_reason)
+
+
+async def _upload_recording(api: PlatformApi, call_id: str, transport: Transport) -> None:
+    """Send the call's recording to the platform. Best effort, a few tries: the call itself is already over."""
+    recorder, transport.recorder = transport.recorder, None
+    if recorder is None or recorder.seconds < 0.5:
         return
-
-    async def end_on_time() -> None:
-        await asyncio.sleep(max(0, cfg.max_call_s - 10))
+    wav = await asyncio.to_thread(recorder.wav)
+    for attempt in range(3):
         try:
-            goodbye = "Our time is up. Thank you for calling. Goodbye!"
-            if cfg.engine == "realtime":
-                session.generate_reply(instructions=f'Say exactly: "{goodbye}"', allow_interruptions=False)
-            else:
-                session.say(goodbye, allow_interruptions=False)
-        finally:
-            await asyncio.sleep(min(10, cfg.max_call_s))
-            try:
-                await ctx.delete_room()
-            finally:
-                ctx.shutdown("time_limit")
+            await api.upload_recording(call_id, wav)
+            logger.info("call %s: recording uploaded (%.0f s)", call_id, recorder.seconds)
+            return
+        except Exception as exc:  # noqa: BLE001 - a lost recording must not break the runtime
+            logger.warning("call %s: uploading the recording failed (try %d): %s", call_id, attempt + 1, exc)
+            await asyncio.sleep(2 * (attempt + 1))
 
-    timer = asyncio.create_task(end_on_time())
 
-    async def cancel_timer() -> None:
-        timer.cancel()
-        await asyncio.gather(timer, return_exceptions=True)
+async def _announce(conv: Conversation | RealtimeConversation) -> None:
+    """Verification calls: read the first message (queued by the mode), then hang up without listening."""
+    await conv.entered.wait()
+    marker = conv.say("", allow_interruptions=False)
+    await marker.wait_for_playout()
+    await asyncio.sleep(0.5)
+    await conv.hangup("announced")
 
-    ctx.add_shutdown_callback(cancel_timer)
-    logger.info("call %s: agent live (version %s, language %s)", call_id, cfg.agent_version_id, cfg.language)
+
+async def _end_on_time(cfg: AgentRuntimeConfig, conv: Conversation | RealtimeConversation) -> None:
+    await asyncio.sleep(max(0, cfg.max_call_s - 10))
+    goodbye = conv.say(GOODBYE, allow_interruptions=False)
+    with contextlib.suppress(TimeoutError):
+        await asyncio.wait_for(goodbye.wait_for_playout(), timeout=min(10, cfg.max_call_s))
+    await conv.hangup("time_limit")
+
+
+async def _follow_platform(api: PlatformApi, call_id: str, transport: Transport) -> None:
+    """Stop talking once the platform has ended the call (console hang-up, time limit, trial paused)."""
+    while not transport.closed:
+        await asyncio.sleep(STATUS_POLL_S)
+        try:
+            status = await api.status(call_id)
+        except Exception:
+            continue
+        if status in FINAL:
+            await transport.close("ended_by_platform")
+            return

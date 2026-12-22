@@ -5,7 +5,7 @@ from typing import Any, Literal
 from pydantic import AnyHttpUrl, BaseModel, Field
 
 from app.models.call import CallDirection, CallStatus
-from app.schemas.agent import Engine, LlmConfig, RealtimeConfig, SttConfig, TtsConfig
+from app.schemas.agent import Engine, LlmConfig, RealtimeConfig, SttConfig, TtsConfig, VoicemailConfig
 from app.schemas.agent_tools import RuntimeTool
 from app.schemas.tenancy import ORM
 
@@ -26,6 +26,11 @@ class CallOut(ORM):
     duration_s: float | None
     end_reason: str
     analyzed_at: datetime | None
+    # Longest the call may run (plan limit, capped by the prepaid balance).
+    max_duration_s: int | None = None
+    # The line it used (null: browser call) and what it cost the org, in paise.
+    trunk_id: uuid.UUID | None = None
+    charge_paise: int = 0
 
 
 class TranscriptLine(BaseModel):
@@ -66,9 +71,20 @@ class CallDetail(CallOut):
     result: CallResultOut | None
 
 
+PHONE = r"^\+[1-9]\d{6,14}$"
+
+
 class PhoneCallCreate(BaseModel):
-    # The office gateway only dials Indian mobiles; reject anything else before it costs a channel.
-    to_number: str = Field(pattern=r"^\+91[6-9]\d{9}$", description="Indian mobile in E.164, e.g. +919876543210")
+    # Our line dials Indian numbers only (checked when the line is chosen); an org's own SIP line may dial anywhere.
+    to_number: str = Field(pattern=PHONE, description="Number in +E.164 form, e.g. +919876543210")
+    from_number: str | None = Field(
+        default=None, pattern=PHONE, description="One of your numbers to call from; default: your default number"
+    )
+    variables: dict[str, str] = Field(
+        default_factory=dict,
+        description="Values for the {placeholders} in the agent's texts. Required for every one it uses, except "
+        "{company}, which defaults to your workspace's name",
+    )
 
 
 # --- agent runtime (internal) -------------------------------------------------------------------------
@@ -82,11 +98,10 @@ class AgentRuntimeConfig(BaseModel):
     agent_id: uuid.UUID
     agent_version_id: uuid.UUID
     direction: CallDirection
-    # Phone calls: dial to_number through sip_trunk_id, showing from_number. None for browser calls.
+    # Phone calls: the number called and the number shown. None for browser calls. Asterisk dials; the runtime only
+    # talks once the call is answered.
     to_number: str | None = None
     from_number: str | None = None
-    sip_trunk_id: str | None = None
-    ring_timeout_s: int = 40
     max_call_s: int = 1200
     mode: str
     prompt: str
@@ -103,17 +118,47 @@ class AgentRuntimeConfig(BaseModel):
     realtime: RealtimeConfig = Field(default_factory=RealtimeConfig)
     # Say the first message, then hang up without listening (phone verification codes).
     announce_only: bool = False
+    voicemail: VoicemailConfig = Field(default_factory=VoicemailConfig)
+    # Record the call and upload it to POST /v1/internal/calls/{id}/recording when it ends.
+    record: bool = False
 
 
 class InboundCallIn(BaseModel):
-    """Sent by the agent runtime when a phone call arrives on one of our DIDs."""
+    """The call controller: someone dialled one of our numbers or an org's own (Asterisk channel `channel_id`)."""
 
-    room_name: str = Field(min_length=1, max_length=120)
-    to_number: str = Field(min_length=3, max_length=32, description="The DID that was called")
-    from_number: str = Field(default="", max_length=32, description="The caller, if the carrier sent it")
+    channel_id: str = Field(min_length=1, max_length=120)
+    dialled: str = Field(min_length=1, max_length=40)
+    caller: str = Field(default="", max_length=40)
 
 
-EventType = Literal["ringing", "answered", "transcript", "step", "tool", "transfer", "ended", "error", "metrics"]
+class ControllerCall(BaseModel):
+    """What the call controller needs to know about a call to manage its legs."""
+
+    call_id: uuid.UUID
+    phone_channel: str  # the phone leg's Asterisk channel id
+    answered: bool
+    ended: bool
+
+
+class TransferIn(BaseModel):
+    """Sent by the agent runtime when the agent hands the caller to a person."""
+
+    to_number: str = Field(pattern=PHONE)
+
+
+EventType = Literal[
+    "ringing",
+    "answered",
+    "transcript",
+    "step",
+    "tool",
+    "transfer",
+    "ended",
+    "error",
+    "metrics",
+    "voicemail",
+    "warning",  # a provider failed and the runtime worked around it: {"part": "llm" | "tts" | "stt", "message"}
+]
 
 
 class CallEventIn(BaseModel):
@@ -127,9 +172,16 @@ class CallEventIn(BaseModel):
 
 class PublicCallCreate(BaseModel):
     agent_id: uuid.UUID
-    to_number: str = Field(pattern=r"^\+91[6-9]\d{9}$", description="Indian mobile in E.164, e.g. +919876543210")
+    to_number: str = Field(
+        pattern=PHONE, description="Number in +E.164 form. Our line calls Indian numbers only (+91 and 10 digits)"
+    )
+    from_number: str | None = Field(
+        default=None, pattern=PHONE, description="One of your numbers to call from; default: your default number"
+    )
     variables: dict[str, str | int | float | bool] = Field(
-        default_factory=dict, description="Filled into {placeholders} in the agent's prompt and first message"
+        default_factory=dict,
+        description="Filled into {placeholders} in the agent's texts. The call is refused (422, "
+        "MISSING_DETAILS) if one has no value; {company} defaults to your workspace's name",
     )
     metadata: dict[str, Any] = Field(default_factory=dict, description="Your own data; returned as-is in results")
     webhook_url: AnyHttpUrl | None = Field(

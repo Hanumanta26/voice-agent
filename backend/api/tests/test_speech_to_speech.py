@@ -5,7 +5,7 @@ from httpx import AsyncClient
 from tests.test_flow_agents import GRAPH
 from tests.test_trial_access import trial_workspace
 
-AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
+AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
 PROMPT = {"prompt": "You book clinic appointments.", "first_message": "Hello!"}
 
 

@@ -68,6 +68,10 @@ class CampaignProgress(BaseModel):
     exhausted: int = 0
     dnd: int = 0
     skipped: int = 0
+    # Next actions of answered contacts
+    hand_to_sales: int = 0
+    call_back: int = 0
+    do_not_call: int = 0
 
 
 class CampaignOut(ORM):
@@ -88,6 +92,11 @@ class CampaignOut(ORM):
 
 class ContactImport(BaseModel):
     csv: str = Field(min_length=1, max_length=5_000_000, description="CSV text with a header row")
+    consent_confirmed: bool = Field(
+        default=False,
+        description="You confirm that every contact without a `consent` value agreed to be called. Without this, a "
+        "CSV needs a `consent` column, and rows where it is empty are skipped.",
+    )
 
 
 class ContactIn(BaseModel):
@@ -101,6 +110,7 @@ class ImportResult(BaseModel):
     added: int
     duplicates: int
     dnd: int
+    no_consent: int = Field(default=0, description="Added, but never called: no consent")
     rejected: list[str] = Field(description="Rows that could not be used, with the reason")
 
 
@@ -115,6 +125,12 @@ class ContactOut(ORM):
     next_attempt_at: datetime | None
     last_call_id: uuid.UUID | None
     last_result: str
+    next_action: str = Field(
+        default="",
+        description="After an answered call: call_back, hand_to_sales, do_not_call, closed or review. Empty until "
+        "the call has been analysed, or if the person was never reached.",
+    )
+    callbacks: int = 0
 
 
 class DndIn(BaseModel):

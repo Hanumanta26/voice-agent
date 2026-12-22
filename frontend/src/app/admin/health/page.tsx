@@ -33,7 +33,7 @@ export default function HealthPage() {
     <>
       <PageHeader
         title="System health"
-        description="Live checks of the database, LiveKit, the phone trunk, the voice agent runtime and background jobs."
+        description="Live checks of the database, the phone switch and call controller, our phone line, the voice runtime and background jobs."
         action={
           <div className="flex items-center gap-3">
             <UpdatedAt at={dataUpdatedAt} every="15 s" />

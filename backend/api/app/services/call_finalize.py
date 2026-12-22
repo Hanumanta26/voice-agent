@@ -64,14 +64,15 @@ def public_call(call: Call, result: CallResult | None) -> PublicCall:
         summary=result.summary if result else "",
         outcome=result.outcome if result else "",
         extracted=result.extracted if result else {},
-        recording_url=result.recording_url if result else None,
+        # API keys fetch it from the public API (the stored path is the console's).
+        recording_url=f"/v1/calls/{call.id}/recording" if result and result.recording_url else None,
         analyzed=call.analyzed_at is not None,
     )
 
 
 async def _analyse(session: AsyncSession, call: Call, result: CallResult) -> None:
     spoke = any(t.get("role") == "user" for t in result.transcript)
-    if not spoke:
+    if not spoke or call.end_reason in analysis.MACHINE_END_REASONS:
         result.outcome = analysis.END_REASON_OUTCOMES.get(call.end_reason, "no_conversation")
         return
     if not get_settings().groq_api_key:
@@ -88,6 +89,7 @@ async def _analyse(session: AsyncSession, call: Call, result: CallResult) -> Non
         result.outcome = "other"
         return
     result.summary, result.outcome, result.extracted = out["summary"], out["outcome"], out["extracted"]
+    result.callback_at = out.get("callback_at")
 
 
 async def finalize(session: AsyncSession, call: Call) -> None:

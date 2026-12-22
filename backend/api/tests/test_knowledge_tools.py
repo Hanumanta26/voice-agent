@@ -10,7 +10,7 @@ from app.services.embeddings import chunk_text, cosine, local_embed
 from app.utils.netsafe import UnsafeUrl, assert_public_url
 from tests.conftest import login
 
-AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
+AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
 FAQ = (
     "Our office is open Monday to Saturday, from 9 AM to 6 PM. We are closed on Sundays.\n\n"
     "Home loans start at 8.5 percent interest per year with a tenure up to 30 years.\n\n"

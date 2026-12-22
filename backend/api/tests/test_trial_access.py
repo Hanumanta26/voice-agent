@@ -50,10 +50,6 @@ async def test_trial_route_guards(client, org, owner_headers):
 
 
 async def test_reservation_settlement_and_overrides(client, org, owner_headers, monkeypatch):
-    async def delete_room(_):
-        pass
-
-    monkeypatch.setattr(jobs.calls, "delete_room", delete_room)
     await trial_workspace(org)
     base = "/v1/orgs/" + org["id"]
     body = {"name": "First", "config": {"prompt": "Hi {name}"}}
@@ -66,12 +62,12 @@ async def test_reservation_settlement_and_overrides(client, org, owner_headers, 
     assert response.status_code == 201, response.text
     data = response.json()
     token = jwt.decode(data["token"], options={"verify_signature": False})
-    assert token["exp"] - token["nbf"] <= 121
+    assert token["exp"] - token["iat"] <= 121
     assert (await client.post(path + "/test-call", headers=owner_headers)).json()["detail"][
         "code"
     ] == "CALL_ALREADY_RUNNING"
     internal = "/v1/internal/calls/" + data["call_id"]
-    headers = {"X-Agent-Secret": "test-agent-secret"}
+    headers = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
     config = (await client.get(internal + "/config", headers=headers)).json()
     assert (config["language"], config["max_call_s"], config["prompt"]) == ("hi", 180, "Hi Alex")
     assert (await client.get(path, headers=owner_headers)).json()["current_version"]["language"] == "en-IN"
@@ -269,7 +265,7 @@ async def test_demo_cookie_ip_and_off_switch(client, admin_headers, shared_count
         await client.post(
             "/v1/internal/calls/" + call["call_id"] + "/events",
             json={"type": "ended"},
-            headers={"X-Agent-Secret": "test-agent-secret"},
+            headers={"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"},
         )
         if i == 1:
             assert (await client.post("/v1/public/demo-calls", json=body)).status_code == 429
@@ -288,10 +284,6 @@ async def test_worker_recovers_crashed_web_calls(client, org, owner_headers, mon
         await client.post(base + "/agents", headers=owner_headers, json={"name": "Test", "config": {"prompt": "Hello"}})
     ).json()
 
-    async def delete_room(_):
-        pass
-
-    monkeypatch.setattr(jobs.calls, "delete_room", delete_room)
     for connected in (False, True):
         call = (await client.post(base + "/agents/" + agent["id"] + "/test-call", headers=owner_headers)).json()
         async with get_sessionmaker()() as s:
@@ -305,7 +297,7 @@ async def test_worker_recovers_crashed_web_calls(client, org, owner_headers, mon
     assert (await client.get(base, headers=owner_headers)).json()["trial_seconds_left"] == 720
 
 
-async def test_daily_cap_admin_actions_and_expiry(client, org, owner_headers, admin_headers, monkeypatch):
+async def test_daily_cap_admin_actions_and_expiry(client, org, owner_headers, admin_headers, monkeypatch, switch):
     await trial_workspace(org)
     base = f"/v1/orgs/{org['id']}"
     action = f"/v1/admin/trials/{org['id']}"
@@ -318,12 +310,7 @@ async def test_daily_cap_admin_actions_and_expiry(client, org, owner_headers, ad
     monkeypatch.setattr(get_settings(), "trial_daily_minutes_cap", 1)
     r = await client.post(url, headers=owner_headers)
     assert r.json()["max_duration_s"] == 60
-    closed = []
-
-    async def close(room):
-        closed.append(room)
-
-    monkeypatch.setattr(jobs.calls, "delete_room", close)
+    closed = switch.ended
     result = await client.patch(
         "/v1/admin/trials/controls", headers=admin_headers, json={"reason": "Testing stop", "calls_enabled": False}
     )

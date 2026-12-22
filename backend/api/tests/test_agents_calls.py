@@ -1,5 +1,3 @@
-import json
-
 import jwt
 import pytest
 from httpx import AsyncClient
@@ -7,7 +5,7 @@ from httpx import AsyncClient
 from app.core.config import get_settings
 from tests.conftest import login
 
-AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
+AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
 CONFIG = {"prompt": "You are a polite loan assistant.", "first_message": "Hello! How can I help?", "language": "hi"}
 
 
@@ -68,13 +66,12 @@ async def test_test_call_token_dispatches_agent(client: AsyncClient, owner_heade
     r = await client.post(f"/v1/orgs/{org['id']}/agents/{agent['id']}/test-call", headers=owner_headers)
     assert r.status_code == 201, r.text
     out = r.json()
-    assert out["room_name"] == f"call-{out['call_id']}"
+    assert out["room_name"] == f"web-{out['call_id']}"
+    assert out["media_url"] == "ws://runtime.test:8765/ws"
 
-    claims = jwt.decode(out["token"], get_settings().livekit_api_secret, algorithms=["HS256"])
-    assert claims["video"]["room"] == out["room_name"]
-    dispatch = claims["roomConfig"]["agents"][0]
-    assert dispatch["agentName"] == "vap-agent"
-    assert json.loads(dispatch["metadata"]) == {"call_id": out["call_id"]}
+    # The browser shows this token to the voice runtime, which checks it with the shared agent secret.
+    claims = jwt.decode(out["token"], get_settings().agent_secret, algorithms=["HS256"], audience="vap-media")
+    assert claims["call_id"] == out["call_id"]
 
     call = (await client.get(f"/v1/orgs/{org['id']}/calls/{out['call_id']}", headers=owner_headers)).json()
     assert call["status"] == "QUEUED"
@@ -82,11 +79,11 @@ async def test_test_call_token_dispatches_agent(client: AsyncClient, owner_heade
     assert call["agent_name"] == "Loan helper"
 
 
-async def test_test_call_needs_livekit(
+async def test_test_call_needs_the_voice_runtime(
     client: AsyncClient, owner_headers: dict[str, str], org: dict, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     agent = await _create_agent(client, owner_headers, org["id"])
-    monkeypatch.setattr(get_settings(), "livekit_api_key", "")
+    monkeypatch.setattr(get_settings(), "media_public_url", "")
     r = await client.post(f"/v1/orgs/{org['id']}/agents/{agent['id']}/test-call", headers=owner_headers)
     assert r.status_code == 503
 

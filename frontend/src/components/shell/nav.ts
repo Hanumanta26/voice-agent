@@ -18,6 +18,7 @@ import {
   PhoneCall,
   Settings,
   Users,
+  Wallet,
   type LucideIcon,
 } from "lucide-react";
 
@@ -42,7 +43,13 @@ export const ORG_NAV: { group: string | null; items: NavItem[] }[] = [
       { href: "/numbers", label: "Phone numbers", icon: Phone },
     ],
   },
-  { group: "Measure", items: [{ href: "/usage", label: "Usage", icon: BarChart3 }] },
+  {
+    group: "Measure",
+    items: [
+      { href: "/usage", label: "Usage", icon: BarChart3 },
+      { href: "/billing", label: "Billing", icon: Wallet },
+    ],
+  },
   {
     group: "Organization",
     items: [

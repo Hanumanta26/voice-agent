@@ -2,6 +2,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
+from fastapi.responses import FileResponse
 
 from app.api.deps import OrgContext, SessionDep, require_org_role
 from app.schemas.call import (
@@ -11,6 +12,7 @@ from app.schemas.call import (
 from app.schemas.call_analytics import AnalyticsOut
 from app.services import call_analytics as analytics
 from app.services import calls as service
+from app.services import recordings
 
 AnyMember = Annotated[OrgContext, Depends(require_org_role())]
 
@@ -42,6 +44,17 @@ async def call_analytics(
 @router.get("/{call_id}", response_model=CallDetail)
 async def get_call(call_id: uuid.UUID, ctx: AnyMember, session: SessionDep) -> CallDetail:
     return await service.call_detail(session, await service.get_call(session, ctx.org.id, call_id))
+
+
+@router.get(
+    "/{call_id}/recording",
+    response_class=FileResponse,
+    responses={200: {"content": {"audio/wav": {}}, "description": "The call's recording: caller left, agent right"}},
+)
+async def get_recording(call_id: uuid.UUID, ctx: AnyMember, session: SessionDep) -> FileResponse:
+    """The call's recording as a stereo WAV (left: the caller, right: the agent). 404 if it was not recorded."""
+    call = await service.get_call(session, ctx.org.id, call_id)
+    return FileResponse(recordings.file_for(call), media_type="audio/wav", filename=f"call-{call.id}.wav")
 
 
 @router.post("/{call_id}/hangup", response_model=CallOut)

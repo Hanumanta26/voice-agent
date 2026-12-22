@@ -1,22 +1,13 @@
 """Platform admin console: access, monitoring, users, orgs, audit."""
 
-import pytest
 from httpx import AsyncClient
 
 from app.core import ratelimit
 from tests.conftest import ADMIN_EMAIL, login
 
-AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret"}
+AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
 CONFIG = {"prompt": "You are a polite loan assistant.", "first_message": "Hello!", "language": "hi"}
 REASON = {"reason": "Support ticket 42"}
-
-
-@pytest.fixture(autouse=True)
-def no_livekit(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def _noop(room: str) -> None:
-        return None
-
-    monkeypatch.setattr("app.services.calls.delete_room", _noop)
 
 
 async def _test_call(client: AsyncClient, headers: dict[str, str], org_id: str) -> str:
@@ -241,6 +232,6 @@ async def test_create_org_user_needs_org_and_role(
 async def test_health_reports_every_check(client: AsyncClient, admin_headers: dict[str, str]) -> None:
     body = (await client.get("/v1/admin/health", headers=admin_headers)).json()
     keys = {c["key"] for c in body["checks"]}
-    assert {"database", "livekit", "sip_trunk", "agent_runtime", "jobs", "webhooks"} <= keys
+    assert {"database", "asterisk", "call_controller", "sip_trunk", "agent_runtime", "jobs", "webhooks"} <= keys
     db = next(c for c in body["checks"] if c["key"] == "database")
     assert db["status"] == "ok"

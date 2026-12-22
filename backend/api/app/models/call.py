@@ -48,6 +48,16 @@ class Call(IdMixin, TimestampMixin, Base):
     reserved_s: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     billed_s: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     settled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # The line the call used (phone calls). Null on browser calls.
+    trunk_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid, ForeignKey("sip_trunks.id", ondelete="SET NULL"), nullable=True
+    )
+    # What the org paid for this call, in paise, and the per-minute prices used (kept so a later price change
+    # does not rewrite history).
+    charge_paise: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    phone_rate_paise: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    ai_rate_paise: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    charged_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     room_name: Mapped[str] = mapped_column(String(120), unique=True)
     from_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
     to_number: Mapped[str | None] = mapped_column(String(32), nullable=True)
@@ -100,6 +110,8 @@ class CallResult(IdMixin, TimestampMixin, Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     extracted: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     outcome: Mapped[str] = mapped_column(String(80), default="")
+    # When the person asked to be called back (outcome callback_requested), if they named a time.
+    callback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CallMetrics(IdMixin, TimestampMixin, Base):

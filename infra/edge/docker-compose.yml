@@ -1,0 +1,62 @@
+# The edge: what runs on the server that holds the phone lines (the office gateway, next to Asterisk and the Jio
+# circuit). Call audio never leaves this machine: Asterisk streams answered calls to the voice runtime on 127.0.0.1.
+# Both services report to the platform API over HTTP (PLATFORM_API_URL, AGENT_SECRET); neither needs the database.
+#
+#   cp infra/edge/.env.example infra/edge/.env   (fill it in)
+#   docker compose -f infra/edge/docker-compose.yml --env-file infra/edge/.env up -d --build
+#
+# Host networking: Asterisk runs on the host, so the runtime listens on the host's 127.0.0.1:9092 and the controller
+# reaches ARI on the host. Nothing here listens on a public address.
+
+name: vap-edge
+
+services:
+  # Follows Asterisk's events: bridges answered calls to the runtime, records ringing / answered / ended.
+  controller:
+    build: ../../backend/api
+    image: vap-api:edge
+    command: ["python", "-m", "app.telephony"]
+    network_mode: host
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      ARI_URL: ${ARI_URL:?set ARI_URL}
+      ARI_USER: ${ARI_USER:-vap}
+      ARI_PASSWORD: ${ARI_PASSWORD:?set ARI_PASSWORD}
+      PLATFORM_API_URL: ${PLATFORM_API_URL:?set PLATFORM_API_URL}
+      AGENT_SECRET: ${AGENT_SECRET:?set AGENT_SECRET}
+      MEDIA_AUDIOSOCKET_ADDR: 127.0.0.1:${AUDIOSOCKET_PORT:-9092}
+      # Unused by the controller, but the shared settings insist on them in prod.
+      JWT_SECRET: ${JWT_SECRET:-edge-controller-does-not-sign-tokens-0000}
+      REDIS_URL: ""
+    restart: unless-stopped
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+  # The voice runtime for phone calls.
+  runtime:
+    build: ../../backend/agent
+    image: vap-agent:edge
+    network_mode: host
+    environment:
+      API_URL: ${PLATFORM_API_URL}
+      AGENT_SECRET: ${AGENT_SECRET}
+      AUDIOSOCKET_HOST: 127.0.0.1
+      AUDIOSOCKET_PORT: ${AUDIOSOCKET_PORT:-9092}
+      # Browser test calls go to the runtime next to the app, not here: keep this one private.
+      MEDIA_WS_HOST: 127.0.0.1
+      MEDIA_WS_PORT: ${EDGE_WS_PORT:-18765}
+      MAX_CALLS: ${MAX_CALLS:-20}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      NOISE_SUPPRESSION: ${NOISE_SUPPRESSION:-true}
+      NOISE_SUPPRESSION_STT: ${NOISE_SUPPRESSION_STT:-true}
+      SMART_TURN: ${SMART_TURN:-true}
+      SMART_TURN_THRESHOLD: ${SMART_TURN_THRESHOLD:-0.5}
+      SMART_TURN_MAX_WAIT_S: ${SMART_TURN_MAX_WAIT_S:-2.0}
+    # Calls in progress get this long to finish on a redeploy.
+    stop_grace_period: 120s
+    restart: unless-stopped
+    logging: *logs

@@ -24,3 +24,6 @@ next-env.d.ts
 Thumbs.db
 .vscode/
 .idea/
+
+# Call recordings saved by a local API
+backend/api/data/

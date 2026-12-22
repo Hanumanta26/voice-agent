@@ -80,8 +80,14 @@ class Organization(IdMixin, TimestampMixin, Base):
     slug: Mapped[str] = mapped_column(String(80), unique=True, index=True)
     status: Mapped[OrgStatus] = mapped_column(str_enum(OrgStatus), default=OrgStatus.ACTIVE)
     concurrency_limit: Mapped[int] = mapped_column(Integer, default=2)
+    # Prepaid balance in paise. Calls on our phone line and AI minutes are taken from it (app.services.billing).
+    balance_paise: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # The number outbound calls show by default (one of the org's phone_numbers). Null = our shared caller ID.
+    default_number_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     # Days to keep call content (transcripts, recordings, events, numbers). 0 = keep until deleted.
     retention_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Record calls (both sides, one WAV per call). Off until the org turns it on: callers must be told.
+    record_calls: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Signs every webhook we send this org (HMAC-SHA256). Created on first use; rotatable.
     webhook_secret: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Platform-admin only: free-text notes about the customer (contract, contacts, history).

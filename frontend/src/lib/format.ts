@@ -53,6 +53,11 @@ export function rate(value: number | null | undefined): string {
   return value == null ? "—" : `${(value * 100).toFixed(value < 0.1 && value > 0 ? 1 : 0)}%`;
 }
 
+/** Money stored in paise (100 paise = ₹1): 15050 -> "₹150.50", -300 -> "-₹3.00". */
+export function inr(paise: number): string {
+  return (paise / 100).toLocaleString("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2 });
+}
+
 export function usd(value: number): string {
   return value.toLocaleString(undefined, { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", maximumFractionDigits: value < 10 ? 2 : 0 });
 }

@@ -9,10 +9,9 @@ from sqlalchemy import select
 from app.core.db import get_sessionmaker, utcnow
 from app.models.call import Call, CallStatus
 from app.models.campaign import Campaign, Contact, ContactStatus
-from app.services import calls as calls_service
-from app.services import campaigns
+from app.services import call_finalize, campaigns
 
-CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello {name}!", "language": "en-IN"}
+CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello!", "language": "en-IN"}
 CSV = "\n".join(
     [
         "phone,name,amount,consent",
@@ -26,14 +25,9 @@ CSV = "\n".join(
 
 
 @pytest.fixture
-def dispatched(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
-    calls: list[dict[str, Any]] = []
-
-    async def fake_dispatch(*, room: str, agent_metadata: dict[str, Any]) -> None:
-        calls.append({"room": room, "metadata": agent_metadata})
-
-    monkeypatch.setattr(calls_service, "dispatch_agent", fake_dispatch)
-    return calls
+def dispatched(switch) -> list[dict[str, Any]]:  # noqa: ANN001
+    """What the API asked Asterisk to ring."""
+    return switch.rang
 
 
 async def _campaign(client: AsyncClient, headers: dict[str, str], org_id: str, **over: object) -> dict:
@@ -73,15 +67,34 @@ async def test_csv_import_cleans_numbers_and_flags(
     r = await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": CSV})
     assert r.status_code == 200, r.text
     out = r.json()
-    assert (out["added"], out["duplicates"], out["dnd"]) == (3, 1, 0)
+    assert (out["added"], out["duplicates"], out["dnd"], out["no_consent"]) == (3, 1, 0, 2)
     assert len(out["rejected"]) == 1 and "12345" in out["rejected"][0]
 
     contacts = (await client.get(f"{url}/contacts", headers=owner_headers)).json()
     by_phone = {x["phone"]: x for x in contacts}
     assert by_phone["+919876543210"]["variables"] == {"name": "Asha", "amount": "500"}
-    assert by_phone["+919876543212"]["status"] == "SKIPPED"
-    assert by_phone["+919876543211"]["status"] == "PENDING"
+    assert by_phone["+919876543210"]["status"] == "PENDING"  # consent: yes
+    assert by_phone["+919876543212"]["status"] == "SKIPPED"  # consent: no
+    assert by_phone["+919876543211"]["status"] == "SKIPPED"  # consent left empty: never assumed
     assert (await client.get(url, headers=owner_headers)).json()["progress"]["total"] == 3
+
+
+async def test_csv_consent_is_never_assumed(client: AsyncClient, owner_headers: dict[str, str], org: dict) -> None:
+    c = await _campaign(client, owner_headers, org["id"])
+    url = f"/v1/orgs/{org['id']}/campaigns/{c['id']}"
+    r = await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": "phone\n9876543210"})
+    assert r.status_code == 422 and "agreed to be called" in r.text
+
+    # Confirmed for the whole file: empty values count as yes; an explicit "no" or an unknown word does not.
+    body = {"consent_confirmed": True, "csv": "phone,consent\n9876543210,\n9876543211,no\n9876543212,maybe"}
+    out = (await client.post(f"{url}/contacts/import", headers=owner_headers, json=body)).json()
+    assert (out["added"], out["no_consent"]) == (3, 2)
+    statuses = {x["phone"]: x["status"] for x in (await client.get(f"{url}/contacts", headers=owner_headers)).json()}
+    assert statuses == {"+919876543210": "PENDING", "+919876543211": "SKIPPED", "+919876543212": "SKIPPED"}
+
+    logs = (await client.get(f"/v1/orgs/{org['id']}/audit-logs", headers=owner_headers)).json()
+    imported = [x for x in logs if x["action"] == "campaign.contacts_imported"]
+    assert imported and imported[0]["details"]["consent_confirmed"] is True
 
 
 async def test_dnd_blocks_import_and_waiting_contacts(
@@ -89,13 +102,19 @@ async def test_dnd_blocks_import_and_waiting_contacts(
 ) -> None:
     c = await _campaign(client, owner_headers, org["id"])
     url = f"/v1/orgs/{org['id']}/campaigns/{c['id']}"
-    await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": "phone\n9876543210\n9876543211"})
+    await client.post(
+        f"{url}/contacts/import",
+        headers=owner_headers,
+        json={"consent_confirmed": True, "csv": "phone\n9876543210\n9876543211"},
+    )
     r = await client.post(f"/v1/orgs/{org['id']}/dnd", headers=owner_headers, json={"phones": ["9876543210"]})
     assert r.json() == {"added": 1}
     after = {x["phone"]: x["status"] for x in (await client.get(f"{url}/contacts", headers=owner_headers)).json()}
     assert after == {"+919876543210": "DND", "+919876543211": "PENDING"}
 
-    again = await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": "phone\n9876543210"})
+    again = await client.post(
+        f"{url}/contacts/import", headers=owner_headers, json={"consent_confirmed": True, "csv": "phone\n9876543210"}
+    )
     assert again.json()["duplicates"] == 1
 
 
@@ -105,7 +124,9 @@ async def test_dialer_respects_concurrency_and_finishes(
     c = await _campaign(client, owner_headers, org["id"], max_concurrency=2)
     url = f"/v1/orgs/{org['id']}/campaigns/{c['id']}"
     csv_text = "phone,name\n9876543210,A\n9876543211,B\n9876543212,C\n"
-    await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": csv_text})
+    await client.post(
+        f"{url}/contacts/import", headers=owner_headers, json={"consent_confirmed": True, "csv": csv_text}
+    )
     assert (await _tick()) == 0  # still a draft
     assert (await client.post(f"{url}/start", headers=owner_headers)).json()["status"] == "RUNNING"
 
@@ -128,6 +149,12 @@ async def test_dialer_respects_concurrency_and_finishes(
     await _tick()
 
     assert {x.status for x in await _contacts()} == {ContactStatus.DONE}
+    # Answered calls are analysed first (a callback would keep the campaign open), then it completes.
+    assert (await client.get(url, headers=owner_headers)).json()["status"] == "RUNNING"
+    async with get_sessionmaker()() as session:
+        while await call_finalize.finalize_due(session):
+            pass
+    await _tick()
     final = (await client.get(url, headers=owner_headers)).json()
     assert final["status"] == "COMPLETED"
     assert final["progress"]["done"] == 3
@@ -138,7 +165,9 @@ async def test_busy_contact_is_retried_then_exhausted(
 ) -> None:
     c = await _campaign(client, owner_headers, org["id"], max_attempts=2, retry_delay_min=30)
     url = f"/v1/orgs/{org['id']}/campaigns/{c['id']}"
-    await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": "phone\n9876543210"})
+    await client.post(
+        f"{url}/contacts/import", headers=owner_headers, json={"consent_confirmed": True, "csv": "phone\n9876543210"}
+    )
     await client.post(f"{url}/start", headers=owner_headers)
 
     assert await _tick() == 1
@@ -167,7 +196,9 @@ async def test_outside_calling_hours_nothing_is_dialled(
 ) -> None:
     c = await _campaign(client, owner_headers, org["id"])
     url = f"/v1/orgs/{org['id']}/campaigns/{c['id']}"
-    await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": "phone\n9876543210"})
+    await client.post(
+        f"{url}/contacts/import", headers=owner_headers, json={"consent_confirmed": True, "csv": "phone\n9876543210"}
+    )
     await client.post(f"{url}/start", headers=owner_headers)
     async with get_sessionmaker()() as session:
         campaign = await session.get(Campaign, uuid.UUID(c["id"]))
@@ -188,7 +219,9 @@ async def test_pause_stops_dialling_and_rules(
     c = await _campaign(client, owner_headers, org["id"])
     url = f"/v1/orgs/{org['id']}/campaigns/{c['id']}"
     assert (await client.post(f"{url}/start", headers=owner_headers)).status_code == 409  # no contacts yet
-    await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": "phone\n9876543210"})
+    await client.post(
+        f"{url}/contacts/import", headers=owner_headers, json={"consent_confirmed": True, "csv": "phone\n9876543210"}
+    )
     await client.post(f"{url}/start", headers=owner_headers)
     assert (await client.post(f"{url}/pause", headers=owner_headers)).json()["status"] == "PAUSED"
     assert await _tick() == 0

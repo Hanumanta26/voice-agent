@@ -86,11 +86,18 @@ A call:
 ```
 
 - `status`: `QUEUED` → `RINGING` → `IN_PROGRESS` → `COMPLETED` | `CALL_ENDED` (the person hung up) | `FAILED`.
-- `end_reason` for calls that never connected: `busy`, `no_answer`, `dial_failed`, `cancelled`.
+- `end_reason` for calls that never connected: `busy`, `no_answer`, `dial_failed`, `cancelled`. `voicemail`: the call
+  was answered by a machine (voicemail, an operator announcement such as "switched off", a recorded menu); the agent
+  hung up, or left its voicemail message first.
 - `outcome`: one of `goal_met`, `interested`, `not_interested`, `callback_requested`, `needs_human`, `wrong_person`,
-  `no_conversation`, `other`; or `busy` / `no_answer` / `failed` / `cancelled` when there was no conversation.
+  `no_conversation`, `other`; or `busy` / `no_answer` / `voicemail` / `failed` / `cancelled` when there was no
+  conversation.
 - `extracted`: the fields you set under **After the call** on the agent; `null` when the call did not say.
 - `analyzed`: `false` while the call runs and for a few seconds after it ends.
+- `recording_url`: set when your workspace records calls (**Settings → Call recording**, off by default) and the
+  recording has arrived, a few seconds after the call. Fetch it with the same API key (`calls:read`):
+  `curl -H "X-API-Key: $KEY" -o call.wav $API/v1/calls/<call id>/recording`. A stereo WAV: the caller on the left, the
+  agent on the right. It is erased with the rest of the call's content after your retention period.
 
 ## Cancel a call
 
@@ -116,6 +123,27 @@ X-VAP-Signature: t=1763459067,v1=5f2a…
 
 Reply with any `2xx` within 10 seconds. Anything else is retried after 30 s, 2 min, 10 min, 1 h and 6 h, then
 marked failed. **Send test** on an endpoint sends a `ping` event so you can check your receiver.
+
+### `lead.next_action` (campaigns)
+
+Subscribe an endpoint to `lead.next_action` to hear what happens next with each person a campaign reached, once the
+call has been analysed. Use it to update the lead in your CRM or create a task:
+
+```json
+{"event": "lead.next_action", "created_at": "…", "data": {
+  "campaign_id": "…", "contact_id": "…", "phone": "+919876543210", "name": "Rohit", "variables": {"city": "Pune"},
+  "next_action": "call_back", "callback_at": "2026-12-23T11:30:00+00:00",
+  "call_id": "…", "outcome": "callback_requested", "summary": "…", "extracted": {…}
+}}
+```
+
+| `next_action` | When | What we do |
+|---|---|---|
+| `hand_to_sales` | `goal_met`, `interested`, `needs_human` | Nothing more: your team takes over |
+| `call_back` | `callback_requested` | We call again at the time the person asked for (tomorrow if they gave none), up to 2 times. `callback_at` is set while one is scheduled |
+| `do_not_call` | `do_not_call` (the person asked not to be called again) | The number goes on your do-not-call list |
+| `closed` | `not_interested`, `wrong_person` | Nothing |
+| `review` | anything else | Nothing: worth a look |
 
 ### Check the signature
 

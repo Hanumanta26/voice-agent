@@ -6,3 +6,8 @@ voice.example.com {
 voice-api.example.com {
 	reverse_proxy 127.0.0.1:8100
 }
+
+# The voice runtime's WebSocket for browser test calls (MEDIA_PUBLIC_URL=wss://voice-media.example.com/ws).
+voice-media.example.com {
+	reverse_proxy 127.0.0.1:8765
+}

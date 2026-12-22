@@ -21,17 +21,27 @@ class PlatformApi:
         )
 
     async def get_config(self, call_id: str) -> AgentRuntimeConfig:
-        r = await self._client.get(f"/v1/internal/calls/{call_id}/config")
+        for last in (False, False, True):  # someone is already on the line: a short network blip must not end it
+            try:
+                r = await self._client.get(f"/v1/internal/calls/{call_id}/config", timeout=4.0)
+                break
+            except httpx.TransportError:
+                if last:
+                    raise
+                await asyncio.sleep(0.3)
         r.raise_for_status()
         return AgentRuntimeConfig.model_validate(r.json())
 
-    async def start_inbound(self, room_name: str, to_number: str, from_number: str) -> AgentRuntimeConfig:
-        r = await self._client.post(
-            "/v1/internal/calls/inbound",
-            json={"room_name": room_name, "to_number": to_number, "from_number": from_number},
-        )
+    async def status(self, call_id: str) -> str:
+        """The call's status on the platform (QUEUED ... COMPLETED / CALL_ENDED / FAILED)."""
+        r = await self._client.get(f"/v1/internal/calls/{call_id}/status")
         r.raise_for_status()
-        return AgentRuntimeConfig.model_validate(r.json())
+        return str(r.json()["status"])
+
+    async def transfer(self, call_id: str, to_number: str) -> None:
+        """Ask the platform to ring a person; the phone switch joins them to the caller and drops our audio."""
+        r = await self._client.post(f"/v1/internal/calls/{call_id}/transfer", json={"to_number": to_number})
+        r.raise_for_status()
 
     async def search_knowledge(self, call_id: str, query: str) -> str:
         r = await self._client.post(f"/v1/internal/calls/{call_id}/knowledge/search", json={"query": query})
@@ -50,12 +60,21 @@ class PlatformApi:
         )
         r.raise_for_status()
 
+    async def upload_recording(self, call_id: str, wav: bytes) -> None:
+        r = await self._client.post(
+            f"/v1/internal/calls/{call_id}/recording",
+            content=wav,
+            headers={"Content-Type": "audio/wav"},
+            timeout=httpx.Timeout(60.0),
+        )
+        r.raise_for_status()
+
     async def aclose(self) -> None:
         await self._client.aclose()
 
 
 class CallReporter:
-    """Sends call events to the API in order, from sync LiveKit callbacks, without blocking the audio loop."""
+    """Sends call events to the API in order, from sync callbacks, without blocking the audio loop."""
 
     def __init__(self, api: PlatformApi, call_id: str) -> None:
         self._api = api

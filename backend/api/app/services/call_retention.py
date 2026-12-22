@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.db import utcnow
 from app.models.call import FINAL_STATUSES, Call, CallEvent, CallResult
 from app.models.tenancy import Organization
+from app.services import recordings
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ async def purge_org(session: AsyncSession, org: Organization, batch: int = 200) 
     if not calls:
         return 0
     ids = [c.id for c in calls]
+    recordings.delete(org.id, ids)
     await session.execute(delete(CallEvent).where(CallEvent.call_id.in_(ids)))
     await session.execute(
         update(CallResult)

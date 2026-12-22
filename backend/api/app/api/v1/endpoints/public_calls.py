@@ -5,6 +5,7 @@ import uuid
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -14,6 +15,7 @@ from app.models.call import Call, CallResult, CallStatus
 from app.schemas.call import PublicCall, PublicCallCreate
 from app.services import agents as agents_service
 from app.services import calls as service
+from app.services import recordings
 from app.services.call_finalize import public_call
 
 
@@ -74,6 +76,7 @@ async def create_call(
             webhook_url=str(body.webhook_url) if body.webhook_url else None,
             idempotency_key=idempotency_key,
             api_key_id=ctx.key.id,
+            from_number=body.from_number,
         )
     except IntegrityError:
         # Two requests with the same key raced; the other one created the call.
@@ -112,6 +115,18 @@ async def get_call(call_id: uuid.UUID, ctx: ApiKey, session: SessionDep) -> Publ
     """Status, transcript and results. `analyzed` turns true once summary, outcome and fields are final."""
     _need(ctx, "calls:read")
     return await _out(session, await service.get_call(session, ctx.org.id, call_id))
+
+
+@router.get(
+    "/{call_id}/recording",
+    response_class=FileResponse,
+    responses={200: {"content": {"audio/wav": {}}, "description": "Stereo WAV: the caller left, the agent right"}},
+)
+async def get_recording(call_id: uuid.UUID, ctx: ApiKey, session: SessionDep) -> FileResponse:
+    """The call's recording, when the workspace records calls. 404 if there is none (yet, or any more)."""
+    _need(ctx, "calls:read")
+    call = await service.get_call(session, ctx.org.id, call_id)
+    return FileResponse(recordings.file_for(call), media_type="audio/wav", filename=f"call-{call.id}.wav")
 
 
 @router.post("/{call_id}/cancel", response_model=PublicCall)

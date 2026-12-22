@@ -1,9 +1,10 @@
-# Local / server stack for Phase 0.
+# The whole platform on one server.
 #   cp .env.example .env   (then edit secrets)
 #   docker compose -f infra/docker-compose.yml --env-file .env up -d --build
-# Ports bind to 127.0.0.1 only; Caddy (shared, on the server) fronts api and web.
-# LiveKit: self-hosted `livekit` service for browser-only setups, or LiveKit Cloud (needed for phone calls:
-# its SIP service dials the office Jio gateway). With Cloud, skip the livekit service and set the LIVEKIT_* URLs.
+# Ports bind to 127.0.0.1 only; Caddy (shared, on the server) fronts api, web and the voice runtime's WebSocket.
+# Phone calls: Asterisk (our phone switch, outside Docker: deploy/asterisk) rings numbers when the API asks over ARI,
+# the `telephony` service follows its events, and Asterisk streams each answered call to the `agent` service
+# (AudioSocket, AUDIOSOCKET_BIND:9092). Asterisk and this server talk over a private WireGuard tunnel.
 
 name: vap
 
@@ -38,20 +39,6 @@ services:
       retries: 20
     restart: unless-stopped
 
-  livekit:
-    image: livekit/livekit-server:v1.13.10
-    command: ["--config", "/etc/livekit.yaml", "--node-ip", "${LIVEKIT_NODE_IP:-127.0.0.1}"]
-    environment:
-      LIVEKIT_KEYS: "${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in .env}: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in .env}"
-    volumes:
-      - ./livekit/livekit.yaml:/etc/livekit.yaml:ro
-    ports:
-      # Signalling (put Caddy in front for wss:// on a server); media on one TCP and one UDP port.
-      - "127.0.0.1:${LIVEKIT_PORT:-7880}:7880"
-      - "${LIVEKIT_MEDIA_BIND:-127.0.0.1}:7881:7881"
-      - "${LIVEKIT_MEDIA_BIND:-127.0.0.1}:7882:7882/udp"
-    restart: unless-stopped
-
   api:
     build: ../backend/api
     image: ${API_IMAGE:-vap-api:local}
@@ -72,13 +59,23 @@ services:
       TRIAL_DAILY_MINUTES_CAP: ${TRIAL_DAILY_MINUTES_CAP:-150}
       CORS_ORIGINS: ${PUBLIC_WEB_URL:-http://localhost:3000}
       ENVIRONMENT: ${ENVIRONMENT:-local}
-      # The URL browsers use to reach LiveKit (returned with each test-call token).
-      LIVEKIT_URL: ${LIVEKIT_PUBLIC_URL:-ws://localhost:7880}
-      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
-      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
       AGENT_SECRET: ${AGENT_SECRET:?set AGENT_SECRET in .env}
-      LIVEKIT_SIP_TRUNK_ID: ${LIVEKIT_SIP_TRUNK_ID:-}
-      LIVEKIT_SIP_CALLER_NUMBER: ${LIVEKIT_SIP_CALLER_NUMBER:-}
+      # Our voice runtime: what browsers open for test calls, and where Asterisk sends answered phone calls.
+      MEDIA_PUBLIC_URL: ${MEDIA_PUBLIC_URL:-ws://localhost:8765/ws}
+      MEDIA_AUDIOSOCKET_ADDR: ${MEDIA_AUDIOSOCKET_ADDR:-}
+      # Our phone switch (Asterisk REST Interface) and our Jio line on it.
+      ARI_URL: ${ARI_URL:-}
+      ARI_USER: ${ARI_USER:-}
+      ARI_PASSWORD: ${ARI_PASSWORD:-}
+      PLATFORM_SIP_ENDPOINT: ${PLATFORM_SIP_ENDPOINT:-jio}
+      PLATFORM_SIP_CHANNELS: ${PLATFORM_SIP_CHANNELS:-10}
+      PLATFORM_CALLER_NUMBER: ${PLATFORM_CALLER_NUMBER:-}
+      # Default prices in paise until a platform admin saves them in the console (Admin > Billing).
+      PRICE_PHONE_MINUTE_PAISE: ${PRICE_PHONE_MINUTE_PAISE:-0}
+      PRICE_AI_MINUTE_PAISE: ${PRICE_AI_MINUTE_PAISE:-0}
+      PRICE_NUMBER_MONTH_PAISE: ${PRICE_NUMBER_MONTH_PAISE:-0}
+      BILLING_PULSE_S: ${BILLING_PULSE_S:-60}
+      CARRIER_MINUTE_PAISE: ${CARRIER_MINUTE_PAISE:-0}
       # Post-call analysis; the same Groq key the agent uses.
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       REDIS_URL: redis://redis:6379/0
@@ -104,22 +101,42 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  # The call controller: follows Asterisk's events (answered, hung up, incoming calls) and connects each answered
+  # call to the voice runtime. Run exactly one per Asterisk.
+  telephony:
+    image: ${API_IMAGE:-vap-api:local}
+    command: ["python", "-m", "app.telephony"]
+    environment: *api-env
+    depends_on:
+      api:
+        condition: service_started
+    restart: unless-stopped
+
+  # The voice runtime: runs every conversation (STT -> LLM -> TTS, or speech-to-speech).
   agent:
     build: ../backend/agent
     image: ${AGENT_IMAGE:-vap-agent:local}
     environment:
-      # LiveKit Cloud: set LIVEKIT_AGENT_URL to the same wss:// URL as LIVEKIT_PUBLIC_URL.
-      LIVEKIT_URL: ${LIVEKIT_AGENT_URL:-ws://livekit:7880}
-      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
-      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
       API_URL: http://api:8000
       AGENT_SECRET: ${AGENT_SECRET}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       CARTESIA_API_KEY: ${CARTESIA_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      NOISE_SUPPRESSION: ${NOISE_SUPPRESSION:-true}
+      NOISE_SUPPRESSION_STT: ${NOISE_SUPPRESSION_STT:-true}
+      SMART_TURN: ${SMART_TURN:-true}
+      SMART_TURN_THRESHOLD: ${SMART_TURN_THRESHOLD:-0.5}
+      SMART_TURN_MAX_WAIT_S: ${SMART_TURN_MAX_WAIT_S:-2.0}
+    ports:
+      # Browser test calls (WebSocket /ws): Caddy serves it as wss:// (MEDIA_PUBLIC_URL).
+      - "127.0.0.1:${MEDIA_WS_PORT:-8765}:8765"
+      # Phone audio from Asterisk: bind to the WireGuard address only (e.g. 10.20.0.2), never the public internet.
+      - "${AUDIOSOCKET_BIND:-127.0.0.1}:9092:9092"
     depends_on:
-      - livekit
       - api
+    # Calls in progress get this long to finish on a deploy.
+    stop_grace_period: 120s
     restart: unless-stopped
 
   web:

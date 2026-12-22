@@ -6,6 +6,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 
 import { CallStatusBadge } from "@/components/calls/call-status";
+import { CallerNumber, SipLines } from "@/components/numbers/sip-lines";
 import { EmptyState, PageHeader } from "@/components/shell/app-shell";
 import { selectClass } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,6 +23,7 @@ export default function NumbersPage() {
   const orgId = useOrgId()!;
   const role = useMyRole(orgId);
   const canEdit = canBuildAgents(role);
+  const canManage = role === "OWNER" || role === "ADMIN";
   const qc = useQueryClient();
   const path = { org_id: orgId };
 
@@ -57,8 +59,14 @@ export default function NumbersPage() {
     <>
       <PageHeader
         title="Phone numbers"
-        description="Numbers your callers can dial. Pick the agent that answers each one. Ask us for more numbers."
+        description="Numbers your callers can dial and your agents call from: ours, or your own on your SIP line. Pick the agent that answers each one."
       />
+      {numbers && (
+        <div className="mb-6 grid gap-4 lg:grid-cols-2">
+          <CallerNumber orgId={orgId} numbers={numbers} canManage={canManage} />
+          <SipLines orgId={orgId} numbers={numbers} canManage={canManage} />
+        </div>
+      )}
       {isLoading && (
         <div className="grid gap-4 md:grid-cols-2">
           <Skeleton className="h-44 rounded-xl" />
@@ -69,7 +77,7 @@ export default function NumbersPage() {
         <EmptyState
           icon={Phone}
           title="No numbers yet"
-          description="A platform admin assigns phone numbers to your organization. Once one is here, pick the agent that answers it."
+          description="Ask us for one of our numbers, or connect your own SIP line above. Then pick the agent that answers it."
         />
       )}
       <div className="grid gap-4 md:grid-cols-2">
@@ -89,7 +97,9 @@ export default function NumbersPage() {
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="font-mono text-lg font-semibold tracking-tight">{n.e164}</p>
-                  <p className="truncate text-sm text-muted-foreground">{n.label || "No label"}</p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {n.label || "No label"} · {n.trunk_id ? "your SIP line" : "our phone line"}
+                  </p>
                 </div>
                 <span
                   className={cn(

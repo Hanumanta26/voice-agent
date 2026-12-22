@@ -90,7 +90,7 @@ async def list_versions(agent_id: uuid.UUID, ctx: AnyMember, session: SessionDep
 async def start_test_call(
     agent_id: uuid.UUID, ctx: Builder, session: SessionDep, body: CallOverrides | None = None
 ) -> TestCallOut:
-    """Start a browser call with the agent's live version. Returns a LiveKit token for the browser."""
+    """Start a browser call with the agent's live version. Returns the voice runtime's address and a token for it."""
     agent = await service.get_agent(session, ctx.org.id, agent_id)
     return await calls_service.start_test_call(session, agent, ctx.user, body)
 
@@ -102,9 +102,18 @@ async def start_test_call(
     dependencies=[Depends(require_customer)],
 )
 async def start_phone_call(agent_id: uuid.UUID, body: PhoneCallCreate, ctx: Builder, session: SessionDep) -> CallOut:
-    """Call a phone number with the agent's live version, through the org's SIP trunk."""
+    """Call a phone number with the agent's live version: on our line, or on the org's own SIP line when `from_number`
+    (or the org's default number) belongs to it."""
     agent = await service.get_agent(session, ctx.org.id, agent_id)
-    call = await calls_service.start_phone_call(session, ctx.org, agent, ctx.user, body.to_number)
+    call = await calls_service.start_phone_call(
+        session,
+        ctx.org,
+        agent,
+        ctx.user,
+        body.to_number,
+        variables=dict(body.variables),
+        from_number=body.from_number,
+    )
     return CallOut.model_validate(call)
 
 

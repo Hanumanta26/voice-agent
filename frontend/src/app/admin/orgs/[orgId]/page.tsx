@@ -11,6 +11,7 @@ import { Field, useReasonPrompt } from "@/components/admin/admin-ui";
 import { AuditTable } from "@/components/admin/audit-table";
 import { Meter } from "@/components/admin/charts";
 import { CAMPAIGN_STATUS, ROLE_LABEL } from "@/components/admin/labels";
+import { OrgBalance } from "@/components/admin/org-balance";
 import { OrgStatusPill } from "@/components/admin/org-status";
 import { StatusPill } from "@/components/calls/call-status";
 import { StatTile, ValueColumns } from "@/components/charts/stats";
@@ -200,7 +201,7 @@ export default function OrgDetailPage() {
           { value: "overview", label: "Overview" },
           { value: "members", label: `Members (${org.members})` },
           { value: "agents", label: `Agents (${org.agents})` },
-          { value: "numbers", label: "Numbers & campaigns" },
+          { value: "numbers", label: "Billing, numbers & campaigns" },
           { value: "activity", label: "Activity" },
         ]}
       />
@@ -393,6 +394,9 @@ function Agents({ org }: { org: Org }) {
 function NumbersAndCampaigns({ org }: { org: Org }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
+      <div className="lg:col-span-2">
+        <OrgBalance orgId={org.id} />
+      </div>
       <Card>
         <CardHeader className="flex flex-row items-center justify-between">
           <CardTitle className="font-heading text-base">Phone numbers</CardTitle>

@@ -1,4 +1,4 @@
-"""Flow mode state machine. No LiveKit in here, so it is easy to test.
+"""Flow mode state machine. No audio or providers in here, so it is easy to test.
 
 A flow graph is a tree: each step names its parent (`pre_id`) and the answer tags of the parent that lead to it
 (`pre_tag`). The engine tracks the current step and turns an answer tag into the next step.

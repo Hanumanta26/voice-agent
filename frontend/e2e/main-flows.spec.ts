@@ -143,6 +143,28 @@ test("creates an agent from a template", async ({ page, context }) => {
   });
 });
 
+test("an agent can leave a message when a machine answers", async ({ page, context }) => {
+  await signIn(context);
+  const created = agent({ name: "Reminder" });
+  const seen = await mockApi(page, {
+    "GET /v1/orgs/:id/agents": [],
+    "POST /v1/orgs/:id/agents": created,
+    "GET /v1/orgs/:id/agents/:id": created,
+  });
+  await page.goto(`/orgs/${ORG_ID}/agents/new`);
+  await page.getByLabel("Name").fill("Reminder");
+  await expect(page.getByLabel(/Detect voicemail/)).toBeChecked();
+  await page.getByLabel("When a machine answers").selectOption("leave_message");
+  await page.getByLabel("Message to leave").fill("Hi {name}, please call Acme back.");
+  await page.getByRole("button", { name: "Create agent" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/orgs/${ORG_ID}/agents/${AGENT_ID}$`));
+  const post = seen.find((r) => r.method === "POST" && r.path === `/v1/orgs/${ORG_ID}/agents`);
+  expect(post?.body).toMatchObject({
+    config: { voicemail: { detect: true, action: "leave_message", message: "Hi {name}, please call Acme back." } },
+  });
+});
+
 test("a required field on a hidden tab brings its tab back", async ({ page, context }) => {
   await signIn(context);
   await mockApi(page);
@@ -158,11 +180,11 @@ test("starts a browser test call; when it drops, the call is ended and logged", 
   await signIn(context);
   const seen = await mockApi(page, {
     "GET /v1/orgs/:id/agents/:id": agent({ current_version: version({ version: 3 }) }),
-    // An address nothing listens on: the room fails to connect, which ends the call the same way a hang-up does.
+    // An address nothing listens on: the voice runtime cannot be reached, which ends the call like a hang-up does.
     "POST /v1/orgs/:id/agents/:id/test-call": {
       call_id: CALL_ID,
       room_name: "test-room",
-      livekit_url: "ws://127.0.0.1:9",
+      media_url: "ws://127.0.0.1:9/ws",
       token: "e2e-token",
     },
     "POST /v1/orgs/:id/calls/:id/hangup": { ok: true },
@@ -175,7 +197,7 @@ test("starts a browser test call; when it drops, the call is ended and logged", 
   const started = seen.find((r) => r.method === "POST" && r.path.endsWith(`/agents/${AGENT_ID}/test-call`));
   expect(started).toBeTruthy();
 
-  // The room cannot connect, so the call drops on its own; the page must still end it on the API and link to its log.
+  // The runtime cannot be reached, so the call drops on its own; the page must still end it on the API and link to its log.
   await expect(page.getByRole("link", { name: "Open the transcript and summary" })).toHaveAttribute(
     "href",
     `/orgs/${ORG_ID}/calls/${CALL_ID}`,

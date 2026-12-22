@@ -33,4 +33,7 @@ class PhoneNumberOut(ORM):
     label: str
     org_id: uuid.UUID | None
     inbound_agent_id: uuid.UUID | None
+    # Null: one of our numbers (our line). Set: the org's own number on its SIP line.
+    trunk_id: uuid.UUID | None = None
+    rent_paid_until: datetime | None = None
     created_at: datetime

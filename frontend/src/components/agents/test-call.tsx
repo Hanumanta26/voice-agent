@@ -1,14 +1,5 @@
 "use client";
 
-import {
-  BarVisualizer,
-  LiveKitRoom,
-  RoomAudioRenderer,
-  useLocalParticipant,
-  useRoomContext,
-  useTranscriptions,
-  useVoiceAssistant,
-} from "@livekit/components-react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Headphones, Loader2, Mic, MicOff, PhoneOff } from "lucide-react";
 import Link from "next/link";
@@ -21,15 +12,16 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { api, unwrap, type Schemas } from "@/lib/api/client";
 import { clockFrom } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import { qk } from "@/lib/queries/keys";
+import { cn } from "@/lib/utils";
+import { useVoiceCall } from "@/lib/voice/use-voice-call";
 
 type Session = { callId: string; url: string; limit: number; token: string };
 
-// How long to wait for the agent runtime to join before telling the user it is not running.
+// How long to wait for the agent's first state before telling the user the voice runtime is not answering.
 const AGENT_JOIN_TIMEOUT_MS = 15_000;
 
-/** Talk to an agent's live version from the browser over LiveKit WebRTC. */
+/** Talk to an agent's live version from the browser, streaming audio to our voice runtime. */
 export function TestCall({ orgId, agentId, disabled, overrides }: { orgId: string; agentId: string; disabled?: boolean; overrides?: Schemas["CallOverrides"] }) {
   const qc = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
@@ -43,7 +35,7 @@ export function TestCall({ orgId, agentId, disabled, overrides }: { orgId: strin
         }),
       ),
     onSuccess: (r) => {
-      setSession({ callId: r.call_id, url: r.livekit_url, token: r.token, limit: r.max_duration_s });
+      setSession({ callId: r.call_id, url: r.media_url, token: r.token, limit: r.max_duration_s });
       void qc.invalidateQueries({ queryKey: qk.org.detail(orgId) });
     },
     onError: (e) => toast.error(e.message),
@@ -70,19 +62,7 @@ export function TestCall({ orgId, agentId, disabled, overrides }: { orgId: strin
       </CardHeader>
       <CardContent>
         {session ? (
-          <LiveKitRoom
-            serverUrl={session.url}
-            token={session.token}
-            connect
-            audio
-            video={false}
-            onDisconnected={end}
-            onError={(e) => {toast.error(e.message); void end();}}
-            onMediaDeviceFailure={() => toast.error("Microphone unavailable. Allow microphone access in your browser and try again.")}
-          >
-            <RoomAudioRenderer />
-            <InCall limit={session.limit} />
-          </LiveKitRoom>
+          <InCall key={session.callId} url={session.url} token={session.token} limit={session.limit} onEnded={end} />
         ) : (
           <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-8 text-center">
             <span className="grid size-14 place-items-center rounded-full bg-primary/10 text-primary">
@@ -111,31 +91,40 @@ export function TestCall({ orgId, agentId, disabled, overrides }: { orgId: strin
 
 const STATE_TEXT: Record<string, { label: string; tone: string }> = {
   connecting: { label: "Connecting", tone: "text-muted-foreground" },
-  initializing: { label: "Agent is starting", tone: "text-muted-foreground" },
-  "pre-connect-buffering": { label: "Agent is starting", tone: "text-muted-foreground" },
-  idle: { label: "Ready", tone: "text-muted-foreground" },
   listening: { label: "Listening", tone: "text-success" },
   thinking: { label: "Thinking", tone: "text-warning" },
   speaking: { label: "Speaking", tone: "text-live" },
-  failed: { label: "Agent failed", tone: "text-destructive" },
-  disconnected: { label: "Disconnected", tone: "text-muted-foreground" },
+  ended: { label: "Call ended", tone: "text-muted-foreground" },
 };
 
-export function InCall({limit}: {limit:number}) {
-  const room = useRoomContext();
-  const { state, audioTrack, agent } = useVoiceAssistant();
-  const { localParticipant, isMicrophoneEnabled } = useLocalParticipant();
-  const transcriptions = useTranscriptions();
-  const [agentLate, setAgentLate] = useState(false);
+const BARS = 9;
+
+export function InCall({
+  url,
+  token,
+  limit,
+  onEnded,
+}: {
+  url: string;
+  token: string;
+  limit: number;
+  onEnded?: (reason: string) => void;
+}) {
+  const { state, lines, levels, muted, error, setMuted, hangup } = useVoiceCall({ url, token, onEnded });
+  const [late, setLate] = useState(false);
   const [startedAt] = useState(() => Date.now());
   const [now, setNow] = useState(startedAt);
   const bottom = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (agent) return;
-    const timer = setTimeout(() => setAgentLate(true), AGENT_JOIN_TIMEOUT_MS);
+    if (state !== "connecting") return;
+    const timer = setTimeout(() => setLate(true), AGENT_JOIN_TIMEOUT_MS);
     return () => clearTimeout(timer);
-  }, [agent]);
+  }, [state]);
+
+  useEffect(() => {
+    if (error) toast.error(error);
+  }, [error]);
 
   useEffect(() => {
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -144,16 +133,19 @@ export function InCall({limit}: {limit:number}) {
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "nearest" });
-  }, [transcriptions]);
+  }, [lines]);
 
-  const shown = STATE_TEXT[agent ? state : "connecting"] ?? { label: state, tone: "text-muted-foreground" };
+  const shown = STATE_TEXT[state] ?? { label: state, tone: "text-muted-foreground" };
   const elapsed = Math.floor((now - startedAt) / 1000);
-  const turns = transcriptions.map((t) => ({
-    key: t.streamInfo.id,
-    who: t.participantInfo.identity === localParticipant.identity ? ("person" as const) : ("agent" as const),
-    text: t.text,
-    time: clockFrom(new Date(startedAt).toISOString(), new Date(t.streamInfo.timestamp).toISOString()),
+  const turns = lines.map((l) => ({
+    key: l.key,
+    who: l.who,
+    text: l.text,
+    pending: !l.final,
+    time: clockFrom(new Date(startedAt).toISOString(), new Date(l.at).toISOString()),
   }));
+  // The agent's voice drives the bars while it speaks, the caller's microphone otherwise.
+  const level = Math.min(1, (state === "speaking" ? levels.agent : levels.mic) * 6);
 
   return (
     <div className="space-y-4">
@@ -167,39 +159,39 @@ export function InCall({limit}: {limit:number}) {
             {shown.label}
           </span>
           <span className="font-mono text-muted-foreground tabular-nums">
-            {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")} of {Math.floor(limit/60)}:{String(limit%60).padStart(2,"0")}
+            {Math.floor(elapsed / 60)}:{String(elapsed % 60).padStart(2, "0")} of {Math.floor(limit / 60)}:
+            {String(limit % 60).padStart(2, "0")}
           </span>
         </div>
-        <div className="my-3 h-16 text-primary [&_.lk-audio-bar]:w-2.5 [&_.lk-audio-bar]:min-h-2.5 [&_.lk-audio-bar]:rounded-full [&_.lk-audio-bar]:bg-current [&_.lk-audio-bar]:opacity-25 [&_.lk-audio-bar]:transition-all [&_.lk-audio-bar[data-lk-highlighted=true]]:opacity-100">
-          <BarVisualizer
-            state={state}
-            track={audioTrack}
-            barCount={9}
-            className="flex h-full items-center justify-center gap-2"
-          />
+        <div className="my-3 flex h-16 items-center justify-center gap-2 text-primary" aria-hidden="true">
+          {Array.from({ length: BARS }, (_, i) => {
+            const shape = 1 - Math.abs(i - (BARS - 1) / 2) / BARS;
+            return (
+              <span
+                key={i}
+                className="w-2.5 rounded-full bg-current transition-all duration-100"
+                style={{ height: `${10 + level * shape * 54}px`, opacity: 0.25 + level * 0.75 }}
+              />
+            );
+          })}
         </div>
         <div className="flex justify-center gap-3">
-          <Button
-            variant="outline"
-            size="lg"
-            aria-pressed={!isMicrophoneEnabled}
-            onClick={() => localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled)}
-          >
-            {isMicrophoneEnabled ? <Mic /> : <MicOff />}
-            {isMicrophoneEnabled ? "Mute" : "Unmute"}
+          <Button variant="outline" size="lg" aria-pressed={muted} onClick={() => setMuted(!muted)}>
+            {muted ? <MicOff /> : <Mic />}
+            {muted ? "Unmute" : "Mute"}
           </Button>
-          <Button variant="destructive" size="lg" onClick={() => room.disconnect()}>
+          <Button variant="destructive" size="lg" onClick={hangup}>
             <PhoneOff /> Hang up
           </Button>
         </div>
       </div>
 
-      {agentLate && !agent && (
+      {late && state === "connecting" && (
         <Alert>
-          <AlertTitle>The agent has not joined</AlertTitle>
+          <AlertTitle>The agent has not answered</AlertTitle>
           <AlertDescription>
-            Check that the agent runtime is running: in <code>backend/agent</code> run{" "}
-            <code>uv run python -m livekit.agents start main.py</code>, and that its provider keys are set.
+            Check that the voice runtime is running: in <code>backend/agent</code> run{" "}
+            <code>uv run python main.py</code>, and that its provider keys are set.
           </AlertDescription>
         </Alert>
       )}

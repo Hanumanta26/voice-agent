@@ -27,6 +27,7 @@ from app.schemas.tenancy import (
     OrgCreate,
     OrgOut,
     OrgUpdate,
+    RecordingUpdate,
     RetentionUpdate,
 )
 from app.services import onboarding
@@ -80,6 +81,14 @@ async def set_retention(body: RetentionUpdate, ctx: MemberManager, session: Sess
     """How long call content is kept. After this many days transcripts, recordings and full numbers are erased."""
     return OrgOut.model_validate(
         await service.update_org(session, ctx.org, OrgUpdate(retention_days=body.retention_days), ctx.user)
+    )
+
+
+@router.put("/{org_id}/recording", response_model=OrgOut)
+async def set_recording(body: RecordingUpdate, ctx: MemberManager, session: SessionDep) -> OrgOut:
+    """Turn call recording on or off for the whole workspace. Applies to calls that start afterwards."""
+    return OrgOut.model_validate(
+        await service.update_org(session, ctx.org, OrgUpdate(record_calls=body.record_calls), ctx.user)
     )
 
 

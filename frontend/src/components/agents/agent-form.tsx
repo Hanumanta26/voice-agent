@@ -110,6 +110,8 @@ export function AgentForm({
   const [selectedVoice,setSelectedVoice] = useState(initial?.tts?.voice ?? "f786b574-daa5-4673-aa0c-cbe3e8534c02");
   const [engine, setEngine] = useState<AgentConfig["engine"]>(initial?.engine ?? "pipeline");
   const [realtimeVoice, setRealtimeVoice] = useState(initial?.realtime?.voice ?? "marin");
+  const [vmDetect, setVmDetect] = useState(initial?.voicemail?.detect ?? true);
+  const [vmAction, setVmAction] = useState<"hangup" | "leave_message">(initial?.voicemail?.action ?? "hangup");
   const listedVoices = voices?.filter(v=>v.languages.some(l=>l===spokenLanguage));
   const trial = org?.plan === "TRIAL";
   const { data: kbs } = useKnowledgeBases(orgId, !!org && !trial);
@@ -155,12 +157,17 @@ export function AgentForm({
         stt: { provider: "deepgram", model: text("stt_model") || "nova-3" },
         llm: {
           provider: "groq",
-          model: text("llm_model") || "openai/gpt-oss-20b",
+          model: text("llm_model") || "openai/gpt-oss-120b",
           temperature: Number(text("temperature") || 0.6),
         },
         tts: { provider: "cartesia", model: text("tts_model") || "sonic-3", voice: text("voice") },
         engine: mode === "FLOW" ? "pipeline" : engine,
         realtime: { provider: "openai", model: initial?.realtime?.model ?? "gpt-realtime", voice: realtimeVoice },
+        voicemail: {
+          detect: vmDetect,
+          action: vmDetect ? vmAction : "hangup",
+          message: vmDetect && vmAction === "leave_message" ? text("voicemail_message") : (initial?.voicemail?.message ?? ""),
+        },
         analysis_fields: fields,
         kb_ids: kbIds,
         tools,
@@ -300,6 +307,55 @@ export function AgentForm({
               />
             </Field>
           )}
+          <fieldset className="space-y-3 rounded-xl border p-4">
+            <legend className="px-1 text-sm font-medium">Answering machines</legend>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 size-4 accent-primary"
+                checked={vmDetect}
+                onChange={(e) => setVmDetect(e.target.checked)}
+              />
+              <span>
+                Detect voicemail and operator announcements on calls the agent places
+                <span className="block text-xs text-muted-foreground">
+                  For example &quot;the number you are calling is switched off&quot; or &quot;leave a message after the
+                  beep&quot;. Campaigns call these contacts again later.
+                </span>
+              </span>
+            </label>
+            {vmDetect && (
+              <Field label="When a machine answers" htmlFor="voicemail_action">
+                <select
+                  id="voicemail_action"
+                  className={selectClass}
+                  value={vmAction}
+                  onChange={(e) => setVmAction(e.target.value as typeof vmAction)}
+                >
+                  <option value="hangup">Hang up at once</option>
+                  <option value="leave_message">Leave a message after the beep</option>
+                </select>
+              </Field>
+            )}
+            {vmDetect && vmAction === "leave_message" && (
+              <Field
+                label="Message to leave"
+                htmlFor="voicemail_message"
+                help="Spoken word for word, then the agent hangs up. {name}-style placeholders work."
+              >
+                <textarea
+                  id="voicemail_message"
+                  name="voicemail_message"
+                  rows={3}
+                  required
+                  maxLength={500}
+                  className={textareaClass}
+                  placeholder="Hi {name}, this is Priya from Acme about your order. Please call us back on 98450 12345."
+                  defaultValue={initial?.voicemail?.message ?? ""}
+                />
+              </Field>
+            )}
+          </fieldset>
         </Panel>
 
         <Panel tab="voice" current={tab}>
@@ -362,7 +418,7 @@ export function AgentForm({
             </button>
             <div className={advanced ? "grid gap-4 border-t p-4 sm:grid-cols-2" : "hidden"}>
               <Field label="Groq model" htmlFor="llm_model">
-                <Input readOnly={trial} id="llm_model" name="llm_model" defaultValue={initial?.llm?.model ?? "openai/gpt-oss-20b"} />
+                <Input readOnly={trial} id="llm_model" name="llm_model" defaultValue={initial?.llm?.model ?? "openai/gpt-oss-120b"} />
               </Field>
               <Field label="Temperature" htmlFor="temperature" help="Lower is steadier, higher is more varied.">
                 <Input

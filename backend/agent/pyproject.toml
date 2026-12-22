@@ -1,11 +1,15 @@
 [project]
 name = "vap-agent"
 version = "0.1.0"
-description = "Voice Agent Platform - LiveKit Agents voice runtime"
+description = "Voice Agent Platform - voice runtime (phone audio from Asterisk, browser audio over WebSocket)"
 requires-python = ">=3.12,<3.15"
 dependencies = [
-    "livekit-agents[deepgram,groq,cartesia,silero]>=1.8.12,<2",
     "httpx>=0.28",
+    "numpy>=2.1",
+    "onnxruntime>=1.20",
+    "soxr>=0.5",
+    "websockets>=13",
+    "pyjwt>=2.10",
     "pydantic-settings>=2.6",
     "python-dotenv>=1.0",
 ]

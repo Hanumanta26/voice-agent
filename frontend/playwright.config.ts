@@ -4,7 +4,7 @@ const PORT = 3100;
 
 /**
  * End-to-end tests for the main flows. They run against a production build of the web app; every call the browser makes
- * to the API (/api/backend/...) is answered by fixtures in e2e/mock-api.ts, so no backend, database or LiveKit is needed.
+ * to the API (/api/backend/...) is answered by fixtures in e2e/mock-api.ts, so no backend, database or voice runtime is needed.
  */
 export default defineConfig({
   testDir: "./e2e",

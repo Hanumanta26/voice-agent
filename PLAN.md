@@ -1,10 +1,10 @@
 # Voice Agent Platform — Plan & Roadmap
 
-_As of 2026-11-18_
+_As of 2026-11-18; telephony and voice runtime updated 2026-12-14 (no LiveKit: see "Own telephony" at the end)_
 
 We build a multi-tenant platform where any business gets an AI phone agent built to its needs: sales, support,
 reminders, booking or screening. The goal is a working v1 in this new, clean repo: Next.js console, FastAPI backend,
-LiveKit voice runtime, and our own Jio SIP trunk.
+our own voice runtime and phone switch (Asterisk), and our own Jio SIP trunk.
 
 ---
 
@@ -66,12 +66,12 @@ One language per side: TypeScript for the console, Python for everything else.
 | Database | PostgreSQL 16 + pgvector | Real tables per tenant; knowledge base vectors in the same DB |
 | Queue / jobs | Redis + Arq (async workers) | Campaign dialer, retries, post-call jobs, webhook delivery |
 | Events | Kafka (already on server-2) | Call events to other systems; optional per deployment |
-| Voice runtime | LiveKit Server + LiveKit SIP + LiveKit Agents (Python) | Streaming, talk-over handling, proven in screening |
-| Telephony | Our Jio SIP trunk via the existing office gateway | Numbers we own; no per-minute carrier markup |
+| Voice runtime | Our own (Python): AudioSocket for phone audio, WebSocket for browser audio, Silero VAD, streaming STT → LLM → TTS with barge-in | No competitor in the call path; nothing billed per minute but the AI providers |
+| Telephony | Asterisk on the office gateway, driven over ARI by our call controller; our Jio SIP trunk, plus customers' own SIP lines | Numbers we own; customers may bring their carrier |
 | STT | faster-whisper (Hinglish model) on GPU; Deepgram as paid option | Free default, paid low-latency option per agent |
 | TTS | Sarvam (Indic voices); Cartesia / ElevenLabs as paid options | Indian voices first; premium voices per agent |
 | LLM | OpenAI / Groq / Claude via one adapter | Pick per agent on cost and latency |
-| Recording | LiveKit Egress to S3-compatible storage (MinIO) | Already built; off until a bucket is set |
+| Recording | Asterisk MixMonitor on the bridge, uploaded to S3-compatible storage | To build (was LiveKit Egress) |
 | Auth | FastAPI-issued JWT (access + refresh), argon2 password hashes, hashed API keys | No plain-text secrets; org-scoped keys |
 | Deploy | Docker Compose, GHCR images, Caddy, GitHub Actions | Same pipeline as server-2 today |
 | Observability | Structured logs, OpenTelemetry traces, per-call latency metrics | Find slow STT/LLM/TTS steps per call |
@@ -91,29 +91,36 @@ flowchart TD
     api["FastAPI backend<br/>auth · orgs · agents · numbers · calls · campaigns<br/>knowledge base · webhooks · usage"]
     data["Data<br/>Postgres + pgvector, Redis, MinIO"]
     worker["Arq worker<br/>campaign dialer, retries<br/>post-call analysis, webhooks"]
-    livekit["LiveKit Server + SIP + Egress<br/>rooms, SIP participants, recordings"]
-    agent["Agent runtime<br/>LiveKit Agents, prompt or flow<br/>STT · LLM · TTS, tools, RAG"]
-    jio["Jio SIP trunk<br/>office gateway, our DIDs → caller's phone"]
+    controller["Call controller<br/>follows Asterisk's events,<br/>bridges answered calls to the runtime"]
+    asterisk["Asterisk (office gateway)<br/>SIP trunks, bridges, AudioSocket"]
+    agent["Voice runtime (ours)<br/>prompt or flow, STT · LLM · TTS,<br/>barge-in, tools, RAG"]
+    jio["Jio SIP trunk + customers' own SIP lines<br/>→ caller's phone"]
     providers["AI providers<br/>faster-whisper / Deepgram<br/>OpenAI / Groq, Sarvam / Cartesia"]
 
     console --> api
     customer <-->|REST in, webhooks out| api
     api --> data
     api -->|jobs| worker
-    worker -->|dial out via SIP API| livekit
-    livekit <-->|audio| agent
+    api -->|ring, hang up: ARI| asterisk
+    worker -->|campaign calls: ARI| asterisk
+    asterisk -->|events| controller
+    controller -->|call progress| api
+    asterisk <-->|AudioSocket audio| agent
+    console <-->|browser test calls: WebSocket audio| agent
     agent <-->|config, events| api
-    livekit <-->|SIP / RTP| jio
+    asterisk <-->|SIP / RTP| jio
     agent <-->|streaming| providers
 ```
 
 ### One outbound call, end to end
 
-1. The API (single call) or the worker (campaign) asks LiveKit SIP to dial the number from the org's DID.
-2. Jio rings the phone; when it is answered, LiveKit puts the call in a room.
-3. The agent runtime joins, loads the agent version from the API, and runs STT → LLM → TTS as a stream.
+1. The API (single call) or the worker (campaign) checks the org's balance and the line's free channels, then asks
+   Asterisk over ARI to ring the number on the org's line (our Jio line, or the org's own SIP line) with its number.
+2. When the phone answers, the call controller bridges it with an AudioSocket leg to the voice runtime.
+3. The runtime loads the agent version from the API and runs STT → LLM → TTS as a stream.
 4. Steps, tool calls and transfers are sent to the API as call events while the call runs.
-5. On hangup, the worker runs post-call analysis, stores results and the recording, and delivers the webhook.
+5. On hangup, the controller closes the call, the charge is taken from the balance, and the worker runs post-call
+   analysis and delivers the webhook.
 
 ---
 
@@ -191,7 +198,7 @@ Nine modules make up v1. Each is one backend package and one console section.
 | --- | --- |
 | Tenancy and access | Orgs, invites, roles, login, API keys, audit log of admin actions |
 | Agent builder | Create from a template or blank; prompt mode or flow mode; voice, language and model picker; versions with publish and roll back |
-| Test console | Talk to the agent in the browser (LiveKit WebRTC) before going live; live transcript and latency |
+| Test console | Talk to the agent in the browser (WebSocket audio to our runtime) before going live; live transcript and latency |
 | Phone numbers | Admin assigns Jio DIDs to orgs; org links a number to an inbound agent |
 | Calls API | `POST /v1/calls` (prompt or flow), `GET /v1/calls/{id}`, list and cancel; idempotency keys |
 | Campaigns | CSV upload with variables; calling-hours window; concurrency limit; retries on no-answer/busy; pause and resume; DND list |
@@ -221,14 +228,15 @@ voice-agent-platform/
       app/core/          config (the one .env), db, security, crypto, rate limits, metrics
       app/models/        SQLAlchemy tables
       app/schemas/       Pydantic requests and responses
-      app/services/      business logic, LiveKit, embeddings
+      app/services/      business logic, billing, trunks, embeddings
+      app/telephony/     ARI client, call controller, customers' SIP lines
       app/prompts/       LLM prompts and agent templates
       app/utils/         helpers (URL safety)
       app/workers/       background jobs (analysis, webhooks, dialer, retention)
       migrations/        Alembic
       tests/
     worker/              Arq jobs: dialer, retries, post-call analysis, webhooks
-    agent/               LiveKit Agents runtime
+    agent/               our voice runtime (AudioSocket + WebSocket audio)
       runtime/           session setup, agent config loader
       modes/             prompt_mode.py, flow_mode.py (ivr / ai / ivr_ai)
       providers/         stt/, llm/, tts/ adapters
@@ -267,7 +275,7 @@ passes.
 - [ ] Prompt-mode agent; browser test call; outbound and inbound on a DID
   (done: prompt-mode agent, browser test call with Deepgram + Groq + Cartesia, outbound calls via LiveKit Cloud
   trunk `ST_itBgqnkztmzf` → office Asterisk gateway → Jio, phone numbers per org and inbound routing DID → agent;
-  open: first real outbound test, gateway forwarding for inbound, see `backend/docs/runbooks/inbound-calls.md`)
+  open: first real outbound test, gateway forwarding for inbound, see `backend/docs/runbooks/telephony.md`)
 - [ ] Calls table, transcript, recording (done: calls, call events, transcript, latency; open: recording, which
   needs an internet-reachable S3-compatible bucket because LiveKit Cloud Egress cannot reach local MinIO)
 - [x] Fix the LiveKit drop ~14 s into caller silence (fixed on the office gateway: calls are bridged through a
@@ -331,7 +339,7 @@ Regulation is the biggest risk for outbound sales; settle it before campaigns go
 | Trunk capacity | Concurrent channel limit on our Jio trunk is unknown | Ask Jio for the limit; per-org concurrency limits; global cap in the dialer |
 | GPU capacity | Server-2 GPU is shared and filled up before (choppy calls) | Dedicated GPU box for STT, or paid STT for busy hours; load test before Phase 3 |
 | Latency | Callers hang up if replies take over ~1 s | Streaming STT, short LLM replies, streaming TTS; measure each step per call |
-| Known call drop | LiveKit drops SIP calls ~14 s into caller silence (open today) | Fix before Phase 1 exit |
+| Shared Jio channels | The screening service and the platform share 10 channels on one Asterisk | Per-line channel limit (`LINES_BUSY`); move screening onto the same call control, then raise the channel count with Jio |
 | Security and privacy | Recordings and phone numbers are personal data | Encrypted secrets, hashed keys, per-org isolation, retention setting, audit log |
 | Cost per minute | Paid STT/TTS/LLM can exceed what customers pay | Track cost per call from day one; free stack by default |
 
@@ -347,3 +355,28 @@ Regulation is the biggest risk for outbound sales; settle it before campaigns go
 - [ ] Where does it run: server-2, the office GPU box, or a new server?
 - [ ] Can we talk to the VoxAI developer about their Jio and voice tuning?
 - [ ] Pricing model: per minute, per plan, or both?
+
+
+---
+
+## Own telephony (2026-12-14)
+
+LiveKit is gone from the platform. It was a competitor in the call path (it sells agents and phone numbers) and it
+billed per SIP minute on top of Jio. Now:
+
+- **Phone switch:** Asterisk on the office gateway, which already terminates the Jio circuit. The API rings numbers
+  over ARI; the call controller (`python -m app.telephony`) follows its events and bridges answered calls to the
+  voice runtime over AudioSocket. Runbook: `backend/docs/runbooks/telephony.md`; config: `infra/asterisk/`.
+- **Voice runtime:** ours (`backend/agent`): Silero VAD, Deepgram, Groq/OpenAI, Cartesia, OpenAI Realtime, with
+  barge-in and sentence-by-sentence speech. Browser test calls use a WebSocket instead of WebRTC.
+- **Our line is paid:** prepaid balance per org; price per started minute on our Jio line, AI price on every call,
+  monthly rent for our numbers; prices in Admin → Billing. Trials keep their free minutes.
+- **Bring your own SIP:** orgs connect their own provider in the console; calls on it carry no phone charge.
+
+Open:
+- [ ] Jio's rate and plan from the bill (service 2235346101) → set the prices
+- [ ] Switch the gateway over (runbook §2–3), then 10 test calls
+- [ ] Move the screening service onto the same call control; retire LiveKit Cloud
+- [ ] Recording (MixMonitor on the bridge → S3)
+- [ ] Online top-ups and GST invoices
+- [ ] A cloud Asterisk for customers' lines (public IP, no office port forwards)

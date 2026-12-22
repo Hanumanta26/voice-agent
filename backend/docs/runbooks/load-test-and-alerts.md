@@ -40,7 +40,7 @@ internet (Caddy should not proxy it). Scrape it as job `vap-api` and load `infra
 | ApiDown | Prometheus cannot reach the API | `docker compose ps`, API logs |
 | BackgroundJobsStalled | A job in the worker stopped finishing (`job` label) | Worker logs (`docker compose logs worker`): an exception loop, the database is down, or the worker is not running |
 | RedisDown | The API cannot reach Redis | `docker compose ps redis`; the worker cannot run without it |
-| CallsStuckQueued | The voice agent never joined a room | Agent container running? `LIVEKIT_*` and `AGENT_SECRET` match? |
+| CallsStuckQueued | Calls never got past the queue | Browser calls: voice runtime running and `MEDIA_PUBLIC_URL` reachable? Phone calls: Asterisk and the `telephony` controller up (System health)? `AGENT_SECRET` the same on api and agent? |
 | CallsNotFinalized | Calls end but are not analysed | `GROQ_API_KEY`, Groq status |
 | WebhooksFailingForGood | A customer endpoint rejects or is down | Console, Developers, deliveries |
 | WebhookBacklog | Deliveries piling up | Slow customer endpoint, or the worker is behind |
