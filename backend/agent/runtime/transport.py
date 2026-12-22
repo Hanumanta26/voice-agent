@@ -35,6 +35,10 @@ KIND_HANGUP, KIND_UUID, KIND_AUDIO, KIND_ERROR = 0x00, 0x01, 0x10, 0xFF
 # buffers it, so a timer that fires a few milliseconds late never leaves a gap in the agent's voice.
 LEAD_S = 0.06
 
+# Phone carriers (Jio) send no audio at all while a person is silent. After this long without a frame we hand out
+# silence instead, in real time: end-of-turn detection and speech-to-text need to hear the pause.
+GAP_S = 0.06
+
 
 class Transport:
     """Audio in and out of one call, with real-time paced playout."""
@@ -194,9 +198,23 @@ class PhoneTransport(Transport):
         self._reader, self._writer = reader, writer
 
     async def frames(self) -> AsyncIterator[bytes]:
+        silence = b"\x00" * self._frame
+        heard_until = time.monotonic()
+        # One read at a time, never cancelled by a gap: a message may arrive in pieces.
+        reading: asyncio.Task[tuple[int, bytes]] | None = None
         try:
             while not self.closed:
-                kind, payload = await read_message(self._reader)
+                if reading is None:
+                    reading = asyncio.create_task(read_message(self._reader))
+                wait_s = max(0.0, heard_until + GAP_S - time.monotonic())
+                done, _ = await asyncio.wait({reading}, timeout=wait_s)
+                if not done:
+                    heard_until += FRAME_MS / 1000
+                    yield silence
+                    continue
+                kind, payload = reading.result()
+                reading = None
+                heard_until = time.monotonic()
                 if kind == KIND_AUDIO:
                     if self.recorder is not None:
                         self.recorder.caller(payload)
@@ -214,6 +232,9 @@ class PhoneTransport(Transport):
         except (ConnectionError, OSError) as exc:
             logger.warning("reading phone audio failed: %r", exc)
             self.close_reason = self.close_reason or "media_lost"
+        finally:
+            if reading is not None:
+                reading.cancel()
         await self.close()
 
     async def _send_audio(self, frame: bytes) -> None:
