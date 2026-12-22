@@ -19,7 +19,7 @@ from providers.resilient import FallbackLLM, ResilientTts
 from runtime.latency import LatencyTracker
 from tests.test_conversation import FakeLLM, FakeStt, FakeTransport, FakeTts, cfg, settle, transcripts, user_says
 from voice.conversation import Conversation
-from voice.phrases import ENGLISH, HINDI, pick
+from voice.phrases import ENGLISH, HINDI, SPEAK, caller_language, pick
 from voice.vad import Vad, load_session
 
 
@@ -208,6 +208,34 @@ async def test_words_that_were_never_confirmed_are_answered(monkeypatch: pytest.
 def test_hinglish_agents_use_the_language_they_last_spoke() -> None:
     assert pick("multi", "जी, बताइए।") is HINDI and pick("multi", "Sure.") is ENGLISH
     assert pick("hi", "") is HINDI and pick("en-IN", "नमस्ते") is ENGLISH
+
+
+@pytest.mark.parametrize(
+    ("said", "before", "now"),
+    [
+        ("भाई, हिंदी में बात करो.", None, "hi"),
+        ("Can you explain this in Hindi?", "en", "hi"),
+        ("मुझे दो साल का experience है.", "hi", "hi"),
+        ("Yes.", "hi", "hi"),  # one word does not switch back
+        ("I have two years of experience.", "hi", "en"),
+        ("English में बोलिए", "hi", "en"),
+        ("I am comfortable with both English and Hindi for calls and emails.", "en", "en"),
+        ("Ok.", None, None),
+    ],
+)
+def test_the_callers_language_is_followed(said: str, before: str | None, now: str | None) -> None:
+    assert caller_language(said, before) == now
+
+
+async def test_the_llm_is_reminded_of_the_language_each_turn() -> None:
+    llm = FakeLLM()
+    conv, _, _, task = await _start(llm)
+    conv.language = "multi"
+    for said in ("हिंदी में बात करो", "Yes."):
+        await user_says(conv, said)
+        await settle(conv)
+    assert [r[-1]["content"] for r in llm.requests] == [SPEAK["hi"]] * 2
+    await _stop(conv, task)
 
 
 # --- speech-to-text -------------------------------------------------------------------------------------------------

@@ -34,6 +34,26 @@ HINDI = Phrases(
 )
 
 
+# For Hinglish agents, added to each request to the LLM: told only once in the prompt, it drifts back to English.
+SPEAK = {
+    "hi": "The caller is speaking Hindi. Reply in Hindi, in Devanagari script; common English words may stay.",
+    "en": "The caller is speaking English. Reply in English.",
+}
+ASKS_FOR = re.compile(r"\b(hindi|english)\b|(हिंदी|हिन्दी)|(अंग्रेज़ी|अंग्रेजी|इंग्लिश)", re.IGNORECASE)
+
+
+def caller_language(text: str, before: str | None) -> str | None:
+    """ "hi" or "en" from what the caller just said. A word or two ("yes", "ok") says nothing: keep what it was. So
+    does naming a language in passing: only a short sentence naming exactly one counts as asking for it."""
+    named = {"hi" if m[2] or (m[1] or "").lower() == "hindi" else "en" for m in ASKS_FOR.finditer(text)}
+    words = text.split()
+    if len(named) == 1 and len(words) <= 8:
+        return named.pop()
+    if DEVANAGARI.search(text):
+        return "hi"
+    return "en" if len(words) >= 3 else before
+
+
 def pick(language: str, last_said: str) -> Phrases:
     """Hinglish agents switch between languages during a call: go by what they said last."""
     if language == "hi" or (language == "multi" and DEVANAGARI.search(last_said)):

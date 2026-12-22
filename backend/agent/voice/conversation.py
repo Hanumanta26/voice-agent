@@ -178,6 +178,7 @@ class Conversation:
         self.language = language
         self.watch_silence = watch_silence
         self._last_said = ""
+        self.caller_language: str | None = None  # Hinglish agents answer in the caller's language
         self._failed_replies = 0
         self._last_words = 0.0  # when speech-to-text last heard a word
         self._quiet_until = 0.0  # no "are you there?" before this (a transfer is ringing)
@@ -481,6 +482,8 @@ class Conversation:
         self.latency.add_eou(now - ended_at)
         self.interrupt()  # a reply still being prepared for the previous turn is out of date
         self.chat.append({"role": "user", "content": text})
+        if self.language == "multi":
+            self.caller_language = phrases.caller_language(text, self.caller_language)
         self.report("transcript", {"role": "user", "text": text})
         self.transport.send_event(
             {"type": "transcript", "role": "user", "id": f"u{self._turn_seq}", "text": text, "final": True}
@@ -684,6 +687,8 @@ class Conversation:
         by_name = {t.name: t for t in tools}
         for _ in range(MAX_TOOL_ROUNDS):
             messages: list[dict[str, Any]] = [{"role": "system", "content": self.instructions}, *self.chat]
+            if self.caller_language is not None:
+                messages.append({"role": "system", "content": phrases.SPEAK[self.caller_language]})
             if speech.instructions:
                 messages.append({"role": "system", "content": speech.instructions})
             calls, text = await self._stream_reply(messages, [t.schema() for t in tools], speech, first_audio)
