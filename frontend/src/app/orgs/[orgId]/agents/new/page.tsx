@@ -56,7 +56,7 @@ export default function NewAgentPage() {
       ),
     onSuccess: (agent) => {
       qc.invalidateQueries({ queryKey: qk.agents.list(orgId) });
-      toast.success("Agent created. Try a test call on the right.");
+      toast.success("Agent created. Start a test call to hear it.");
       router.push(`/orgs/${orgId}/agents/${agent.id}`);
     },
     onError: (e) => toast.error(e.message),
@@ -83,12 +83,12 @@ export default function NewAgentPage() {
       </Link>
       <PageHeader
         title="New agent"
-        description="Pick a starting point. Templates fill in a prompt, a first message and after-call fields; change anything before you create it."
+        description="Start with AI or a template, then customize the script, voice and call settings."
       />
-      <div className="max-w-4xl space-y-8">
+      <div className="max-w-5xl space-y-6">
         <Link
           href={`/orgs/${orgId}/agents/design`}
-          className="flex items-center gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-5 transition-colors outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
+          className="flex items-center gap-4 rounded-2xl border border-primary/20 bg-linear-to-r from-accent to-card p-5 transition-colors outline-none hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring"
         >
           <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground">
             <Sparkles className="size-5" aria-hidden="true" />
@@ -100,7 +100,7 @@ export default function NewAgentPage() {
             </span>
           </span>
         </Link>
-        <p className="text-sm font-medium text-muted-foreground">Or start from a template</p>
+        <p className="text-sm font-medium text-muted-foreground">Choose a template or start from scratch</p>
         <section aria-label="Start from">
           <div role="radiogroup" aria-label="Start from" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {isLoading

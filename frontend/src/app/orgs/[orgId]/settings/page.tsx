@@ -6,7 +6,7 @@ import { useTheme } from "next-themes";
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { PageHeader } from "@/components/shell/app-shell";
+import { LoadError, PageHeader } from "@/components/shell/app-shell";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useConfirm } from "@/components/ui/confirm";
@@ -38,7 +38,7 @@ export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const mounted = useMounted();
 
-  const { data: org } = useOrg(orgId);
+  const { data: org, isError, refetch } = useOrg(orgId);
   const setRetention = useMutation({
     mutationFn: async (retention_days: number) =>
       unwrap(await api.PUT("/v1/orgs/{org_id}/retention", { params: { path: { org_id: orgId } }, body: { retention_days } })),
@@ -53,13 +53,16 @@ export default function SettingsPage() {
     mutationFn: async (record_calls: boolean) =>
       unwrap(await api.PUT("/v1/orgs/{org_id}/recording", { params: { path: { org_id: orgId } }, body: { record_calls } })),
     onSuccess: (o) => {
-      qc.invalidateQueries({ queryKey: qk.org.detail(orgId) });
+      qc.setQueryData(qk.org.detail(orgId), o);
       toast.success(o.record_calls ? "Calls will be recorded" : "Recording turned off");
     },
     onError: (e) => toast.error(e.message),
   });
 
   const { data: logs, isLoading: logsLoading } = useOrgAudit(orgId, { enabled: canAdmin });
+
+  if (!org && isError) return <LoadError title="Workspace settings couldn’t load." retry={() => void refetch()} />;
+  if (!org) return <Skeleton className="h-72 rounded-xl" />;
 
   return (
     <>
@@ -145,14 +148,14 @@ export default function SettingsPage() {
                 label="Call recording"
                 value={org?.record_calls ? "on" : "off"}
                 onChange={(v) => {
-                  if ((v === "on") !== Boolean(org?.record_calls)) setRecording.mutate(v === "on");
+                  if (!setRecording.isPending && (v === "on") !== Boolean(org?.record_calls)) setRecording.mutate(v === "on");
                 }}
                 options={[
                   { value: "off", label: "Off" },
                   { value: "on", label: "On" },
                 ]}
               />
-              <span className="text-xs text-muted-foreground">Applies to calls that start after you change it.</span>
+              <span className="text-xs text-muted-foreground">{setRecording.isPending ? "Saving…" : "Applies to new calls only."}</span>
             </div>
           ) : (
             <p className="text-sm">{org?.record_calls ? "Calls are recorded" : "Calls are not recorded"}</p>

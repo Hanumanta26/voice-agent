@@ -59,7 +59,7 @@ export function ChangeWithAi({ orgId, agentId, nextVersion }: { orgId: string; a
         <CardDescription>Say what to change, like “ask the budget first” or “speak more politely”.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <form onSubmit={propose} className="flex flex-col gap-2 sm:flex-row">
+        <form onSubmit={propose} className="flex flex-col gap-2">
           <Input
             aria-label="What to change"
             value={instruction}

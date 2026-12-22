@@ -7,7 +7,7 @@ import { googleMessage } from "@/lib/google-messages";
 type Props = { searchParams: Promise<{ reason?: string }> };
 async function Content({ searchParams }: Props) {
   const [options, google, query] = await Promise.all([publicOptions(), googleClient(), searchParams]);
-  return <Login signup={options.signup && !!google} google={!!google} message={googleMessage(query.reason)} />;
+  return <Login minutes={options.trial_minutes} signup={options.signup && !!google} google={!!google} message={googleMessage(query.reason)} />;
 }
 export default function Page(props: Props) {
   return (

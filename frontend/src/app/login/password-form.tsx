@@ -10,16 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { errorMessage } from "@/lib/api/client";
 
-// Bar heights for the decorative waveform (percent of the strip).
-const WAVE = [18, 32, 54, 40, 72, 58, 88, 64, 46, 80, 96, 70, 52, 84, 60, 38, 66, 90, 74, 48, 30, 56, 42, 24, 36, 20];
+import { Brand } from "@/components/shell/brand";
+import { VoiceOrb } from "@/components/voice-orb";
 
-const POINTS = [
-  ["Talks in Hindi, English and Hinglish", "Natural voices, replies in under a second."],
-  ["Calls whole lists for you", "Calling hours, retries and the do-not-call list handled."],
-  ["Every call written up", "Transcript, summary and the answers you asked for."],
-];
-
-export default function LoginPage({ signup, google, message }: { signup: boolean; google: boolean; message: string }) {
+export default function LoginPage({ signup, google, message, minutes }: { minutes: number; signup: boolean; google: boolean; message: string }) {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -33,7 +27,12 @@ export default function LoginPage({ signup, google, message }: { signup: boolean
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ email: form.get("email"), password: form.get("password") }),
-    });
+    }).catch(() => null);
+    if (!res) {
+      setError("Couldn’t reach the sign-in service. Check your connection and try again.");
+      setPending(false);
+      return;
+    }
     if (res.ok) {
       // Full reload on purpose: starts the app clean with the new session.
       // eslint-disable-next-line @next/next/no-location-assign-relative-destination
@@ -45,21 +44,22 @@ export default function LoginPage({ signup, google, message }: { signup: boolean
   }
 
   return (
-    <main className="grid min-h-screen lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
+    <main className="grid min-h-dvh bg-card lg:grid-cols-2 lg:p-4">
       <div className="flex flex-col px-6 py-8 sm:px-12">
-        <Logo />
+        <Link className="inline-flex self-start" href="/"><Brand /></Link>
         <div className="flex flex-1 items-center">
           <div className="mx-auto w-full max-w-sm py-12">
-            <h1 className="font-heading text-3xl font-extrabold tracking-tight">Sign in</h1>
+            <h1 className="font-heading text-4xl font-semibold tracking-tight">Sign in</h1>
             <p className="mt-2 text-sm text-muted-foreground">{signup ? "Start a free trial with Google, or sign in to your workspace." : "Sign in to your workspace."}</p>
             {google && (
-              <a href="/api/auth/google/start" className="mt-5 block rounded-lg border p-3 text-center font-semibold">Continue with Google</a>
+              <a href="/api/auth/google/start" className="mt-6 block rounded-xl border border-input p-3 text-center text-sm font-semibold hover:bg-muted">Continue with Google</a>
             )}
+            {google && <div className="mt-6 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">or use email</div>}
             {message && <p role="alert" className="mt-3">{message}</p>}
-            <form onSubmit={onSubmit} className="mt-8 space-y-5">
+            <form onSubmit={onSubmit} className="mt-6 space-y-5">
               <div className="space-y-1.5">
                 <Label htmlFor="email">Email</Label>
-                <Input id="email" name="email" type="email" autoComplete="email" required autoFocus className="h-11" />
+                <Input id="email" name="email" placeholder="you@company.com" type="email" autoComplete="email" required autoFocus className="h-11" />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="password">Password</Label>
@@ -67,6 +67,7 @@ export default function LoginPage({ signup, google, message }: { signup: boolean
                   <Input
                     id="password"
                     name="password"
+                    placeholder="Enter your password"
                     type={showPassword ? "text" : "password"}
                     autoComplete="current-password"
                     required
@@ -95,56 +96,15 @@ export default function LoginPage({ signup, google, message }: { signup: boolean
             </form>
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">{signup ? "Sign up with Google for a 15-minute trial." : "Ask your organization owner for access."} <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></p>
+        <p className="text-xs text-muted-foreground">{signup ? `Sign up with Google for a ${minutes}-minute trial.` : "Ask your organization owner for access."} <Link href="/privacy">Privacy</Link> · <Link href="/terms">Terms</Link></p>
       </div>
 
-      <aside className="relative hidden overflow-hidden bg-[#111418] text-white lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -top-40 -right-40 size-[520px] rounded-full bg-primary/30 blur-3xl"
-        />
-        <div className="relative">
-          <p className="text-sm font-medium text-white/60">AI phone agents</p>
-          <h2 className="mt-3 max-w-md font-heading text-4xl leading-tight font-extrabold tracking-tight">
-            Agents that pick up, talk and follow up.
-          </h2>
-        </div>
-
-        <div aria-hidden="true" className="relative flex h-40 items-center gap-1.5">
-          {WAVE.map((h, i) => (
-            <span
-              key={i}
-              className="w-2 flex-1 rounded-full bg-gradient-to-t from-primary to-[#ff8a65] motion-safe:animate-pulse"
-              style={{ height: `${h}%`, animationDelay: `${(i % 7) * 140}ms`, animationDuration: "1.8s" }}
-            />
-          ))}
-        </div>
-
-        <ul className="relative grid gap-5">
-          {POINTS.map(([title, text]) => (
-            <li key={title} className="flex gap-3">
-              <span className="mt-1.5 size-2 shrink-0 rounded-full bg-primary" />
-              <span>
-                <span className="block font-semibold">{title}</span>
-                <span className="block text-sm text-white/60">{text}</span>
-              </span>
-            </li>
-          ))}
-        </ul>
+      <aside className="soft-grid relative hidden flex-col items-center justify-center overflow-hidden rounded-3xl bg-background p-10 text-center lg:flex">
+        <div className="voice-stage w-full max-w-[min(54vh,520px)] rounded-full"><VoiceOrb /></div>
+        <h2 className="max-w-md text-4xl font-semibold tracking-tight">From first greeting to follow-up.</h2>
+        <p className="mt-4 max-w-sm text-base leading-relaxed text-muted-foreground">Try a booking or support call, then see what the agent captured.</p>
+        <Link href="/demo" className="mt-6 rounded-full border border-input bg-card px-5 py-3 text-sm font-semibold hover:bg-accent">Explore the demo →</Link>
       </aside>
     </main>
-  );
-}
-
-function Logo() {
-  return (
-    <div className="flex items-center gap-2.5 font-heading text-[15px] font-extrabold tracking-tight">
-      <span className="grid size-8 place-items-center rounded-lg bg-primary text-primary-foreground">
-        <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
-          <path d="M5 12v0M8.5 9v6M12 6v12M15.5 9v6M19 11v2" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-        </svg>
-      </span>
-      Voice Agents
-    </div>
   );
 }

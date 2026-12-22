@@ -1,16 +1,17 @@
 "use client";
 
-import { ArrowRight, AudioLines, Bot, PhoneCall, Plus, Radio } from "lucide-react";
+import { ArrowRight, AudioLines, Bot, PhoneCall, Plus, Radio, CalendarDays } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
 import { CallStatusBadge, formatDuration, LIVE_STATUSES } from "@/components/calls/call-status";
-import { DayColumns, HBar, StatTile } from "@/components/charts/stats";
+import { CallTrend } from "@/components/charts/call-trend";
+import { HBar } from "@/components/charts/stats";
 import { LoadError, PageHeader } from "@/components/shell/app-shell";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { humanize, percent } from "@/lib/format";
+import { humanize } from "@/lib/format";
 import { canBuildAgents, useMyRole, useOrgId } from "@/lib/hooks";
 import { TimeAgo } from "@/components/ui/time-ago";
 import { cn } from "@/lib/utils";
@@ -32,11 +33,12 @@ export default function OrgDashboard() {
   const [days, setDays] = useState<number>(30);
 
   const { data: org } = useOrg(orgId);
-  const analytics = useCallAnalytics(orgId, days);
+  const [scope, setScope] = useState("");
+  const analytics = useCallAnalytics(orgId, days, scope || undefined);
   const stats = analytics.data;
   // Twice the period, so the previous period is the difference.
-  const { data: wide } = useCallAnalytics(orgId, days * 2);
-  const recentCalls = useRecentCalls(orgId);
+  const { data: wide } = useCallAnalytics(orgId, days * 2, scope || undefined);
+  const recentCalls = useRecentCalls(orgId, scope || undefined);
   const calls = recentCalls.data;
   const { data: agents } = useAgents(orgId);
   const agentName = (id: string | null) => agents?.find((a) => a.id === id)?.name ?? "Deleted agent";
@@ -45,10 +47,13 @@ export default function OrgDashboard() {
   const recent = calls?.filter((c) => !LIVE_STATUSES.has(c.status)).slice(0, 6) ?? [];
   const t = stats?.totals;
   const prev = t && wide ? { calls: wide.totals.calls - t.calls, connected: wide.totals.connected - t.connected } : null;
-  const nothingYet = t?.calls === 0 && calls?.length === 0;
+  const history = `/orgs/${orgId}/calls`;
+  const filter = scope ? "&agent=" + encodeURIComponent(scope) : "";
+  const delta = t && prev ? change(t.calls, prev.calls) : null;
+  const nothingYet = !scope && t?.calls === 0 && calls?.length === 0;
   const hasAgent = agents?.some((agent) => agent.current_version);
   const next = hasAgent
-    ? { label: "Open playground", href: "playground", icon: AudioLines }
+    ? { label: "Open playground", href: scope && agents?.some(a => a.id === scope && a.current_version) ? "playground?agent=" + scope : "playground", icon: AudioLines }
     : agents?.length
       ? { label: "Open agents", href: "agents", icon: Bot }
       : { label: "Create an agent", href: "agents/new", icon: Plus };
@@ -58,7 +63,7 @@ export default function OrgDashboard() {
     <>
       <PageHeader
         title={org?.name ?? "Dashboard"}
-        description="Track call performance and see what’s running in your workspace."
+        description={nothingYet ? undefined : "Call performance"}
         action={!nothingYet && canStart && (
           <Link className={cn(buttonVariants({ size: "lg" }), "max-md:min-h-11")} href={`/orgs/${orgId}/${next.href}`}>
             <next.icon /> {next.label}
@@ -68,7 +73,7 @@ export default function OrgDashboard() {
 
       <TrialBalance orgId={orgId} />
       {nothingYet ? (
-        <section className="grid items-center gap-7 rounded-2xl border bg-card p-5 sm:p-8 lg:grid-cols-[1.2fr_1fr]">
+        <section className="surface grid items-center gap-7 bg-linear-to-br from-card to-accent/45 p-5 sm:p-8 lg:grid-cols-[1.2fr_1fr]">
           <div>
             <span className="mb-5 grid size-12 place-items-center rounded-2xl bg-primary/10 text-primary">
               <AudioLines className="size-6" aria-hidden="true" />
@@ -93,176 +98,82 @@ export default function OrgDashboard() {
               </Link>
             )}
           </div>
-          <ul className="divide-y rounded-xl border bg-muted/50 px-4">
+          <ul className="divide-y rounded-xl border bg-card px-4">
             <li className="flex items-center gap-3 py-3.5 text-sm"><Bot className="size-4 shrink-0 text-primary" /> Build an agent</li>
             <li className="flex items-center gap-3 py-3.5 text-sm"><AudioLines className="size-4 shrink-0 text-primary" /> Test the conversation in your browser</li>
             <li className="flex items-center gap-3 py-3.5 text-sm"><PhoneCall className="size-4 shrink-0 text-primary" /> Review the transcript in Calls</li>
           </ul>
         </section>
-      ) : !stats && analytics.isError ? (
-        <LoadError title="Call performance couldn’t load." retry={() => void analytics.refetch()} />
       ) : (
-        <div className="space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-heading text-lg font-semibold">Call performance</h2>
-            <div role="group" aria-label="Reporting period" className="flex rounded-lg border bg-card p-0.5">
-              {PERIODS.map((period) => (
-                <button key={period} type="button" aria-pressed={days === period} onClick={() => setDays(period)}
-                  className={cn("min-h-9 rounded-md px-3 text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring", days === period && "bg-primary/10 font-semibold text-primary")}
-                >
-                  {period} days
-                </button>
-              ))}
-            </div>
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="flex h-10 items-center gap-2 rounded-lg border bg-card px-3">
+              <Bot size={16} className="shrink-0 text-muted-foreground" />
+              <select aria-label="Dashboard agent" className="max-w-44 bg-card text-sm" value={scope} onChange={e => setScope(e.target.value)}>
+                <option value="">All agents</option>
+                {agents?.map(a => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </label>
+            <label className="flex h-10 items-center gap-2 rounded-lg border bg-card px-3">
+              <CalendarDays size={16} className="text-muted-foreground" />
+              <select aria-label="Reporting period" className="bg-card text-sm" value={days} onChange={e => setDays(Number(e.target.value))}>
+                {PERIODS.map(p => <option key={p} value={p}>Last {p} days</option>)}
+              </select>
+            </label>
+            <Link href={history + "?status=live" + filter} className="inline-flex min-h-10 items-center gap-2 text-sm font-medium hover:text-primary sm:ml-auto">
+              <Radio size={16} className={live.length ? "text-live" : "text-muted-foreground"} />
+              {calls ? live.length : "—"} live now <ArrowRight size={14} />
+            </Link>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {t ? (
-              <>
-                <StatTile
-                  label="Phone calls"
-                  value={t.calls}
-                  change={prev && change(t.calls, prev.calls)}
-                  hint={`vs previous ${days} days`}
-                />
-                <StatTile
-                  label="Connect rate"
-                  value={percent(t.connect_rate)}
-                  hint={`${t.connected} of ${t.calls} picked up`}
-                />
-                <StatTile
-                  label="Average call"
-                  value={formatDuration(t.avg_duration_s)}
-                  hint={`${Math.round(t.total_minutes)} min talked in total`}
-                />
-                <StatTile
-                  label="Live now"
-                  tone={live.length ? "live" : undefined}
-                  value={live.length}
-                  icon={live.length ? <Radio className="size-4 text-live motion-safe:animate-pulse" /> : undefined}
-                  hint={org ? `of ${org.concurrency_limit} phone lines` : undefined}
-                />
-              </>
-            ) : (
-              Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-[118px] rounded-xl" />)
-            )}
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-            <Card>
-              <CardHeader>
-                <CardTitle className="font-heading text-base">Calls per day</CardTitle>
-              </CardHeader>
-              <CardContent>{stats ? <DayColumns data={stats.by_day} days={days} /> : <Skeleton className="h-52" />}</CardContent>
-            </Card>
-            <Card>
-              <CardHeader>
-                <CardTitle className="font-heading text-base">Outcomes</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {stats && stats.outcomes.length === 0 && (
-                  <p className="text-sm text-muted-foreground">Outcomes appear after the first answered calls are analysed.</p>
-                )}
-                {stats?.outcomes.slice(0, 7).map((o) => (
+          {!stats && analytics.isError ? <LoadError title="Call performance couldn’t load." retry={() => void analytics.refetch()} /> :
+            !stats || !t ? <Skeleton className="h-96" /> :
+            <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,2.2fr)_minmax(280px,1fr)]">
+              <CallTrend key={scope + days} data={stats.by_day} totals={t} since={stats.since} days={days + 1}
+                history={history + "?type=phone" + filter}
+                comparison={delta === null ? undefined : `${delta >= 0 ? "+" : ""}${Math.round(delta * 100)}% vs prior ${days}d`} />
+              <div className="surface flex h-full flex-col gap-4 p-5">
+                <h2 className="text-lg font-semibold">Call outcomes</h2>
+                {stats.outcomes.length === 0 && <p className="text-sm text-muted-foreground">No analyzed outcomes in this period.</p>}
+                {stats.outcomes.slice(0,5).map(o => (
                   <HBar key={o.outcome} label={humanize(o.outcome)} value={o.count} max={stats.outcomes[0].count} />
                 ))}
-                {stats && stats.failures.length > 0 && (
-                  <div className="border-t pt-3">
-                    <p className="mb-2 text-xs font-medium text-muted-foreground">Did not connect</p>
-                    <div className="space-y-2">
-                      {stats.failures.slice(0, 4).map((f) => (
-                        <HBar key={f.reason} label={humanize(f.reason)} value={f.count} max={stats.failures[0].count} />
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="font-heading text-base">Live calls</CardTitle>
-                {live.length > 0 && <span className="text-xs text-muted-foreground">Updates every 10 s</span>}
-              </CardHeader>
-              <CardContent>
-                {!calls && recentCalls.isError ? <LoadError title="Live calls couldn’t load." retry={() => void recentCalls.refetch()} /> : !calls ? <Skeleton className="h-9" /> :
-                live.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">No calls running right now.</p>
-                ) : (
-                  <ul className="divide-y">
-                    {live.map((c) => (
-                      <li key={c.id}>
-                        <Link
-                          href={`/orgs/${orgId}/calls/${c.id}`}
-                          className="flex items-center gap-3 py-2.5 text-sm hover:text-primary"
-                        >
-                          <Waveform />
-                          <span className="min-w-0 flex-1 truncate font-medium">{agentName(c.agent_id)}</span>
-                          <CallStatusBadge status={c.status} />
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-            <Card>
-              <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="font-heading text-base">Recent calls</CardTitle>
-                <Link href={`/orgs/${orgId}/calls`} className="inline-flex items-center gap-1 text-sm text-primary hover:underline">
-                  All calls <ArrowRight className="size-3.5" />
-                </Link>
-              </CardHeader>
-              <CardContent>
-                {!calls && recentCalls.isError ? <LoadError title="Recent calls couldn’t load." retry={() => void recentCalls.refetch()} /> : !calls ? <Skeleton className="h-9" /> :
-                recent.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Finished calls show up here.</p>
-                ) : (
-                  <ul className="divide-y">
-                    {recent.map((c) => (
-                      <li key={c.id}>
-                        <Link
-                          href={`/orgs/${orgId}/calls/${c.id}`}
-                          className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-0.5 py-2.5 text-sm sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_auto_auto] hover:[&_.name]:text-primary"
-                        >
-                          <span className="name truncate font-medium">{agentName(c.agent_id)}</span>
-                          <span className="hidden truncate text-muted-foreground sm:block">
-                            {DIRECTION[c.direction] ?? c.direction}
-                            {c.to_number && ` · ${c.to_number}`}
-                          </span>
-                          <span className="hidden text-right text-muted-foreground tabular-nums sm:block">
-                            {formatDuration(c.duration_s)}
-                          </span>
-                          <span className="row-span-2 sm:row-span-1">
-                            <CallStatusBadge status={c.status} />
-                          </span>
-                          <span className="text-xs text-muted-foreground sm:hidden"><TimeAgo date={c.created_at} /></span>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+                {!!stats.failures.length && <details className="text-sm">
+                  <summary className="font-medium text-destructive">{t.failed} failed to connect</summary>
+                  <div className="mt-3 grid gap-2">{stats.failures.map(f => <HBar key={f.reason} label={humanize(f.reason)} value={f.count} max={stats.failures[0].count} />)}</div>
+                </details>}
+                <dl className="mt-auto grid grid-cols-2 gap-3 border-t pt-4 text-xs text-muted-foreground">
+                  <div><dt>Average call</dt><dd className="mt-1 text-lg font-semibold text-foreground">{t.connected ? formatDuration(t.avg_duration_s) : "—"}</dd></div>
+                  <div><dt>Talk time</dt><dd className="mt-1 text-lg font-semibold text-foreground">{Math.round(t.total_minutes)} min</dd></div>
+                </dl>
+              </div>
+            </div>
+          }
+          <Card className="gap-3 pb-0">
+            <CardHeader className="flex items-center justify-between">
+              <CardTitle>Recent activity</CardTitle>
+              <Link href={history + (scope ? "?agent=" + scope : "")} className="inline-flex items-center gap-2 text-sm font-medium text-primary hover:underline">All calls <ArrowRight size={15} /></Link>
+            </CardHeader>
+            <CardContent className="px-0">
+              {!calls && recentCalls.isError ? <LoadError title="Recent calls couldn’t load." retry={() => void recentCalls.refetch()} /> :
+                !calls ? <Skeleton className="h-20" /> : calls.length === 0 ?
+                <p className="px-5 pb-5 text-sm text-muted-foreground">No calls for this agent yet.</p> :
+                <ul className="divide-y border-t">
+                  {[...live,...recent].map(c => (
+                    <li key={c.id}>
+                      <Link href={history + "/" + c.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 text-sm hover:bg-muted/60 sm:grid-cols-[minmax(0,1fr)_1fr_6rem_7rem_7rem]">
+                        <span className="flex min-w-0 items-center gap-2 font-medium"><PhoneCall className={cn("size-4 shrink-0 text-muted-foreground", LIVE_STATUSES.has(c.status) && "text-live")} /><span className="truncate">{agentName(c.agent_id)}</span></span>
+                        <span className="hidden truncate text-muted-foreground sm:block">{DIRECTION[c.direction]} {c.direction === "INBOUND" ? c.from_number : c.to_number}</span>
+                        <span className="hidden tabular-nums sm:block">{formatDuration(c.duration_s)}</span>
+                        <span className="row-start-2 text-xs text-muted-foreground sm:row-start-auto"><TimeAgo date={c.created_at} /></span>
+                        <span className="text-right"><CallStatusBadge status={c.status} /></span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>}
+            </CardContent>
+          </Card>
         </div>
       )}
     </>
-  );
-}
-
-function Waveform() {
-  const heights = [40, 75, 55, 95, 60, 80, 45];
-  return (
-    <span className="flex h-4 w-8 items-center gap-[2px]" aria-hidden="true">
-      {heights.map((h, i) => (
-        <span
-          key={i}
-          className="w-[2px] rounded-full bg-success motion-safe:animate-pulse"
-          style={{ height: `${h}%`, animationDelay: `${i * 120}ms` }}
-        />
-      ))}
-    </span>
   );
 }

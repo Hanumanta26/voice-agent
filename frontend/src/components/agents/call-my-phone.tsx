@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, errorMessage } from "@/lib/api/client";
 import { useMe } from "@/lib/hooks";
+import { useOrg } from "@/lib/queries/org";
 import { useCall } from "@/lib/queries/calls";
 import { qk } from "@/lib/queries/keys";
 
@@ -31,6 +32,7 @@ function pretty(phone: string) {
  */
 export function CallMyPhone({ orgId, agentId }: { orgId: string; agentId: string }) {
   const { data: me } = useMe();
+  const { data: org } = useOrg(orgId);
   const qc = useQueryClient();
   const [pendingPhone, setPendingPhone] = useState<string | null>(null);
   const [changing, setChanging] = useState(false);
@@ -88,7 +90,8 @@ export function CallMyPhone({ orgId, agentId }: { orgId: string; agentId: string
         <CardTitle className="flex items-center gap-2 font-semibold">
           <Smartphone className="size-4 text-primary" aria-hidden="true" /> Call my phone
         </CardTitle>
-        <CardDescription>Hear your agent on a real phone call, the way your customers will.</CardDescription>
+        <CardDescription>Test the saved agent on your verified number. Browser overrides only apply to browser calls.
+          {org?.record_calls && <strong className="mt-2 block text-warning">Call recording is enabled.</strong>}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         {step === "number" && (

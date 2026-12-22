@@ -29,12 +29,12 @@ export const qk = {
 
   calls: {
     all: (orgId: string) => ["calls", orgId] as const,
-    list: (orgId: string) => ["calls", orgId, "list"] as const,
-    recent: (orgId: string) => ["calls", orgId, "recent"] as const,
+    list: (orgId: string, agent?: string) => ["calls", orgId, "list", agent] as const,
+    recent: (orgId: string, agent?: string) => ["calls", orgId, "recent", agent] as const,
     liveCount: (orgId: string) => ["calls", orgId, "live-count"] as const,
     byAgent: (orgId: string, agentId: string) => ["calls", orgId, { agentId }] as const,
     detail: (orgId: string, callId: string) => ["calls", orgId, callId] as const,
-    analytics: (orgId: string, days: number) => ["analytics", orgId, days] as const,
+    analytics: (orgId: string, days: number, agent?: string) => ["analytics", orgId, days, agent] as const,
   },
 
   campaigns: {

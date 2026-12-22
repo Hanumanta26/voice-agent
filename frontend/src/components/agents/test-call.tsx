@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
+import { VoiceOrb } from "@/components/voice-orb";
 import { TranscriptView } from "@/components/calls/transcript";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,6 +15,7 @@ import { api, unwrap, type Schemas } from "@/lib/api/client";
 import { clockFrom } from "@/lib/format";
 import { qk } from "@/lib/queries/keys";
 import { cn } from "@/lib/utils";
+import { useOrg } from "@/lib/queries/org";
 import { useVoiceCall } from "@/lib/voice/use-voice-call";
 
 type Session = { callId: string; url: string; limit: number; token: string };
@@ -24,6 +26,7 @@ const AGENT_JOIN_TIMEOUT_MS = 15_000;
 /** Talk to an agent's live version from the browser, streaming audio to our voice runtime. */
 export function TestCall({ orgId, agentId, disabled, overrides }: { orgId: string; agentId: string; disabled?: boolean; overrides?: Schemas["CallOverrides"] }) {
   const qc = useQueryClient();
+  const { data: org } = useOrg(orgId);
   const [session, setSession] = useState<Session | null>(null);
   const [lastCallId, setLastCallId] = useState<string | null>(null);
 
@@ -64,12 +67,12 @@ export function TestCall({ orgId, agentId, disabled, overrides }: { orgId: strin
         {session ? (
           <InCall key={session.callId} url={session.url} token={session.token} limit={session.limit} onEnded={end} />
         ) : (
-          <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed px-6 py-8 text-center">
-            <span className="grid size-14 place-items-center rounded-full bg-primary/10 text-primary">
-              <Mic className="size-6" />
-            </span>
-            <p className="text-sm text-muted-foreground">Your microphone audio is processed by AI providers and a transcript is saved in your workspace.</p>
-            <Button size="lg" onClick={() => start.mutate()} disabled={disabled || start.isPending}>
+          <div className="soft-grid flex flex-col items-center gap-3 rounded-xl bg-background px-4 py-4 sm:gap-4 sm:py-6 text-center">
+            <div className="voice-stage w-24 rounded-full sm:w-28"><VoiceOrb /></div>
+            <p className="max-w-sm text-sm leading-relaxed text-muted-foreground">Your microphone audio is processed by AI providers and a transcript is saved in your workspace.
+              {org?.record_calls && <strong className="mt-2 block text-warning">This workspace also records both sides of the call.</strong>}
+            </p>
+            <Button className="rounded-full px-6" size="lg" onClick={() => start.mutate()} disabled={disabled || start.isPending}>
               {start.isPending ? <Loader2 className="animate-spin" /> : <Mic />}
               {start.isPending ? "Starting…" : "Start test call"}
             </Button>
@@ -97,7 +100,7 @@ const STATE_TEXT: Record<string, { label: string; tone: string }> = {
   ended: { label: "Call ended", tone: "text-muted-foreground" },
 };
 
-const BARS = 9;
+const BARS = 23;
 
 export function InCall({
   url,
@@ -163,13 +166,13 @@ export function InCall({
             {String(limit % 60).padStart(2, "0")}
           </span>
         </div>
-        <div className="my-3 flex h-16 items-center justify-center gap-2 text-primary" aria-hidden="true">
+        <div className="my-5 flex h-20 items-center justify-center gap-1 text-primary" aria-hidden="true">
           {Array.from({ length: BARS }, (_, i) => {
-            const shape = 1 - Math.abs(i - (BARS - 1) / 2) / BARS;
+            const shape = (.68 + .32 * Math.cos(i * 2)) * Math.sin((i + 1) * Math.PI / (BARS + 1));
             return (
               <span
                 key={i}
-                className="w-2.5 rounded-full bg-current transition-all duration-100"
+                className="w-1.5 rounded-full bg-current transition-all duration-100"
                 style={{ height: `${10 + level * shape * 54}px`, opacity: 0.25 + level * 0.75 }}
               />
             );
@@ -190,8 +193,7 @@ export function InCall({
         <Alert>
           <AlertTitle>The agent has not answered</AlertTitle>
           <AlertDescription>
-            Check that the voice runtime is running: in <code>backend/agent</code> run{" "}
-            <code>uv run python main.py</code>, and that its provider keys are set.
+            Hang up and try again. If this continues, ask your administrator to check the voice service.
           </AlertDescription>
         </Alert>
       )}

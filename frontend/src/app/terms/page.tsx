@@ -1,8 +1,9 @@
+import { Brand } from "@/components/shell/brand";
 import Link from "next/link";
 export default function Terms() {
   return (
-    <main className="mx-auto max-w-2xl space-y-5 p-8 py-16">
-      <Link href="/">Voice Agents</Link>
+    <main className="mx-auto max-w-2xl space-y-6 px-5 py-12 leading-relaxed sm:px-8 sm:py-16 [&_p]:text-muted-foreground">
+      <Link className="mb-6 inline-flex" href="/"><Brand /></Link>
       <h1 className="text-4xl font-bold">Terms of use</h1>
       <p>
         The playground and public demo are for evaluating AI voice agents. Use your own account and test data

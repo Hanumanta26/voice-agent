@@ -5,7 +5,7 @@ import { Loader2, Trash2, UserPlus } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { PageHeader } from "@/components/shell/app-shell";
+import { LoadError, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -54,7 +54,7 @@ export default function TeamPage() {
   const [adding, setAdding] = useState(false);
   const [newRole, setNewRole] = useState<Role>("VIEWER");
 
-  const { data: members, isLoading } = useMembers(orgId);
+  const { data: members, isLoading, isError, refetch } = useMembers(orgId);
   const refresh = () => qc.invalidateQueries({ queryKey: qk.org.members(orgId) });
 
   const add = useMutation({
@@ -180,6 +180,7 @@ export default function TeamPage() {
         </DialogContent>
       </Dialog>
 
+      {!members && isError && <LoadError title="Members couldn’t load." retry={() => void refetch()} />}
       <Card className="overflow-hidden p-0">
         <ul className="divide-y">
           {isLoading &&

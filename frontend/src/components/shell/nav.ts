@@ -1,5 +1,6 @@
 import {
   Activity,
+  AudioLines,
   BarChart3,
   Bot,
   Building2,
@@ -31,7 +32,7 @@ export const ORG_NAV: { group: string | null; items: NavItem[] }[] = [
     group: "Build",
     items: [
       { href: "/agents", label: "Agents", icon: Bot },
-      { href: "/playground", label: "Playground", icon: PhoneCall },
+      { href: "/playground", label: "Playground", icon: AudioLines },
       { href: "/knowledge", label: "Knowledge", icon: Library },
     ],
   },
@@ -44,15 +45,10 @@ export const ORG_NAV: { group: string | null; items: NavItem[] }[] = [
     ],
   },
   {
-    group: "Measure",
+    group: "Workspace",
     items: [
       { href: "/usage", label: "Usage", icon: BarChart3 },
       { href: "/billing", label: "Billing", icon: Wallet },
-    ],
-  },
-  {
-    group: "Organization",
-    items: [
       { href: "/team", label: "Team", icon: Users },
       { href: "/developers", label: "Developers", icon: KeyRound },
       { href: "/settings", label: "Settings", icon: Settings },

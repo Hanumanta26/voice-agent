@@ -6,7 +6,7 @@ import { useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import { WebhooksPanel } from "@/components/developers/webhooks-panel";
-import { PageHeader } from "@/components/shell/app-shell";
+import { LoadError, PageHeader } from "@/components/shell/app-shell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,7 +89,7 @@ export default function DevelopersPage() {
   const [newKey, setNewKey] = useState<string | null>(null);
   const [lang, setLang] = useState<Lang>("curl");
 
-  const { data: keys, isLoading } = useApiKeys(orgId, { enabled: allowed });
+  const { data: keys, isLoading, isError, refetch } = useApiKeys(orgId, { enabled: allowed });
   const refresh = () => qc.invalidateQueries({ queryKey: qk.developers.apiKeys(orgId) });
 
   const create = useMutation({
@@ -195,6 +195,7 @@ export default function DevelopersPage() {
             </CardTitle>
           </CardHeader>
           <ul className="divide-y">
+            {!keys && isError && <LoadError title="API keys couldn’t load." retry={() => void refetch()} />}
             {isLoading && (
               <li className="p-5">
                 <Skeleton className="h-10" />

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 
 import { CallStatusBadge } from "@/components/calls/call-status";
 import { CallerNumber, SipLines } from "@/components/numbers/sip-lines";
-import { EmptyState, PageHeader } from "@/components/shell/app-shell";
+import { EmptyState, LoadError, PageHeader } from "@/components/shell/app-shell";
 import { selectClass } from "@/components/ui/fields";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api, unwrap, type Call } from "@/lib/api/client";
@@ -27,7 +27,7 @@ export default function NumbersPage() {
   const qc = useQueryClient();
   const path = { org_id: orgId };
 
-  const { data: numbers, isLoading } = useOrgNumbers(orgId);
+  const { data: numbers, isLoading, isError, refetch } = useOrgNumbers(orgId);
   const { data: agents } = useAgents(orgId);
   const { data: calls } = useCalls(orgId);
 
@@ -67,6 +67,7 @@ export default function NumbersPage() {
           <SipLines orgId={orgId} numbers={numbers} canManage={canManage} />
         </div>
       )}
+      {!numbers && isError && <LoadError title="Phone numbers couldn’t load." retry={() => void refetch()} />}
       {isLoading && (
         <div className="grid gap-4 md:grid-cols-2">
           <Skeleton className="h-44 rounded-xl" />

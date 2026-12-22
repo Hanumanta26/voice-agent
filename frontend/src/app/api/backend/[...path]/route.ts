@@ -19,11 +19,22 @@ type Ctx = { params: Promise<{ path: string[] }> };
 // this is a stuck server, and the page should say so instead of showing "Loading…" forever.
 const UPSTREAM_TIMEOUT_MS = 90_000;
 
+function isRecording(request: NextRequest, path: string[]) {
+  return request.method === "GET" && path.length === 6 && path[0] === "v1" &&
+    path[1] === "orgs" && path[3] === "calls" && path[5] === "recording";
+}
+
 async function forward(request: NextRequest, path: string[], body: ArrayBuffer | undefined, token?: string) {
   const url = `${API_URL}/${path.map(encodeURIComponent).join("/")}${request.nextUrl.search}`;
   const headers = new Headers(clientHeaders(request));
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
+  if (isRecording(request, path)) {
+    // Range offsets refer to uncompressed WAV bytes.
+    headers.set("accept-encoding", "identity");
+    const range = request.headers.get("range");
+    if (range) headers.set("range", range);
+  }
   if (token) headers.set("authorization", `Bearer ${token}`);
   return fetch(url, {
     method: request.method,
@@ -70,6 +81,13 @@ async function proxy(request: NextRequest, ctx: Ctx) {
     status: upstream.status,
     headers: { "content-type": upstream.headers.get("content-type") ?? "application/json" },
   });
+  if (isRecording(request, path)) {
+    response.headers.set("cache-control", "private, no-store");
+    for (const name of ["accept-ranges", "content-range", "content-length"]) {
+      const value = upstream.headers.get(name);
+      if (value && !upstream.headers.has("content-encoding")) response.headers.set(name, value);
+    }
+  }
   if (refreshed) {
     response.cookies.set(ACCESS_COOKIE, refreshed.access_token, accessCookieOptions);
     response.cookies.set(REFRESH_COOKIE, refreshed.refresh_token, refreshCookieOptions);

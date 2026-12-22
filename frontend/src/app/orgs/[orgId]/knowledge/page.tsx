@@ -5,7 +5,7 @@ import { FileText, Library, Loader2, Plus, Search, Trash2, Type, UploadCloud, X 
 import { Fragment, useState, type DragEvent, type FormEvent } from "react";
 import { toast } from "sonner";
 
-import { EmptyState, PageHeader } from "@/components/shell/app-shell";
+import { EmptyState, LoadError, PageHeader } from "@/components/shell/app-shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,7 +31,7 @@ export default function KnowledgePage() {
   const path = { org_id: orgId };
   const [creating, setCreating] = useState(false);
 
-  const { data: kbs, isLoading } = useKnowledgeBases(orgId);
+  const { data: kbs, isLoading, isError, refetch } = useKnowledgeBases(orgId);
   const refresh = () => qc.invalidateQueries({ queryKey: qk.knowledge.list(orgId) });
 
   const create = useMutation({
@@ -97,6 +97,7 @@ export default function KnowledgePage() {
         </DialogContent>
       </Dialog>
 
+      {!kbs && isError && <LoadError title="Knowledge bases couldn’t load." retry={() => void refetch()} />}
       {isLoading && <Skeleton className="h-72 rounded-xl" />}
       {kbs?.length === 0 && (
         <EmptyState
