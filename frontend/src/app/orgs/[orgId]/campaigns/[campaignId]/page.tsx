@@ -69,15 +69,16 @@ export default function CampaignPage() {
   });
 
   const upload = useMutation({
-    mutationFn: async (file: File) =>
+    mutationFn: async ({ csv, consentConfirmed }: { csv: string; consentConfirmed: boolean }) =>
       unwrap(
         await api.POST("/v1/orgs/{org_id}/campaigns/{campaign_id}/contacts/import", {
           params: { path },
-          body: { csv: await file.text() },
+          body: { csv, consent_confirmed: consentConfirmed },
         }),
       ),
     onSuccess: (r) => {
       toast.success(`${r.added} added, ${r.duplicates} duplicate, ${r.dnd} on the do-not-call list`);
+      if (r.no_consent) toast.warning(`${r.no_consent} without consent: added, but they won't be called`);
       r.rejected.slice(0, 3).forEach((m) => toast.error(m));
       refresh();
     },
@@ -94,13 +95,27 @@ export default function CampaignPage() {
     onError: (e) => toast.error(e.message),
   });
 
-  function pickFile(file: File | undefined) {
+  async function pickFile(file: File | undefined) {
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".csv")) {
       toast.error("Use a .csv file");
       return;
     }
-    upload.mutate(file);
+    const csv = await file.text();
+    // Consent is never assumed: without a consent column, the person uploading confirms it for the whole file.
+    const header = csv.replace(/^\uFEFF/, "").split(/\r?\n/, 1)[0].toLowerCase();
+    const hasConsentColumn = header.split(",").some((h) => h.trim().replace(/^"|"$/g, "") === "consent");
+    let consentConfirmed = false;
+    if (!hasConsentColumn) {
+      consentConfirmed = await confirm({
+        title: "Did everyone in this file agree to be called?",
+        description:
+          "The file has no consent column. Confirm only if every person in it agreed to get calls from you. Otherwise add a consent column (yes / no) and upload it again.",
+        action: "Yes, they agreed",
+      });
+      if (!consentConfirmed) return;
+    }
+    upload.mutate({ csv, consentConfirmed });
   }
 
   const back = (

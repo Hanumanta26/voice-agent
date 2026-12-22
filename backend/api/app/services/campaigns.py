@@ -41,6 +41,7 @@ MOBILE = re.compile(r"^\+91[6-9]\d{9}$")  # the office gateway only dials Indian
 PHONE_HEADERS = ("phone", "mobile", "number", "phone_number")
 NAME_HEADERS = ("name", "full_name")
 CONSENT_NO = {"no", "n", "false", "0"}
+CONSENT_YES = {"yes", "y", "true", "1"}
 # Calls that never connected are worth another try; a connected call is done even if the caller hung up early.
 MAX_DIALS_PER_TICK = 10
 
@@ -171,7 +172,7 @@ async def _add_contacts(session: AsyncSession, campaign: Campaign, rows: list[Co
         raise HTTPException(status.HTTP_409_CONFLICT, "This campaign is finished")
     existing = set(await session.scalars(select(Contact.phone).where(Contact.campaign_id == campaign.id)))
     dnd = await dnd_set(session, campaign.org_id)
-    added = duplicates = blocked = 0
+    added = duplicates = blocked = no_consent = 0
     rejected: list[str] = []
     for n, row in enumerate(rows, start=1):
         phone = clean_phone(row.phone)
@@ -187,6 +188,7 @@ async def _add_contacts(session: AsyncSession, campaign: Campaign, rows: list[Co
             blocked += 1
         elif not row.consent:
             contact_status = ContactStatus.SKIPPED
+            no_consent += 1
         else:
             contact_status = ContactStatus.PENDING
         variables = {"name": row.name, **row.variables} if row.name else dict(row.variables)
@@ -203,16 +205,21 @@ async def _add_contacts(session: AsyncSession, campaign: Campaign, rows: list[Co
         )
         added += 1
     await session.commit()
-    return ImportResult(added=added, duplicates=duplicates, dnd=blocked, rejected=rejected[:50])
+    return ImportResult(added=added, duplicates=duplicates, dnd=blocked, no_consent=no_consent, rejected=rejected[:50])
 
 
 async def add_contacts(session: AsyncSession, campaign: Campaign, rows: list[ContactIn]) -> ImportResult:
     return await _add_contacts(session, campaign, rows)
 
 
-async def import_csv(session: AsyncSession, campaign: Campaign, text: str) -> ImportResult:
+async def import_csv(
+    session: AsyncSession, campaign: Campaign, text: str, *, consent_confirmed: bool = False, actor: User | None = None
+) -> ImportResult:
     """CSV with a header row. `phone` is required; `name` and `consent` are special; other columns become
-    {variables} for the agent's prompt or flow."""
+    {variables} for the agent's prompt or flow.
+
+    Consent is never assumed: a row is called only if its `consent` says yes, or it is empty and the importer
+    confirmed that everyone in the file agreed to be called. Anything else (no, unknown words) is kept but skipped."""
     reader = csv.DictReader(io.StringIO(text.lstrip("﻿")))
     if not reader.fieldnames:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The CSV is empty")
@@ -220,12 +227,17 @@ async def import_csv(session: AsyncSession, campaign: Campaign, text: str) -> Im
     phone_col = next((h for h, low in headers.items() if low in PHONE_HEADERS), None)
     if phone_col is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "The CSV needs a 'phone' column")
+    if "consent" not in headers.values() and not consent_confirmed:
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Confirm that everyone in this file agreed to be called, or add a 'consent' column (yes / no)",
+        )
     rows: list[ContactIn] = []
     for raw in reader:
         if len(rows) >= 50_000:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "At most 50,000 contacts per upload")
         name = ""
-        consent = True
+        consent = consent_confirmed
         variables: dict[str, str] = {}
         for col, low in headers.items():
             value = (raw.get(col) or "").strip()
@@ -234,11 +246,21 @@ async def import_csv(session: AsyncSession, campaign: Campaign, text: str) -> Im
             if low in NAME_HEADERS:
                 name = value
             elif low == "consent":
-                consent = value.lower() not in CONSENT_NO
+                consent = value.lower() in CONSENT_YES if value else consent_confirmed
             elif value:
                 variables[re.sub(r"\W+", "_", low).strip("_")] = value
         rows.append(ContactIn(phone=raw.get(phone_col) or "", name=name[:120], variables=variables, consent=consent))
-    return await _add_contacts(session, campaign, rows)
+    result = await _add_contacts(session, campaign, rows)
+    audit(
+        session,
+        action="campaign.contacts_imported",
+        actor=actor,
+        org_id=campaign.org_id,
+        target=str(campaign.id),
+        details={"added": result.added, "no_consent": result.no_consent, "consent_confirmed": consent_confirmed},
+    )
+    await session.commit()
+    return result
 
 
 async def list_contacts(

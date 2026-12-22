@@ -67,7 +67,9 @@ async def test_campaign_calls_a_voicemail_contact_again(
 ) -> None:
     c = await _campaign(client, owner_headers, org["id"], max_attempts=2, retry_delay_min=30)
     url = f"/v1/orgs/{org['id']}/campaigns/{c['id']}"
-    await client.post(f"{url}/contacts/import", headers=owner_headers, json={"csv": "phone\n9876543210"})
+    await client.post(
+        f"{url}/contacts/import", headers=owner_headers, json={"consent_confirmed": True, "csv": "phone\n9876543210"}
+    )
     await client.post(f"{url}/start", headers=owner_headers)
     assert await _tick() == 1
     contact = (await _contacts())[0]

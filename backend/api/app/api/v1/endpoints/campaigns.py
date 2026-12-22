@@ -77,9 +77,12 @@ async def cancel(campaign_id: uuid.UUID, ctx: Manager, session: SessionDep) -> C
 async def import_contacts(
     campaign_id: uuid.UUID, body: ContactImport, ctx: Manager, session: SessionDep
 ) -> ImportResult:
-    """Upload a CSV (as text). Needs a `phone` column; `name` and `consent` are special, the rest become variables."""
+    """Upload a CSV (as text). Needs a `phone` column; `name` and `consent` are special, the rest become variables.
+    Consent is never assumed: add a `consent` column (yes / no) or set `consent_confirmed`."""
     campaign = await service.get_campaign(session, ctx.org.id, campaign_id)
-    return await service.import_csv(session, campaign, body.csv)
+    return await service.import_csv(
+        session, campaign, body.csv, consent_confirmed=body.consent_confirmed, actor=ctx.user
+    )
 
 
 @router.post("/{campaign_id}/contacts", response_model=ImportResult)

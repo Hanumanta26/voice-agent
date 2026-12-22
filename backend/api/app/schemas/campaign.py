@@ -88,6 +88,11 @@ class CampaignOut(ORM):
 
 class ContactImport(BaseModel):
     csv: str = Field(min_length=1, max_length=5_000_000, description="CSV text with a header row")
+    consent_confirmed: bool = Field(
+        default=False,
+        description="You confirm that every contact without a `consent` value agreed to be called. Without this, a "
+        "CSV needs a `consent` column, and rows where it is empty are skipped.",
+    )
 
 
 class ContactIn(BaseModel):
@@ -101,6 +106,7 @@ class ImportResult(BaseModel):
     added: int
     duplicates: int
     dnd: int
+    no_consent: int = Field(default=0, description="Added, but never called: no consent")
     rejected: list[str] = Field(description="Rows that could not be used, with the reason")
 
 

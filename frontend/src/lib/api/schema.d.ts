@@ -1383,6 +1383,7 @@ export interface paths {
         /**
          * Import Contacts
          * @description Upload a CSV (as text). Needs a `phone` column; `name` and `consent` are special, the rest become variables.
+         *     Consent is never assumed: add a `consent` column (yes / no) or set `consent_confirmed`.
          */
         post: operations["import_contacts_v1_orgs__org_id__campaigns__campaign_id__contacts_import_post"];
         delete?: never;
@@ -3128,6 +3129,12 @@ export interface components {
              * @description CSV text with a header row
              */
             csv: string;
+            /**
+             * Consent Confirmed
+             * @description You confirm that every contact without a `consent` value agreed to be called. Without this, a CSV needs a `consent` column, and rows where it is empty are skipped.
+             * @default false
+             */
+            consent_confirmed: boolean;
         };
         /** ContactIn */
         ContactIn: {
@@ -3599,6 +3606,12 @@ export interface components {
             duplicates: number;
             /** Dnd */
             dnd: number;
+            /**
+             * No Consent
+             * @description Added, but never called: no consent
+             * @default 0
+             */
+            no_consent: number;
             /**
              * Rejected
              * @description Rows that could not be used, with the reason

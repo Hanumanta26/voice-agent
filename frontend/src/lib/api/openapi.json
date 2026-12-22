@@ -4868,7 +4868,7 @@
           "campaigns"
         ],
         "summary": "Import Contacts",
-        "description": "Upload a CSV (as text). Needs a `phone` column; `name` and `consent` are special, the rest become variables.",
+        "description": "Upload a CSV (as text). Needs a `phone` column; `name` and `consent` are special, the rest become variables.\nConsent is never assumed: add a `consent` column (yes / no) or set `consent_confirmed`.",
         "operationId": "import_contacts_v1_orgs__org_id__campaigns__campaign_id__contacts_import_post",
         "security": [
           {
@@ -10385,6 +10385,12 @@
             "minLength": 1,
             "title": "Csv",
             "description": "CSV text with a header row"
+          },
+          "consent_confirmed": {
+            "type": "boolean",
+            "title": "Consent Confirmed",
+            "description": "You confirm that every contact without a `consent` value agreed to be called. Without this, a CSV needs a `consent` column, and rows where it is empty are skipped.",
+            "default": false
           }
         },
         "type": "object",
@@ -11422,6 +11428,12 @@
           "dnd": {
             "type": "integer",
             "title": "Dnd"
+          },
+          "no_consent": {
+            "type": "integer",
+            "title": "No Consent",
+            "description": "Added, but never called: no consent",
+            "default": 0
           },
           "rejected": {
             "items": {
