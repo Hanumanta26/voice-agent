@@ -3742,7 +3742,7 @@ export interface components {
             provider: "groq";
             /**
              * Model
-             * @default openai/gpt-oss-20b
+             * @default openai/gpt-oss-120b
              */
             model: string;
             /**
@@ -4215,6 +4215,13 @@ export interface components {
              * @description One of your numbers to call from; default: your default number
              */
             from_number?: string | null;
+            /**
+             * Variables
+             * @description Values for the {placeholders} in the agent's texts. Required for every one it uses, except {company}, which defaults to your workspace's name
+             */
+            variables?: {
+                [key: string]: string;
+            };
         };
         /**
          * PhoneNumberAdminUpdate
@@ -4408,7 +4415,7 @@ export interface components {
             from_number?: string | null;
             /**
              * Variables
-             * @description Filled into {placeholders} in the agent's prompt and first message
+             * @description Filled into {placeholders} in the agent's texts. The call is refused (422, MISSING_DETAILS) if one has no value; {company} defaults to your workspace's name
              */
             variables?: {
                 [key: string]: string | number | boolean;

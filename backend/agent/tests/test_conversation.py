@@ -271,6 +271,39 @@ async def test_a_noise_pauses_the_agent_then_it_carries_on(vad_session: Any, mon
     await finish(conv, task)
 
 
+async def test_a_reply_stops_at_its_first_question(vad_session: Any) -> None:
+    """Seen on real calls: the LLM asks, answers for the caller, and asks the next question in one reply."""
+    words = "Awesome. How many years of experience do you have?Perfect, that fits. Do you speak Hindi?Great."
+    llm = FakeLLM([Delta(text=w) for w in words.split(" ") for w in (w, " ")], [Delta(text="Thanks.")])
+    conv, _, reports, task = await start(llm, PromptAgent(cfg(first_message="")), vad_session)
+    await user_says(conv, "Yes.")
+    await settle(conv)
+    asked = "Awesome. How many years of experience do you have?"
+    assert transcripts(reports)[-1] == ("agent", asked)
+    await user_says(conv, "Two years.")
+    await settle(conv)
+    assert {"role": "assistant", "content": asked} in llm.requests[1]  # nor does the LLM see what was dropped
+    assert "Perfect" not in str(llm.requests[1])
+    await finish(conv, task)
+
+
+async def test_no_tool_runs_on_an_answer_not_yet_given(vad_session: Any) -> None:
+    ran: list[dict] = []
+
+    async def end(args: dict[str, Any]) -> str | None:
+        ran.append(args)
+        return None
+
+    mode = PromptAgent(cfg(first_message=""))
+    mode.tools = [Tool("end_call", "End the call", {"type": "object", "properties": {}}, end)]
+    llm = FakeLLM([Delta(text="Are you still interested? "), Delta(tool_calls=[ToolCall("t1", "end_call", "{}")])])
+    conv, _, reports, task = await start(llm, mode, vad_session)
+    await user_says(conv, "Hello.")
+    await settle(conv)
+    assert transcripts(reports)[-1] == ("agent", "Are you still interested?") and ran == []
+    await finish(conv, task)
+
+
 async def test_endless_noise_does_not_silence_the_agent(vad_session: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     """A noisy line keeps the voice detector on: without words, the agent carries on after MAX_HOLD_S."""
     import voice.conversation as conversation

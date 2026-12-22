@@ -10,6 +10,7 @@ import logging
 import re
 import uuid
 from datetime import datetime, time, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, status
@@ -34,6 +35,7 @@ from app.services import call_analysis as analysis
 from app.services import calls as calls_service
 from app.services import webhooks
 from app.services.call_finalize import aware
+from app.services.placeholders import MissingDetails
 from app.services.tenancy import audit
 
 logger = logging.getLogger(__name__)
@@ -371,6 +373,14 @@ async def reconcile(session: AsyncSession) -> int:
     return changed
 
 
+async def _undo(session: AsyncSession, *rows: Any) -> None:
+    """Roll back a call that was refused. A rollback expires every loaded row, and an async session cannot reload
+    them on access: load again the ones still in use."""
+    await session.rollback()
+    for row in rows:
+        await session.refresh(row)
+
+
 async def _dial(session: AsyncSession, campaign: Campaign, org: Organization, agent: Agent, contact: Contact) -> bool:
     """Place one call. False means stop dialling this campaign for now (org full, trunk down)."""
     try:
@@ -385,10 +395,15 @@ async def _dial(session: AsyncSession, campaign: Campaign, org: Organization, ag
             campaign_id=campaign.id,
             contact_id=contact.id,
         )
+    except MissingDetails as exc:
+        # Skip this person, not the campaign: the others may have every detail the agent needs.
+        await _undo(session, campaign, org, agent, contact)
+        contact.status = ContactStatus.SKIPPED
+        contact.last_result = f"missing {', '.join(exc.names)}"[:80]
+        await session.commit()
+        return True
     except HTTPException as exc:
-        await session.rollback()
-        contact = await session.get(Contact, contact.id)  # type: ignore[assignment]
-        assert contact is not None
+        await _undo(session, campaign, org, agent, contact)
         if exc.status_code == status.HTTP_502_BAD_GATEWAY:
             # The call row exists but never started: count it as an attempt and retry later.
             contact.attempts += 1
@@ -438,6 +453,7 @@ async def dial_campaign(session: AsyncSession, campaign: Campaign, now: datetime
     ).all()
     dialled = 0
     for contact in due:
+        await session.refresh(contact)  # an earlier refused call may have expired it
         if contact.phone in dnd:
             contact.status = ContactStatus.DND
             await session.commit()
@@ -553,6 +569,7 @@ async def tick(session: AsyncSession) -> int:
     placed = 0
     running = list(await session.scalars(select(Campaign).where(Campaign.status == CampaignStatus.RUNNING)))
     for campaign in running:
+        await session.refresh(campaign)
         placed += await dial_campaign(session, campaign, now)
     await complete_finished(session)
     return placed

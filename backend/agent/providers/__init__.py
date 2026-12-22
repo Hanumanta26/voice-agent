@@ -12,12 +12,13 @@ from providers.deepgram import DeepgramStt, OnTranscript, OnUtteranceEnd
 from runtime.config import AgentRuntimeConfig
 
 # Agent language -> (Deepgram STT language, Cartesia TTS language).
-# "multi" is Deepgram's code-switching mode; we use it for Hinglish and let Cartesia speak Hindi.
+# "multi" is our Hinglish. Deepgram hears it with its Hindi model, which also writes the English words people mix in.
+# Its own "multi" mode guesses among many languages and turned Hindi phone audio into Spanish ("जी हां" -> "Sí").
 LANGUAGES: dict[str, tuple[str, str]] = {
     "en-IN": ("en-IN", "en"),
     "en-US": ("en-US", "en"),
     "hi": ("hi", "hi"),
-    "multi": ("multi", "hi"),
+    "multi": ("hi", "hi"),
 }
 
 
@@ -60,7 +61,7 @@ def build_llm(cfg: AgentRuntimeConfig) -> ChatLLM:
     provider = cfg.llm.get("provider", "groq")
     temperature = float(cfg.llm.get("temperature", 0.6))
     if provider == "groq":
-        model = cfg.llm.get("model", "openai/gpt-oss-20b")
+        model = cfg.llm.get("model", "openai/gpt-oss-120b")
         extra: dict[str, Any] = {}
         if model.startswith("openai/gpt-oss"):
             # Reasoning models: keep thinking short, every extra token delays the spoken reply.

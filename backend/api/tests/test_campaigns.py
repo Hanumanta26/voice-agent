@@ -11,7 +11,7 @@ from app.models.call import Call, CallStatus
 from app.models.campaign import Campaign, Contact, ContactStatus
 from app.services import call_finalize, campaigns
 
-CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello {name}!", "language": "en-IN"}
+CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello!", "language": "en-IN"}
 CSV = "\n".join(
     [
         "phone,name,amount,consent",

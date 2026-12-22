@@ -106,7 +106,13 @@ async def start_phone_call(agent_id: uuid.UUID, body: PhoneCallCreate, ctx: Buil
     (or the org's default number) belongs to it."""
     agent = await service.get_agent(session, ctx.org.id, agent_id)
     call = await calls_service.start_phone_call(
-        session, ctx.org, agent, ctx.user, body.to_number, from_number=body.from_number
+        session,
+        ctx.org,
+        agent,
+        ctx.user,
+        body.to_number,
+        variables=dict(body.variables),
+        from_number=body.from_number,
     )
     return CallOut.model_validate(call)
 

@@ -21,7 +21,7 @@ class SttConfig(BaseModel):
 
 class LlmConfig(BaseModel):
     provider: Literal["groq"] = "groq"
-    model: str = Field(default="openai/gpt-oss-20b", max_length=120)
+    model: str = Field(default="openai/gpt-oss-120b", max_length=120)
     temperature: float = Field(default=0.6, ge=0, le=2)
 
 

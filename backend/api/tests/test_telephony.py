@@ -15,7 +15,7 @@ from app.services import billing
 from app.telephony.controller import Controller, classify
 
 AGENT_SECRET = {"X-Agent-Secret": "test-agent-secret-that-is-32-chars-long"}
-CONFIG = {"prompt": "You remind {name} about payments.", "first_message": "Hello!"}
+CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello!"}
 MOBILE = "+919876543210"
 
 

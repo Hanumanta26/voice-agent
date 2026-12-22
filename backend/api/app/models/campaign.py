@@ -23,7 +23,7 @@ class ContactStatus(enum.StrEnum):
     DONE = "DONE"  # reached: the call connected
     EXHAUSTED = "EXHAUSTED"  # never reached after max attempts
     DND = "DND"  # on the do-not-call list, never dialled
-    SKIPPED = "SKIPPED"  # no consent
+    SKIPPED = "SKIPPED"  # no consent, or a detail the agent needs is missing (see last_result)
 
 
 class Campaign(IdMixin, TimestampMixin, Base):

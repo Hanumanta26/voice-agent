@@ -28,7 +28,7 @@ from app.schemas.call import (
     TranscriptLine,
 )
 from app.schemas.playground import VOICES, CallOverrides
-from app.services import billing, trunks
+from app.services import billing, placeholders, trunks
 from app.services.agents import current_version
 from app.services.call_finalize import transcript_from_events
 from app.services.entitlements import check_can_start_call, settle_call
@@ -87,15 +87,14 @@ async def start_test_call(
         reserved_s=reservation,
         metadata_=demo_quota or {},
         config_overrides=overrides.model_dump(exclude_none=True) if overrides else None,
+        # Browser tests always get sample details, so the agent never reads out a blank.
         variables={
             "name": "Alex",
             "company": "Sample Studio",
             "amount": "500 rupees",
             "due_date": "Monday",
             "role": "support specialist",
-        }
-        if reservation or overrides
-        else {},
+        },
     )
     call.max_duration_s = limit = await billing.cap_to_balance(session, org, call, None, limit)
     session.add(call)
@@ -154,6 +153,7 @@ async def start_phone_call(
     version = await current_version(session, agent)
     if version is None:
         raise HTTPException(status.HTTP_409_CONFLICT, "Agent has no saved config yet")
+    placeholders.require(version, {"company": org.name, **(variables or {})})
     # Trials call from our line only; their one allowed number is the user's own phone.
     route = await trunks.outbound_route(session, org, None if reservation else from_number)
     telephony.check_destination(route.trunk, to_number)
@@ -364,7 +364,11 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
     overrides = call.config_overrides or {}
     if overrides.get("voice"):
         v.tts.voice = overrides["voice"]
-    variables = call.variables or {}
+    variables = {"company": org.name if org else "", **(call.variables or {})}
+    graph = render_graph(v.flow_graph.model_dump(), variables) if v.flow_graph else None
+    for step in (graph or {}).get("flow", []):
+        for key in ("question", "fallback_question"):
+            step[key] = placeholders.spoken(step.get(key) or "")
     return AgentRuntimeConfig(
         call_id=call.id,
         org_id=call.org_id,
@@ -375,19 +379,21 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
         from_number=call.from_number,
         max_call_s=call.max_duration_s or get_settings().sip_max_call_s,
         mode=v.mode,
-        prompt=render(v.prompt, variables),
-        flow_graph=render_graph(v.flow_graph.model_dump(), variables) if v.flow_graph else None,
+        prompt=placeholders.for_prompt(render(v.prompt, variables)),
+        flow_graph=graph,
         call_flow=v.call_flow.value,
         has_knowledge=bool(v.kb_ids),
         tools=[RuntimeTool.model_validate(t.model_dump()) for t in v.tools],
-        first_message=render(v.first_message, variables),
+        first_message=placeholders.spoken(render(v.first_message, variables)),
         language=overrides.get("language", v.language),
         stt=v.stt,
         llm=v.llm,
         tts=v.tts,
         engine=overrides.get("engine", v.engine) if v.mode == "PROMPT" else "pipeline",
         realtime=v.realtime.model_copy(update={"voice": overrides.get("realtime_voice", v.realtime.voice)}),
-        voicemail=v.voicemail.model_copy(update={"message": render(v.voicemail.message, variables)}),
+        voicemail=v.voicemail.model_copy(
+            update={"message": placeholders.spoken(render(v.voicemail.message, variables))}
+        ),
         record=bool(org and org.record_calls),
     )
 

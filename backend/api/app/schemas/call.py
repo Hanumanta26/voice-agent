@@ -80,6 +80,11 @@ class PhoneCallCreate(BaseModel):
     from_number: str | None = Field(
         default=None, pattern=PHONE, description="One of your numbers to call from; default: your default number"
     )
+    variables: dict[str, str] = Field(
+        default_factory=dict,
+        description="Values for the {placeholders} in the agent's texts. Required for every one it uses, except "
+        "{company}, which defaults to your workspace's name",
+    )
 
 
 # --- agent runtime (internal) -------------------------------------------------------------------------
@@ -164,7 +169,9 @@ class PublicCallCreate(BaseModel):
         default=None, pattern=PHONE, description="One of your numbers to call from; default: your default number"
     )
     variables: dict[str, str | int | float | bool] = Field(
-        default_factory=dict, description="Filled into {placeholders} in the agent's prompt and first message"
+        default_factory=dict,
+        description="Filled into {placeholders} in the agent's texts. The call is refused (422, "
+        "MISSING_DETAILS) if one has no value; {company} defaults to your workspace's name",
     )
     metadata: dict[str, Any] = Field(default_factory=dict, description="Your own data; returned as-is in results")
     webhook_url: AnyHttpUrl | None = Field(

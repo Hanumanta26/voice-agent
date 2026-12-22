@@ -42,7 +42,8 @@ def _cfg(**over: object) -> AgentRuntimeConfig:
 
 
 def test_instructions_add_voice_rules() -> None:
-    assert instructions_for(_cfg(language="en-IN")) == "You sell loans." + VOICE_RULES
+    text = instructions_for(_cfg(language="en-IN"))
+    assert text.startswith("You sell loans." + VOICE_RULES + "\n\n# Today")
 
 
 def test_hindi_agents_are_told_their_language() -> None:
@@ -107,6 +108,13 @@ async def test_reporter_sends_events_in_order() -> None:
     assert [s[1] for s in seen] == ["answered", "transcript", "ended"]
     assert seen[0][0] == "/v1/internal/calls/c1/events"
     assert seen[1][2] == {"role": "agent", "text": "Hi"}
+
+
+def test_the_real_date_and_language_rules_reach_the_llm() -> None:
+    text = instructions_for(_cfg(language="multi", prompt="Today is 10 December 2026. You screen candidates."))
+    assert "This is the real date and time" in text and "ignore it" in text
+    assert "Never answer in any other language" in text
+    assert LANGUAGES["multi"] == ("hi", "hi")  # Deepgram's own "multi" heard Hindi as Spanish
 
 
 def test_latency_summary() -> None:

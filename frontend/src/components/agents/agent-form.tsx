@@ -157,7 +157,7 @@ export function AgentForm({
         stt: { provider: "deepgram", model: text("stt_model") || "nova-3" },
         llm: {
           provider: "groq",
-          model: text("llm_model") || "openai/gpt-oss-20b",
+          model: text("llm_model") || "openai/gpt-oss-120b",
           temperature: Number(text("temperature") || 0.6),
         },
         tts: { provider: "cartesia", model: text("tts_model") || "sonic-3", voice: text("voice") },
@@ -418,7 +418,7 @@ export function AgentForm({
             </button>
             <div className={advanced ? "grid gap-4 border-t p-4 sm:grid-cols-2" : "hidden"}>
               <Field label="Groq model" htmlFor="llm_model">
-                <Input readOnly={trial} id="llm_model" name="llm_model" defaultValue={initial?.llm?.model ?? "openai/gpt-oss-20b"} />
+                <Input readOnly={trial} id="llm_model" name="llm_model" defaultValue={initial?.llm?.model ?? "openai/gpt-oss-120b"} />
               </Field>
               <Field label="Temperature" htmlFor="temperature" help="Lower is steadier, higher is more varied.">
                 <Input

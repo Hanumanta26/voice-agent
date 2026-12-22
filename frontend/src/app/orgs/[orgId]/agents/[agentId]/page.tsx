@@ -9,7 +9,7 @@ import { toast } from "sonner";
 
 import { AgentForm, type AgentFormValues } from "@/components/agents/agent-form";
 import { useOrg } from '@/lib/queries/org';
-import { PhoneCall } from "@/components/agents/phone-call";
+import { PhoneCall, placeholdersIn } from "@/components/agents/phone-call";
 import { ChangeWithAi } from "@/components/agents/change-with-ai";
 import { TestCall } from "@/components/agents/test-call";
 import { CallStatusBadge, formatDuration } from "@/components/calls/call-status";
@@ -189,7 +189,7 @@ export default function AgentPage() {
                 <TestCall orgId={orgId} agentId={agent.id} disabled={!v} />
               </div>
               <div className={cn(tryWith !== "phone" && "hidden")}>
-                {org?.plan !== "TRIAL" && <PhoneCall orgId={orgId} agentId={agent.id} disabled={!v} />}
+                {org?.plan !== "TRIAL" && <PhoneCall orgId={orgId} agentId={agent.id} fields={placeholdersIn(v)} disabled={!v} />}
               </div>
             </>
           ) : (

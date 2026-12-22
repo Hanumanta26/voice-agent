@@ -16,7 +16,8 @@ Barge-in
 
 Replies
     The LLM streams text; each sentence goes to the voice as soon as it is complete, so the agent starts talking
-    after the first sentence instead of the whole reply. Tool calls run between LLM rounds.
+    after the first sentence instead of the whole reply. Tool calls run between LLM rounds. A reply ends with its
+    first question, whatever the LLM wrote after it: small models go on to invent the answer and ask the next one.
 """
 
 import asyncio
@@ -44,7 +45,8 @@ ToolHandler = Callable[[dict[str, Any]], Awaitable[str | None]]
 
 # A sentence ends at . ! ? or the Hindi danda, followed by a space. Short first pieces are held back a little so the
 # voice gets a natural phrase, not a single word.
-SENTENCE_END = re.compile(r"(?<=[.!?।])\s+")
+# LLMs sometimes leave the space out after a question ("...do you have?Perfect, ..."): split there too.
+SENTENCE_END = re.compile(r"(?<=[.!?।])\s+|(?<=[?।])(?=[^\W\d_])")
 MIN_FIRST_CHUNK = 12
 MAX_TOOL_ROUNDS = 4
 INTERRUPT_AFTER_S = 0.3  # the caller must keep talking this long before the agent pauses
@@ -71,6 +73,11 @@ class Tool:
             "type": "function",
             "function": {"name": self.name, "description": self.description, "parameters": self.parameters},
         }
+
+
+def asks(sentence: str) -> bool:
+    """The sentence is a question: the caller speaks next."""
+    return sentence.rstrip(" \"'”’)*").endswith("?")
 
 
 class Mode(Protocol):
@@ -587,23 +594,33 @@ class Conversation:
         started = time.monotonic()
         first_token = True
         try:
-            async for delta in self.llm.stream(messages, tools):
-                if delta.tool_calls:
-                    calls = delta.tool_calls
-                if not delta.text:
-                    continue
-                if first_token:
-                    self.latency.add_llm_ttft(time.monotonic() - started)
-                    first_token = False
-                text += delta.text
-                buffer += delta.text
-                parts = SENTENCE_END.split(buffer)
-                for part in parts[:-1]:
-                    if part.strip():
-                        sentences.put_nowait(part.strip())
-                buffer = parts[-1]
+            said: list[str] = []
+            asked = False
+            async with contextlib.aclosing(self.llm.stream(messages, tools)) as stream:
+                async for delta in stream:
+                    if delta.tool_calls:
+                        calls = delta.tool_calls
+                    if not delta.text:
+                        continue
+                    if first_token:
+                        self.latency.add_llm_ttft(time.monotonic() - started)
+                        first_token = False
+                    buffer += delta.text
+                    *complete, buffer = SENTENCE_END.split(buffer)
+                    for part in complete:
+                        if part.strip() and not asked:
+                            said.append(part.strip())
+                            sentences.put_nowait(part.strip())
+                            asked = asks(part)
+                    if asked:
+                        # The caller answers now. The rest (and any tool call built on an answer not yet given) is
+                        # dropped, and it must not reach the chat either.
+                        buffer = ""
+                        break
             if buffer.strip():
+                said.append(buffer.strip())
                 sentences.put_nowait(buffer.strip())
+            text = " ".join(said)
             sentences.put_nowait(None)
             await speaker
         finally:
