@@ -114,6 +114,8 @@ class AgentRuntimeConfig(BaseModel):
     # Say the first message, then hang up without listening (phone verification codes).
     announce_only: bool = False
     voicemail: VoicemailConfig = Field(default_factory=VoicemailConfig)
+    # Record the call and upload it to POST /v1/internal/calls/{id}/recording when it ends.
+    record: bool = False
 
 
 class InboundCallIn(BaseModel):

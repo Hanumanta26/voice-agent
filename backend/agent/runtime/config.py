@@ -92,3 +92,5 @@ class AgentRuntimeConfig(BaseModel):
     announce_only: bool = False
     # Outbound calls answered by a machine: {"detect": bool, "action": "hangup" | "leave_message", "message": str}.
     voicemail: dict[str, Any] = {}
+    # Record the call (both sides) and upload it when the call ends.
+    record: bool = False

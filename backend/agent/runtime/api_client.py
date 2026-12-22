@@ -53,6 +53,15 @@ class PlatformApi:
         )
         r.raise_for_status()
 
+    async def upload_recording(self, call_id: str, wav: bytes) -> None:
+        r = await self._client.post(
+            f"/v1/internal/calls/{call_id}/recording",
+            content=wav,
+            headers={"Content-Type": "audio/wav"},
+            timeout=httpx.Timeout(60.0),
+        )
+        r.raise_for_status()
+
     async def aclose(self) -> None:
         await self._client.aclose()
 

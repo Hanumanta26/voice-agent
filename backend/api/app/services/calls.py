@@ -360,6 +360,7 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
             tts=TtsConfig(),
             announce_only=True,
         )
+    org = await session.get(Organization, call.org_id)
     overrides = call.config_overrides or {}
     if overrides.get("voice"):
         v.tts.voice = overrides["voice"]
@@ -387,6 +388,7 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
         engine=overrides.get("engine", v.engine) if v.mode == "PROMPT" else "pipeline",
         realtime=v.realtime.model_copy(update={"voice": overrides.get("realtime_voice", v.realtime.voice)}),
         voicemail=v.voicemail.model_copy(update={"message": render(v.voicemail.message, variables)}),
+        record=bool(org and org.record_calls),
     )
 
 

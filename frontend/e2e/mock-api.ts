@@ -29,6 +29,7 @@ export const org: S["OrgOut"] = {
   status: "ACTIVE",
   concurrency_limit: 5,
   retention_days: 0,
+  record_calls: false,
   trial_seconds_limit: 0,
   needs_onboarding: false,
   use_case: "",

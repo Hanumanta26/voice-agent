@@ -77,11 +77,16 @@ class OrgUpdate(BaseModel):
     status: OrgStatus | None = None
     concurrency_limit: int | None = Field(default=None, ge=1, le=500)
     retention_days: int | None = Field(default=None, ge=0, le=3650)
+    record_calls: bool | None = None
     notes: str | None = Field(default=None, max_length=5000)
 
 
 class RetentionUpdate(BaseModel):
     retention_days: int = Field(ge=0, le=3650, description="0 keeps call content until you delete it")
+
+
+class RecordingUpdate(BaseModel):
+    record_calls: bool = Field(description="Record both sides of every call. Tell callers they are recorded.")
 
 
 class OrgOut(ORM):
@@ -95,6 +100,7 @@ class OrgOut(ORM):
     status: OrgStatus
     concurrency_limit: int
     retention_days: int = 0
+    record_calls: bool = False
     needs_onboarding: bool = False
     use_case: str = ""
     business_description: str = ""

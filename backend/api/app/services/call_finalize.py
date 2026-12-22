@@ -64,7 +64,8 @@ def public_call(call: Call, result: CallResult | None) -> PublicCall:
         summary=result.summary if result else "",
         outcome=result.outcome if result else "",
         extracted=result.extracted if result else {},
-        recording_url=result.recording_url if result else None,
+        # API keys fetch it from the public API (the stored path is the console's).
+        recording_url=f"/v1/calls/{call.id}/recording" if result and result.recording_url else None,
         analyzed=call.analyzed_at is not None,
     )
 

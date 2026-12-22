@@ -24,6 +24,7 @@ from websockets.asyncio.server import ServerConnection
 from websockets.exceptions import ConnectionClosed
 
 from voice.audio import FRAME_MS, frame_bytes
+from voice.recorder import CallRecorder
 
 logger = logging.getLogger("vap.transport")
 
@@ -56,6 +57,8 @@ class Transport:
         # Called with the reason just before the line is closed (the session records why the call ended, before the
         # phone switch sees the audio stop and guesses).
         self.before_close: Callable[[str], Awaitable[None]] | None = None
+        # Set when the call is recorded: gets the caller's audio as it arrives and the agent's as it is played.
+        self.recorder: CallRecorder | None = None
 
     @property
     def closed(self) -> bool:
@@ -122,6 +125,8 @@ class Transport:
                 self.played_total += len(frame)
                 if len(frame) < self._frame:
                     frame += b"\x00" * (self._frame - len(frame))
+                if self.recorder is not None:
+                    self.recorder.agent(frame)
                 await self._send_audio(frame)
                 next_at += FRAME_MS / 1000
                 delay = next_at - time.monotonic()
@@ -193,6 +198,8 @@ class PhoneTransport(Transport):
             while not self.closed:
                 kind, payload = await read_message(self._reader)
                 if kind == KIND_AUDIO:
+                    if self.recorder is not None:
+                        self.recorder.caller(payload)
                     yield payload
                 elif kind == KIND_HANGUP:
                     self.close_reason = self.close_reason or "user_hangup"
@@ -241,6 +248,8 @@ class BrowserTransport(Transport):
         try:
             async for msg in self._ws:
                 if isinstance(msg, bytes):
+                    if self.recorder is not None:
+                        self.recorder.caller(msg)
                     yield msg
                     continue
                 try:

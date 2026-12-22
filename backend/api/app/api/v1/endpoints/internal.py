@@ -2,10 +2,11 @@
 
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 
 from app.api.deps import SessionDep, require_agent_secret
+from app.core.config import get_settings
 from app.models.call import FINAL_STATUSES, Call
 from app.schemas.call import (
     AgentRuntimeConfig,
@@ -18,7 +19,7 @@ from app.schemas.call import (
     TransferIn,
 )
 from app.services import calls as service
-from app.services import tool_runner
+from app.services import recordings, tool_runner
 
 router = APIRouter(
     prefix="/internal/calls",
@@ -48,6 +49,22 @@ async def run_tool(call_id: uuid.UUID, name: str, body: ToolCallIn, session: Ses
 @router.post("/{call_id}/events", status_code=status.HTTP_204_NO_CONTENT)
 async def post_event(call_id: uuid.UUID, body: CallEventIn, session: SessionDep) -> None:
     await service.record_event(session, await service.get_call_any_org(session, call_id), body)
+
+
+@router.post("/{call_id}/recording", status_code=status.HTTP_204_NO_CONTENT)
+async def upload_recording(call_id: uuid.UUID, request: Request, session: SessionDep) -> None:
+    """The runtime uploads the call's recording (a WAV, body only) once the call has ended."""
+    call = await service.get_call_any_org(session, call_id)
+    limit = get_settings().recording_max_mb * 1024 * 1024
+    declared = int(request.headers.get("content-length") or 0)
+    if declared > limit:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Recording is too large")
+    data = bytearray()
+    async for chunk in request.stream():
+        data.extend(chunk)
+        if len(data) > limit:
+            raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "Recording is too large")
+    await recordings.save(session, call, bytes(data))
 
 
 @router.post("/{call_id}/transfer", status_code=status.HTTP_204_NO_CONTENT)

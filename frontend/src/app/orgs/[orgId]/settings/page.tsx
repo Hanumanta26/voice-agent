@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Building2, History, KeyRound, Monitor, Moon, Palette, ShieldCheck, Sun } from "lucide-react";
+import { Building2, History, KeyRound, Mic, Monitor, Moon, Palette, ShieldCheck, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useState, useSyncExternalStore, type FormEvent, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -45,6 +45,16 @@ export default function SettingsPage() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: qk.org.detail(orgId) });
       toast.success("Retention saved");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const setRecording = useMutation({
+    mutationFn: async (record_calls: boolean) =>
+      unwrap(await api.PUT("/v1/orgs/{org_id}/recording", { params: { path: { org_id: orgId } }, body: { record_calls } })),
+    onSuccess: (o) => {
+      qc.invalidateQueries({ queryKey: qk.org.detail(orgId) });
+      toast.success(o.record_calls ? "Calls will be recorded" : "Recording turned off");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -120,6 +130,32 @@ export default function SettingsPage() {
             </form>
           ) : (
             <p className="text-sm">{org?.retention_days ? `${org.retention_days} days` : "Kept until deleted"}</p>
+          )}
+        </Section>
+
+        <Section
+          icon={Mic}
+          title="Call recording"
+          description="Record both sides of every call. Play or download it from the call's page. Recordings follow the retention period above. Tell callers they are recorded, for example in the agent's first message."
+        >
+          {canAdmin ? (
+            <div className="flex flex-wrap items-center gap-3">
+              <Segmented
+                role="radiogroup"
+                label="Call recording"
+                value={org?.record_calls ? "on" : "off"}
+                onChange={(v) => {
+                  if ((v === "on") !== Boolean(org?.record_calls)) setRecording.mutate(v === "on");
+                }}
+                options={[
+                  { value: "off", label: "Off" },
+                  { value: "on", label: "On" },
+                ]}
+              />
+              <span className="text-xs text-muted-foreground">Applies to calls that start after you change it.</span>
+            </div>
+          ) : (
+            <p className="text-sm">{org?.record_calls ? "Calls are recorded" : "Calls are not recorded"}</p>
           )}
         </Section>
 

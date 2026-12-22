@@ -22,6 +22,7 @@ from voice.conversation import Conversation
 from voice.denoise import Denoiser
 from voice.loader import Models
 from voice.realtime import RealtimeConversation
+from voice.recorder import CallRecorder
 from voice.smart_turn import TurnDetector
 from voice.vad import Vad
 from voice.voicemail import VoicemailWatch
@@ -87,6 +88,8 @@ async def _talk(cfg: AgentRuntimeConfig, transport: Transport, models: Models, a
     reporter = CallReporter(api, call_id)
     latency = LatencyTracker()
     web = cfg.direction == "WEB"
+    if cfg.record and not cfg.announce_only:
+        transport.recorder = CallRecorder(transport.sample_rate, max_seconds=cfg.max_call_s + 60)
     try:
         conv = build_conversation(cfg, transport, models, reporter.send, latency)
     except Exception as exc:  # usually a missing provider API key
@@ -143,7 +146,24 @@ async def _talk(cfg: AgentRuntimeConfig, transport: Transport, models: Models, a
             await conv.aclose()
         reporter.send("metrics", latency.summary())
         await reporter.aclose()
+        await _upload_recording(api, call_id, transport)
         logger.info("call %s: ended (%s)", call_id, transport.close_reason)
+
+
+async def _upload_recording(api: PlatformApi, call_id: str, transport: Transport) -> None:
+    """Send the call's recording to the platform. Best effort, a few tries: the call itself is already over."""
+    recorder, transport.recorder = transport.recorder, None
+    if recorder is None or recorder.seconds < 0.5:
+        return
+    wav = await asyncio.to_thread(recorder.wav)
+    for attempt in range(3):
+        try:
+            await api.upload_recording(call_id, wav)
+            logger.info("call %s: recording uploaded (%.0f s)", call_id, recorder.seconds)
+            return
+        except Exception as exc:  # noqa: BLE001 - a lost recording must not break the runtime
+            logger.warning("call %s: uploading the recording failed (try %d): %s", call_id, attempt + 1, exc)
+            await asyncio.sleep(2 * (attempt + 1))
 
 
 async def _announce(conv: Conversation | RealtimeConversation) -> None:

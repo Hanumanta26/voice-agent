@@ -180,6 +180,24 @@ export default function CallPage() {
             )}
           </CardHeader>
           <CardContent>
+            {call.result?.recording_url && (
+              <div className="mb-4 space-y-1">
+                {/* Through the console's proxy, which adds the member's sign-in. Left ear: caller, right ear: agent. */}
+                <audio
+                  controls
+                  preload="none"
+                  src={`/api/backend${call.result.recording_url}`}
+                  className="w-full"
+                  aria-label="Call recording"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Recording: caller on the left, agent on the right.{" "}
+                  <a className="underline" href={`/api/backend${call.result.recording_url}`} download>
+                    Download
+                  </a>
+                </p>
+              </div>
+            )}
             <TranscriptView
               turns={turns}
               empty={live ? "The transcript appears here as people talk." : "Nobody spoke on this call."}

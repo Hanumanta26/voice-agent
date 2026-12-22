@@ -341,6 +341,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org_id}/recording": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set Recording
+         * @description Turn call recording on or off for the whole workspace. Applies to calls that start afterwards.
+         */
+        put: operations["set_recording_v1_orgs__org_id__recording_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org_id}/members": {
         parameters: {
             query?: never;
@@ -778,6 +798,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/orgs/{org_id}/calls/{call_id}/recording": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Recording
+         * @description The call's recording as a stereo WAV (left: the caller, right: the agent). 404 if it was not recorded.
+         */
+        get: operations["get_recording_v1_orgs__org_id__calls__call_id__recording_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/orgs/{org_id}/calls/{call_id}/hangup": {
         parameters: {
             query?: never;
@@ -1066,6 +1106,26 @@ export interface paths {
          * @description Status, transcript and results. `analyzed` turns true once summary, outcome and fields are final.
          */
         get: operations["get_call_v1_calls__call_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/calls/{call_id}/recording": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Recording
+         * @description The call's recording, when the workspace records calls. 404 if there is none (yet, or any more).
+         */
+        get: operations["get_recording_v1_calls__call_id__recording_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3925,6 +3985,11 @@ export interface components {
              */
             retention_days: number;
             /**
+             * Record Calls
+             * @default false
+             */
+            record_calls: boolean;
+            /**
              * Needs Onboarding
              * @default false
              */
@@ -3978,6 +4043,8 @@ export interface components {
             concurrency_limit?: number | null;
             /** Retention Days */
             retention_days?: number | null;
+            /** Record Calls */
+            record_calls?: boolean | null;
             /** Notes */
             notes?: string | null;
         };
@@ -4413,6 +4480,14 @@ export interface components {
             reason: string;
             /** Count */
             count: number;
+        };
+        /** RecordingUpdate */
+        RecordingUpdate: {
+            /**
+             * Record Calls
+             * @description Record both sides of every call. Tell callers they are recorded.
+             */
+            record_calls: boolean;
         };
         /** RedesignRequest */
         RedesignRequest: {
@@ -5754,6 +5829,41 @@ export interface operations {
             };
         };
     };
+    set_recording_v1_orgs__org_id__recording_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordingUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_members_v1_orgs__org_id__members_get: {
         parameters: {
             query?: never;
@@ -6698,6 +6808,38 @@ export interface operations {
             };
         };
     };
+    get_recording_v1_orgs__org_id__calls__call_id__recording_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                call_id: string;
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The call's recording: caller left, agent right */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     hangup_v1_orgs__org_id__calls__call_id__hangup_post: {
         parameters: {
             query?: never;
@@ -7335,6 +7477,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PublicCall"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_recording_v1_calls__call_id__recording_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-API-Key"?: string | null;
+            };
+            path: {
+                call_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stereo WAV: the caller left, the agent right */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": unknown;
                 };
             };
             /** @description Validation Error */

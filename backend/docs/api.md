@@ -94,6 +94,10 @@ A call:
   conversation.
 - `extracted`: the fields you set under **After the call** on the agent; `null` when the call did not say.
 - `analyzed`: `false` while the call runs and for a few seconds after it ends.
+- `recording_url`: set when your workspace records calls (**Settings → Call recording**, off by default) and the
+  recording has arrived, a few seconds after the call. Fetch it with the same API key (`calls:read`):
+  `curl -H "X-API-Key: $KEY" -o call.wav $API/v1/calls/<call id>/recording`. A stereo WAV: the caller on the left, the
+  agent on the right. It is erased with the rest of the call's content after your retention period.
 
 ## Cancel a call
 

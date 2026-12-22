@@ -86,6 +86,8 @@ class Organization(IdMixin, TimestampMixin, Base):
     default_number_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     # Days to keep call content (transcripts, recordings, events, numbers). 0 = keep until deleted.
     retention_days: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Record calls (both sides, one WAV per call). Off until the org turns it on: callers must be told.
+    record_calls: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     # Signs every webhook we send this org (HMAC-SHA256). Created on first use; rotatable.
     webhook_secret: Mapped[str | None] = mapped_column(String(80), nullable=True)
     # Platform-admin only: free-text notes about the customer (contract, contacts, history).

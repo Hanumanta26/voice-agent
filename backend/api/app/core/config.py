@@ -57,6 +57,10 @@ class Settings(BaseSettings):
     sip_ring_timeout_s: int = 40
     sip_max_call_s: int = 1200
 
+    # Call recordings (WAV, one per call) are kept on this disk, under <recordings_dir>/<org id>/<call id>.wav.
+    recordings_dir: str = "data/recordings"
+    recording_max_mb: int = Field(200, ge=1)
+
     # Post-call analysis (summary, outcome, per-agent fields) through Groq's OpenAI-compatible API.
     groq_api_key: str = ""
     analysis_model: str = "openai/gpt-oss-20b"
