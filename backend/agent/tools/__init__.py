@@ -37,7 +37,10 @@ def _schema(spec: ToolSpec) -> dict[str, Any]:
 
 
 def extra_instructions(cfg: AgentRuntimeConfig) -> str:
-    return (KNOWLEDGE_HINT if cfg.has_knowledge else "") + (TOOLS_HINT if cfg.tools else "")
+    from voice.voicemail import TOOL_HINT, VoicemailWatch
+
+    voicemail = TOOL_HINT if VoicemailWatch.wanted(cfg) and cfg.engine == "pipeline" else ""
+    return (KNOWLEDGE_HINT if cfg.has_knowledge else "") + (TOOLS_HINT if cfg.tools else "") + voicemail
 
 
 def build_tools(

@@ -71,7 +71,7 @@ def public_call(call: Call, result: CallResult | None) -> PublicCall:
 
 async def _analyse(session: AsyncSession, call: Call, result: CallResult) -> None:
     spoke = any(t.get("role") == "user" for t in result.transcript)
-    if not spoke:
+    if not spoke or call.end_reason in analysis.MACHINE_END_REASONS:
         result.outcome = analysis.END_REASON_OUTCOMES.get(call.end_reason, "no_conversation")
         return
     if not get_settings().groq_api_key:

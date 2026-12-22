@@ -51,6 +51,7 @@ export function version(overrides: Partial<S["AgentVersionOut"]> = {}): S["Agent
     tts: { provider: "cartesia", model: "sonic-3", voice: "f786b574-daa5-4673-aa0c-cbe3e8534c02" },
     engine: "pipeline",
     realtime: { provider: "openai", model: "gpt-realtime", voice: "marin" },
+    voicemail: { detect: true, action: "hangup", message: "" },
     analysis_fields: [],
     kb_ids: [],
     tools: [],

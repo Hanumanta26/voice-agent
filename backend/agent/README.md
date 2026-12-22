@@ -24,6 +24,7 @@ voice/realtime.py       speech-to-speech agents (OpenAI Realtime)
 voice/vad.py            Silero VAD (ONNX model in voice/models)
 voice/denoise.py        noise suppression on the caller's audio (GTCRN)
 voice/smart_turn.py     end-of-turn model: has the caller finished, or only paused (Smart Turn v3.2)
+voice/voicemail.py      answering-machine detection on outbound calls: phrases, the beep, an LLM tool
 voice/loader.py         loads the three models once per process (voice/models/README.md: sources, licences)
 providers/              Deepgram (STT), Groq/OpenAI (LLM), Cartesia (TTS), and the builders
 modes/                  prompt mode, flow mode (flow_engine.py is the pure state machine)
@@ -61,3 +62,13 @@ Each frame of caller audio goes through noise suppression, then to the VAD, the 
 
 The call's `metrics` event reports `avg_turn_model_ms` and `turns_held` (pauses the model judged as not finished).
 Speech-to-speech agents (OpenAI Realtime) use neither: that model hears the raw audio and decides turns itself.
+
+## Answering machines
+
+On outbound calls (`voice/voicemail.py`, per agent: `voicemail.detect`, on by default), the first 30 seconds are
+watched for a machine: recorded wording in English or Hindi ("leave a message", "switched off", "जिस नंबर पर",
+"प्रयास करें"), a voicemail beep (a steady tone of 160 ms or more, heard on the original audio), or the LLM calling
+its `voicemail_detected` tool. The agent stops talking and never replies to the recording; then it hangs up, or
+(`action: leave_message`) waits for the beep or a 1.2 s pause, says `voicemail.message` and hangs up. The call ends
+with the reason `voicemail` and a `voicemail` event (`via`: phrase, beep or agent); campaigns call the contact again.
+Speech-to-speech agents are not watched yet.

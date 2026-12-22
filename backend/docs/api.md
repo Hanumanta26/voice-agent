@@ -86,9 +86,12 @@ A call:
 ```
 
 - `status`: `QUEUED` → `RINGING` → `IN_PROGRESS` → `COMPLETED` | `CALL_ENDED` (the person hung up) | `FAILED`.
-- `end_reason` for calls that never connected: `busy`, `no_answer`, `dial_failed`, `cancelled`.
+- `end_reason` for calls that never connected: `busy`, `no_answer`, `dial_failed`, `cancelled`. `voicemail`: the call
+  was answered by a machine (voicemail, an operator announcement such as "switched off", a recorded menu); the agent
+  hung up, or left its voicemail message first.
 - `outcome`: one of `goal_met`, `interested`, `not_interested`, `callback_requested`, `needs_human`, `wrong_person`,
-  `no_conversation`, `other`; or `busy` / `no_answer` / `failed` / `cancelled` when there was no conversation.
+  `no_conversation`, `other`; or `busy` / `no_answer` / `voicemail` / `failed` / `cancelled` when there was no
+  conversation.
 - `extracted`: the fields you set under **After the call** on the agent; `null` when the call did not say.
 - `analyzed`: `false` while the call runs and for a few seconds after it ends.
 

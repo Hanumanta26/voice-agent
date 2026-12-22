@@ -386,6 +386,7 @@ async def runtime_config(session: AsyncSession, call: Call) -> AgentRuntimeConfi
         tts=v.tts,
         engine=overrides.get("engine", v.engine) if v.mode == "PROMPT" else "pipeline",
         realtime=v.realtime.model_copy(update={"voice": overrides.get("realtime_voice", v.realtime.voice)}),
+        voicemail=v.voicemail.model_copy(update={"message": render(v.voicemail.message, variables)}),
     )
 
 

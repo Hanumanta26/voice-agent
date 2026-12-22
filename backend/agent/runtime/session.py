@@ -24,6 +24,7 @@ from voice.loader import Models
 from voice.realtime import RealtimeConversation
 from voice.smart_turn import TurnDetector
 from voice.vad import Vad
+from voice.voicemail import VoicemailWatch
 
 logger = logging.getLogger("vap.agent")
 
@@ -101,6 +102,11 @@ async def _talk(cfg: AgentRuntimeConfig, transport: Transport, models: Models, a
         await transport.wait_idle()
 
     tools = build_tools(cfg, api, report=reporter.send, hangup=conv.hangup, speech_done=speech_done)
+    voicemail = None
+    if isinstance(conv, Conversation) and VoicemailWatch.wanted(cfg):
+        voicemail = VoicemailWatch(cfg, conv, reporter.send, transport.sample_rate)
+        voicemail.attach()
+        tools.append(voicemail.tool())
     mode: Any
     if cfg.mode == "FLOW" and cfg.flow_graph:
         mode = FlowAgent(cfg, report=reporter.send, hangup=conv.hangup, tools=tools)
@@ -131,6 +137,8 @@ async def _talk(cfg: AgentRuntimeConfig, transport: Transport, models: Models, a
         for task in background:
             task.cancel()
         await asyncio.gather(*background, return_exceptions=True)
+        if voicemail is not None:
+            await voicemail.aclose()
         with contextlib.suppress(Exception):
             await conv.aclose()
         reporter.send("metrics", latency.summary())

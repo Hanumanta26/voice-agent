@@ -23,7 +23,11 @@ END_REASON_OUTCOMES = {
     "agent_did_not_join": "failed",
     "error": "failed",
     "cancelled": "cancelled",
+    "voicemail": "voicemail",
 }
+
+# Ended this way, whatever was said came from a recording: nothing to analyse.
+MACHINE_END_REASONS = {"voicemail"}
 
 
 def _transcript_text(transcript: list[dict[str, Any]]) -> str:

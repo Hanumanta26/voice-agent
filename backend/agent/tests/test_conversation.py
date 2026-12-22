@@ -303,3 +303,18 @@ async def test_live_transcript_streams_both_sides(vad_session: Any) -> None:
     assert partial and len(partial[0].split()) < 12  # words appear while they are spoken, not all at the end
     assert agent[-1]["final"] is True and agent[-1]["text"].endswith("twelve.")
     await finish(conv, task)
+
+
+async def test_the_call_can_end_right_after_an_interruption(vad_session: Any) -> None:
+    """Interrupting the agent and closing the call at once (as on an answering machine) must not hang the end."""
+    long_reply = [Delta(text=f"Sentence number {i} is a fairly long one to say. ") for i in range(8)]
+    conv, _, _, task = await start(FakeLLM(long_reply), PromptAgent(cfg(first_message="")), vad_session)
+    await user_says(conv, "Tell me everything.")
+    for _ in range(100):
+        await asyncio.sleep(0.01)
+        if conv.current is not None and conv.current.marks:
+            break
+    conv.interrupt()  # the reply's cancellation is still on its way when the conversation is closed
+    await asyncio.wait_for(conv.aclose(), 2)
+    await conv.hangup()
+    await asyncio.wait_for(task, 2)

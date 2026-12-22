@@ -90,3 +90,5 @@ class AgentRuntimeConfig(BaseModel):
     realtime: dict[str, Any] = {}
     # Say the first message, then hang up without listening (phone verification codes).
     announce_only: bool = False
+    # Outbound calls answered by a machine: {"detect": bool, "action": "hangup" | "leave_message", "message": str}.
+    voicemail: dict[str, Any] = {}

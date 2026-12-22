@@ -165,6 +165,11 @@ class Conversation:
         self._vad_heard_turn = False  # our VAD heard the caller during the current turn
         self._speech_since_final = False  # our VAD heard the caller after the last final words came in
         self._turn_wait: asyncio.Task[None] | None = None  # judging a pause with the turn model
+        # Others who listen in (answering-machine detection): the caller's original audio, and their words as they
+        # come in (text, final).
+        self.audio_taps: list[Callable[[bytes], None]] = []
+        self.text_taps: list[Callable[[str, bool], None]] = []
+        self.hold_replies = False  # set when a machine answered: keep the transcript, never reply
         self._tasks: list[asyncio.Task[Any]] = []
         self._interrupt_check: asyncio.Task[None] | None = None
         self._resume_check: asyncio.Task[None] | None = None
@@ -227,6 +232,8 @@ class Conversation:
 
     async def _listen(self) -> None:
         async for raw in self.transport.frames():
+            for audio_tap in self.audio_taps:
+                audio_tap(raw)
             frame = self.denoiser.process(raw) if self.denoiser is not None else raw
             if self.denoiser is not None and not self.denoise_stt:
                 await self.stt.send(raw)
@@ -331,6 +338,9 @@ class Conversation:
             await self.stt.finalize()
 
     async def on_transcript(self, t: Transcript) -> None:
+        for text_tap in self.text_taps:
+            if t.text:
+                text_tap(t.text, t.is_final)
         if t.text and not t.is_final:
             self._interim = t.text
             self._send_user_text(final=False)
@@ -400,6 +410,8 @@ class Conversation:
             {"type": "transcript", "role": "user", "id": f"u{self._turn_seq}", "text": text, "final": True}
         )
         self._turn_seq += 1
+        if self.hold_replies:
+            return
         assert self.mode is not None
         if await self.mode.on_user_turn(self, text):
             return
@@ -445,7 +457,10 @@ class Conversation:
             try:
                 await speech.task
             except asyncio.CancelledError:
-                if not speech.interrupted:
+                # The reply was cut short by the caller: carry on. But if this loop itself is being stopped (end of
+                # the call), stop, even when that happens right after an interruption.
+                me = asyncio.current_task()
+                if not speech.interrupted or (me is not None and me.cancelling()):
                     raise
             except Exception:
                 # A provider failed mid-reply (timeout, rate limit): the caller hears silence for this turn and can

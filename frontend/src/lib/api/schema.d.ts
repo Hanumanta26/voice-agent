@@ -2348,6 +2348,7 @@ export interface components {
              */
             engine: "pipeline" | "realtime";
             realtime?: components["schemas"]["RealtimeConfig"];
+            voicemail?: components["schemas"]["VoicemailConfig"];
             /** Analysis Fields */
             analysis_fields?: components["schemas"]["AnalysisField"][];
             /**
@@ -2462,6 +2463,7 @@ export interface components {
              */
             engine: "pipeline" | "realtime";
             realtime?: components["schemas"]["RealtimeConfig"];
+            voicemail?: components["schemas"]["VoicemailConfig"];
             /** Analysis Fields */
             analysis_fields: components["schemas"]["AnalysisField"][];
             /** Kb Ids */
@@ -5032,6 +5034,32 @@ export interface components {
             samples?: {
                 [key: string]: string;
             };
+        };
+        /**
+         * VoicemailConfig
+         * @description Outbound calls answered by a machine: a voicemail greeting, an operator announcement ("switched off", "not
+         *     reachable") or a recorded menu. The call ends with the reason "voicemail", and campaigns call the contact again.
+         */
+        VoicemailConfig: {
+            /**
+             * Detect
+             * @description Listen for a machine in the first 30 seconds of outbound calls
+             * @default true
+             */
+            detect: boolean;
+            /**
+             * Action
+             * @description hangup: end the call at once. leave_message: wait for the beep, say `message`
+             * @default hangup
+             * @enum {string}
+             */
+            action: "hangup" | "leave_message";
+            /**
+             * Message
+             * @description Left on voicemail; {name} placeholders work
+             * @default
+             */
+            message: string;
         };
         /** WebhookCreate */
         WebhookCreate: {

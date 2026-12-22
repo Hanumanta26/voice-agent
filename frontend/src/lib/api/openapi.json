@@ -8316,6 +8316,9 @@
           "realtime": {
             "$ref": "#/components/schemas/RealtimeConfig"
           },
+          "voicemail": {
+            "$ref": "#/components/schemas/VoicemailConfig"
+          },
           "analysis_fields": {
             "items": {
               "$ref": "#/components/schemas/AnalysisField"
@@ -8595,6 +8598,9 @@
           },
           "realtime": {
             "$ref": "#/components/schemas/RealtimeConfig"
+          },
+          "voicemail": {
+            "$ref": "#/components/schemas/VoicemailConfig"
           },
           "analysis_fields": {
             "items": {
@@ -12814,7 +12820,7 @@
           "pulse_s"
         ],
         "title": "PricesOut",
-        "description": "What customers pay, in paise (100 paise = ₹1)."
+        "description": "What customers pay, in paise (100 paise = \u20b91)."
       },
       "PublicCall": {
         "properties": {
@@ -14712,6 +14718,36 @@
           "languages"
         ],
         "title": "Voice"
+      },
+      "VoicemailConfig": {
+        "properties": {
+          "detect": {
+            "type": "boolean",
+            "title": "Detect",
+            "description": "Listen for a machine in the first 30 seconds of outbound calls",
+            "default": true
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "hangup",
+              "leave_message"
+            ],
+            "title": "Action",
+            "description": "hangup: end the call at once. leave_message: wait for the beep, say `message`",
+            "default": "hangup"
+          },
+          "message": {
+            "type": "string",
+            "maxLength": 500,
+            "title": "Message",
+            "description": "Left on voicemail; {name} placeholders work",
+            "default": ""
+          }
+        },
+        "type": "object",
+        "title": "VoicemailConfig",
+        "description": "Outbound calls answered by a machine: a voicemail greeting, an operator announcement (\"switched off\", \"not\nreachable\") or a recorded menu. The call ends with the reason \"voicemail\", and campaigns call the contact again."
       },
       "WebhookCreate": {
         "properties": {

@@ -5,7 +5,7 @@ from typing import Any, Literal
 from pydantic import AnyHttpUrl, BaseModel, Field
 
 from app.models.call import CallDirection, CallStatus
-from app.schemas.agent import Engine, LlmConfig, RealtimeConfig, SttConfig, TtsConfig
+from app.schemas.agent import Engine, LlmConfig, RealtimeConfig, SttConfig, TtsConfig, VoicemailConfig
 from app.schemas.agent_tools import RuntimeTool
 from app.schemas.tenancy import ORM
 
@@ -113,6 +113,7 @@ class AgentRuntimeConfig(BaseModel):
     realtime: RealtimeConfig = Field(default_factory=RealtimeConfig)
     # Say the first message, then hang up without listening (phone verification codes).
     announce_only: bool = False
+    voicemail: VoicemailConfig = Field(default_factory=VoicemailConfig)
 
 
 class InboundCallIn(BaseModel):
@@ -138,7 +139,9 @@ class TransferIn(BaseModel):
     to_number: str = Field(pattern=PHONE)
 
 
-EventType = Literal["ringing", "answered", "transcript", "step", "tool", "transfer", "ended", "error", "metrics"]
+EventType = Literal[
+    "ringing", "answered", "transcript", "step", "tool", "transfer", "ended", "error", "metrics", "voicemail"
+]
 
 
 class CallEventIn(BaseModel):
