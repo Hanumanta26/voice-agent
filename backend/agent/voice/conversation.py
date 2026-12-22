@@ -50,6 +50,9 @@ MAX_TOOL_ROUNDS = 4
 INTERRUPT_AFTER_S = 0.3  # the caller must keep talking this long before the agent pauses
 INTERRUPT_WORDS = 2  # the agent stops for good once the caller has said this many words
 FALSE_INTERRUPTION_S = 1.5  # a pause with no words after this long was a noise: the agent carries on
+# Longest the agent stays paused for a sound that brings no words. A noisy phone line can keep the voice detector
+# on for good: without this limit the agent would stay silent for the rest of the call.
+MAX_HOLD_S = 4.0
 TEXT_TICK_S = 0.15  # how often the live transcript of the agent's speech is updated
 
 
@@ -310,7 +313,9 @@ class Conversation:
 
         async def resume_if_noise() -> None:
             await asyncio.sleep(FALSE_INTERRUPTION_S)
-            while self.vad.speaking:  # wait for the sound to stop before deciding
+            give_up = time.monotonic() + max(0.0, MAX_HOLD_S - FALSE_INTERRUPTION_S)
+            # Wait for the sound to stop before deciding, unless it never brings words (steady line noise).
+            while self.vad.speaking and time.monotonic() < give_up:  # noqa: ASYNC110 - polls two conditions
                 await asyncio.sleep(0.1)
             if self.transport.paused and self.current is speech and self._words_heard() == words_before:
                 logger.info("false interruption: carrying on")

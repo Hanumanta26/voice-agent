@@ -271,6 +271,32 @@ async def test_a_noise_pauses_the_agent_then_it_carries_on(vad_session: Any, mon
     await finish(conv, task)
 
 
+async def test_endless_noise_does_not_silence_the_agent(vad_session: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A noisy line keeps the voice detector on: without words, the agent carries on after MAX_HOLD_S."""
+    import voice.conversation as conversation
+
+    monkeypatch.setattr(conversation, "FALSE_INTERRUPTION_S", 0.1)
+    monkeypatch.setattr(conversation, "MAX_HOLD_S", 0.4)
+    long_reply = [Delta(text=f"Part {i} of a fairly long answer to say. ") for i in range(4)]
+    conv, transport, reports, task = await start(FakeLLM(long_reply), PromptAgent(cfg(first_message="")), vad_session)
+    await user_says(conv, "Tell me everything.")
+    for _ in range(100):
+        await asyncio.sleep(0.02)
+        if transport.played_total and conv.current is not None:
+            break
+    conv.vad.speaking = True  # and it never stops
+    conv._hold_for_caller()
+    assert transport.paused
+    await asyncio.sleep(0.6)
+    assert not transport.paused  # carried on although the "sound" never stopped
+    assert conv.latency.false_interruptions == 1
+    conv.vad.speaking = False
+    await settle(conv)
+    agent_lines = [p for kind, p in reports if kind == "transcript" and p["role"] == "agent"]
+    assert "Part 3" in agent_lines[-1]["text"]
+    await finish(conv, task)
+
+
 async def test_words_after_a_pause_stop_the_agent(vad_session: Any) -> None:
     long_reply = [Delta(text=f"Part {i} of a fairly long answer to say. ") for i in range(6)]
     conv, transport, reports, task = await start(FakeLLM(long_reply), PromptAgent(cfg(first_message="")), vad_session)
