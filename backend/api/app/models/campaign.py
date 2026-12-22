@@ -61,6 +61,10 @@ class Contact(IdMixin, TimestampMixin, Base):
     next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_call_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     last_result: Mapped[str] = mapped_column(String(80), default="")
+    # What happens next with this person, from the outcome of the last answered call (see campaigns.follow_up):
+    # "" (not decided yet), call_back, hand_to_sales, do_not_call, closed, review.
+    next_action: Mapped[str] = mapped_column(String(30), default="", server_default="")
+    callbacks: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
 
 class DndEntry(IdMixin, TimestampMixin, Base):

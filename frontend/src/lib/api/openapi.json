@@ -10281,6 +10281,21 @@
             "type": "integer",
             "title": "Skipped",
             "default": 0
+          },
+          "hand_to_sales": {
+            "type": "integer",
+            "title": "Hand To Sales",
+            "default": 0
+          },
+          "call_back": {
+            "type": "integer",
+            "title": "Call Back",
+            "default": 0
+          },
+          "do_not_call": {
+            "type": "integer",
+            "title": "Do Not Call",
+            "default": 0
           }
         },
         "type": "object",
@@ -10490,6 +10505,17 @@
           "last_result": {
             "type": "string",
             "title": "Last Result"
+          },
+          "next_action": {
+            "type": "string",
+            "title": "Next Action",
+            "description": "After an answered call: call_back, hand_to_sales, do_not_call, closed or review. Empty until the call has been analysed, or if the person was never reached.",
+            "default": ""
+          },
+          "callbacks": {
+            "type": "integer",
+            "title": "Callbacks",
+            "default": 0
           }
         },
         "type": "object",
@@ -14978,7 +15004,10 @@
           "events": {
             "items": {
               "type": "string",
-              "const": "call.completed"
+              "enum": [
+                "call.completed",
+                "lead.next_action"
+              ]
             },
             "type": "array",
             "minItems": 1,

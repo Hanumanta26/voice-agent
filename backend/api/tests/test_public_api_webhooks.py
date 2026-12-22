@@ -251,4 +251,4 @@ async def test_analyze_parses_groq_json(monkeypatch: pytest.MonkeyPatch) -> None
         [{"name": "budget", "description": "Budget", "type": "number"}],
         httpx.AsyncClient(transport=httpx.MockTransport(groq)),
     )
-    assert out == {"summary": "S", "outcome": "other", "extracted": {"budget": 12.0}}
+    assert out == {"summary": "S", "outcome": "other", "extracted": {"budget": 12.0}, "callback_at": None}

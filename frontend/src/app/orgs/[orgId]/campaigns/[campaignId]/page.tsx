@@ -24,7 +24,7 @@ import { Segmented } from "@/components/ui/segmented";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, unwrap, type Schemas } from "@/lib/api/client";
-import { humanize } from "@/lib/format";
+import { fullDate, humanize } from "@/lib/format";
 import { useMyRole, useOrgId } from "@/lib/hooks";
 import { canManageCampaigns } from "@/lib/hooks-campaigns";
 import { cn } from "@/lib/utils";
@@ -227,7 +227,17 @@ export default function CampaignPage() {
 
       <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatTile label="Finished" value={`${pct}%`} hint={`${finished} of ${p.total} contacts`} />
-        <StatTile label="Reached" value={p.done} hint={reachRate != null ? `${reachRate}% of finished contacts` : undefined} />
+        <StatTile
+          label="Reached"
+          value={p.done}
+          hint={
+            p.hand_to_sales || p.call_back || p.do_not_call
+              ? `${p.hand_to_sales} for sales · ${p.call_back} callbacks · ${p.do_not_call} opted out`
+              : reachRate != null
+                ? `${reachRate}% of finished contacts`
+                : undefined
+          }
+        />
         <StatTile
           label="On a call now"
           value={p.calling}
@@ -307,6 +317,7 @@ export default function CampaignPage() {
               <TableHead>Status</TableHead>
               <TableHead className="text-right">Attempts</TableHead>
               <TableHead className="hidden md:table-cell">Last result</TableHead>
+              <TableHead>Next action</TableHead>
               <TableHead className="pr-4" />
             </TableRow>
           </TableHeader>
@@ -314,14 +325,14 @@ export default function CampaignPage() {
             {contactsLoading &&
               Array.from({ length: 4 }, (_, i) => (
                 <TableRow key={i}>
-                  <TableCell colSpan={6} className="px-4">
+                  <TableCell colSpan={7} className="px-4">
                     <Skeleton className="h-5" />
                   </TableCell>
                 </TableRow>
               ))}
             {contacts?.length === 0 && (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={7} className="py-10 text-center text-sm text-muted-foreground">
                   {filter ? "No contacts with this status." : "No contacts yet. Upload a CSV above."}
                 </TableCell>
               </TableRow>
@@ -339,6 +350,9 @@ export default function CampaignPage() {
                 </TableCell>
                 <TableCell className="hidden text-muted-foreground md:table-cell">
                   {c.last_result ? humanize(c.last_result) : "—"}
+                </TableCell>
+                <TableCell>
+                  <NextAction action={c.next_action ?? ""} at={c.status === "PENDING" ? c.next_attempt_at : null} />
                 </TableCell>
                 <TableCell className="pr-4 text-right">
                   {c.last_call_id && (
@@ -359,5 +373,25 @@ export default function CampaignPage() {
         )}
       </Card>
     </>
+  );
+}
+
+// What happens next with a person the campaign reached (decided from the call's outcome once it is analysed).
+const NEXT_ACTION: Record<string, { label: string; className: string }> = {
+  hand_to_sales: { label: "Hand to sales", className: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" },
+  call_back: { label: "Call back", className: "bg-sky-500/10 text-sky-700 dark:text-sky-400" },
+  do_not_call: { label: "Do not call", className: "bg-rose-500/10 text-rose-700 dark:text-rose-400" },
+  closed: { label: "Closed", className: "bg-muted text-muted-foreground" },
+  review: { label: "Review", className: "bg-amber-500/10 text-amber-700 dark:text-amber-400" },
+};
+
+function NextAction({ action, at }: { action: string; at?: string | null }) {
+  const a = NEXT_ACTION[action];
+  if (!a) return <span className="text-muted-foreground">—</span>;
+  return (
+    <span className="inline-flex flex-col gap-0.5">
+      <span className={cn("w-fit rounded-full px-2 py-0.5 text-xs font-medium", a.className)}>{a.label}</span>
+      {action === "call_back" && at && <span className="text-xs text-muted-foreground">{fullDate(at)}</span>}
+    </span>
   );
 }

@@ -89,6 +89,7 @@ async def _analyse(session: AsyncSession, call: Call, result: CallResult) -> Non
         result.outcome = "other"
         return
     result.summary, result.outcome, result.extracted = out["summary"], out["outcome"], out["extracted"]
+    result.callback_at = out.get("callback_at")
 
 
 async def finalize(session: AsyncSession, call: Call) -> None:

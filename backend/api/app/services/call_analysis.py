@@ -2,12 +2,13 @@
 
 import json
 import logging
+from datetime import datetime, timedelta
 from typing import Any
 
 import httpx
 
 from app.core.config import get_settings
-from app.prompts.call_analysis import OUTCOMES, build_system_prompt
+from app.prompts.call_analysis import IST, OUTCOMES, build_system_prompt
 
 logger = logging.getLogger(__name__)
 
@@ -57,17 +58,39 @@ def coerce_fields(raw: Any, fields: list[dict[str, Any]]) -> dict[str, Any]:
     return out
 
 
+# A callback further out than this is not a plan the dialer should keep.
+MAX_CALLBACK_DAYS = 30
+
+
+def parse_callback(value: Any, now: datetime) -> datetime | None:
+    """The LLM's callback time, if it is a real time with an offset, in the future and within MAX_CALLBACK_DAYS."""
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        at = datetime.fromisoformat(value.strip())
+    except ValueError:
+        return None
+    if at.tzinfo is None or not now < at <= now + timedelta(days=MAX_CALLBACK_DAYS):
+        return None
+    return at
+
+
 async def analyze(
-    transcript: list[dict[str, Any]], fields: list[dict[str, Any]], client: httpx.AsyncClient | None = None
+    transcript: list[dict[str, Any]],
+    fields: list[dict[str, Any]],
+    client: httpx.AsyncClient | None = None,
+    now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Returns {"summary", "outcome", "extracted"}. Raises on API or parse errors (the caller decides)."""
+    """Returns {"summary", "outcome", "extracted", "callback_at"}. Raises on API or parse errors (the caller
+    decides)."""
     settings = get_settings()
+    now = now or datetime.now(IST)
     body: dict[str, Any] = {
         "model": settings.analysis_model,
         "temperature": 0,
         "response_format": {"type": "json_object"},
         "messages": [
-            {"role": "system", "content": build_system_prompt(fields)},
+            {"role": "system", "content": build_system_prompt(fields, now)},
             {"role": "user", "content": _transcript_text(transcript)},
         ],
     }
@@ -88,4 +111,5 @@ async def analyze(
         "summary": str(parsed.get("summary") or "").strip(),
         "outcome": outcome if outcome in OUTCOMES else "other",
         "extracted": coerce_fields(parsed.get("fields"), fields),
+        "callback_at": parse_callback(parsed.get("callback_at"), now),
     }

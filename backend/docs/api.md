@@ -124,6 +124,27 @@ X-VAP-Signature: t=1763459067,v1=5f2a…
 Reply with any `2xx` within 10 seconds. Anything else is retried after 30 s, 2 min, 10 min, 1 h and 6 h, then
 marked failed. **Send test** on an endpoint sends a `ping` event so you can check your receiver.
 
+### `lead.next_action` (campaigns)
+
+Subscribe an endpoint to `lead.next_action` to hear what happens next with each person a campaign reached, once the
+call has been analysed. Use it to update the lead in your CRM or create a task:
+
+```json
+{"event": "lead.next_action", "created_at": "…", "data": {
+  "campaign_id": "…", "contact_id": "…", "phone": "+919876543210", "name": "Rohit", "variables": {"city": "Pune"},
+  "next_action": "call_back", "callback_at": "2026-12-23T11:30:00+00:00",
+  "call_id": "…", "outcome": "callback_requested", "summary": "…", "extracted": {…}
+}}
+```
+
+| `next_action` | When | What we do |
+|---|---|---|
+| `hand_to_sales` | `goal_met`, `interested`, `needs_human` | Nothing more: your team takes over |
+| `call_back` | `callback_requested` | We call again at the time the person asked for (tomorrow if they gave none), up to 2 times. `callback_at` is set while one is scheduled |
+| `do_not_call` | `do_not_call` (the person asked not to be called again) | The number goes on your do-not-call list |
+| `closed` | `not_interested`, `wrong_person` | Nothing |
+| `review` | anything else | Nothing: worth a look |
+
 ### Check the signature
 
 `v1` is HMAC-SHA256 of `"<t>.<raw request body>"` with your signing secret (`whsec_…`, under **Developers →

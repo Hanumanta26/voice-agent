@@ -9,7 +9,7 @@ from sqlalchemy import select
 from app.core.db import get_sessionmaker, utcnow
 from app.models.call import Call, CallStatus
 from app.models.campaign import Campaign, Contact, ContactStatus
-from app.services import campaigns
+from app.services import call_finalize, campaigns
 
 CONFIG = {"prompt": "You remind customers about payments.", "first_message": "Hello {name}!", "language": "en-IN"}
 CSV = "\n".join(
@@ -149,6 +149,12 @@ async def test_dialer_respects_concurrency_and_finishes(
     await _tick()
 
     assert {x.status for x in await _contacts()} == {ContactStatus.DONE}
+    # Answered calls are analysed first (a callback would keep the campaign open), then it completes.
+    assert (await client.get(url, headers=owner_headers)).json()["status"] == "RUNNING"
+    async with get_sessionmaker()() as session:
+        while await call_finalize.finalize_due(session):
+            pass
+    await _tick()
     final = (await client.get(url, headers=owner_headers)).json()
     assert final["status"] == "COMPLETED"
     assert final["progress"]["done"] == 3

@@ -7,7 +7,7 @@ from pydantic import AnyHttpUrl, BaseModel, Field
 from app.models.webhook import DeliveryStatus
 from app.schemas.tenancy import ORM
 
-WebhookEvent = Literal["call.completed"]
+WebhookEvent = Literal["call.completed", "lead.next_action"]
 
 
 class WebhookCreate(BaseModel):

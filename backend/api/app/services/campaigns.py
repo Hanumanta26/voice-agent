@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.db import utcnow
 from app.models.agent import Agent
-from app.models.call import FINAL_STATUSES, Call, CallStatus
+from app.models.call import FINAL_STATUSES, Call, CallResult, CallStatus
 from app.models.campaign import Campaign, CampaignStatus, Contact, ContactStatus, DndEntry
 from app.models.tenancy import Organization, User
 from app.schemas.campaign import (
@@ -32,6 +32,7 @@ from app.schemas.campaign import (
 )
 from app.services import call_analysis as analysis
 from app.services import calls as calls_service
+from app.services import webhooks
 from app.services.call_finalize import aware
 from app.services.tenancy import audit
 
@@ -73,7 +74,19 @@ async def progress(session: AsyncSession, campaign_id: uuid.UUID) -> CampaignPro
         select(Contact.status, func.count()).where(Contact.campaign_id == campaign_id).group_by(Contact.status)
     )
     counts = {ContactStatus(s): n for s, n in rows}
+    actions = dict(
+        (
+            await session.execute(
+                select(Contact.next_action, func.count())
+                .where(Contact.campaign_id == campaign_id, Contact.next_action != "")
+                .group_by(Contact.next_action)
+            )
+        ).all()
+    )
     return CampaignProgress(
+        hand_to_sales=actions.get("hand_to_sales", 0),
+        call_back=actions.get("call_back", 0),
+        do_not_call=actions.get("do_not_call", 0),
         total=sum(counts.values()),
         pending=counts.get(ContactStatus.PENDING, 0),
         calling=counts.get(ContactStatus.CALLING, 0),
@@ -437,6 +450,79 @@ async def dial_campaign(session: AsyncSession, campaign: Campaign, now: datetime
     return dialled
 
 
+# Outcome of the last answered call -> what happens next with the person. Anything else: "review".
+NEXT_ACTIONS = {
+    "goal_met": "hand_to_sales",
+    "interested": "hand_to_sales",
+    "needs_human": "hand_to_sales",
+    "callback_requested": "call_back",
+    "do_not_call": "do_not_call",
+    "not_interested": "closed",
+    "wrong_person": "closed",
+}
+MAX_CALLBACKS = 2  # callbacks the dialer places by itself for one person; after that a person decides
+CALLBACK_DEFAULT_DELAY = timedelta(days=1)  # "call me later" without a time
+
+
+async def follow_up(session: AsyncSession, limit: int = 100) -> int:
+    """Answered calls, once analysed: decide each contact's next action and act on it (schedule the callback, add
+    an opt-out to the do-not-call list), then tell the org's systems (webhook lead.next_action)."""
+    rows = (
+        await session.execute(
+            select(Contact, Campaign, Call, CallResult)
+            .join(Campaign, Campaign.id == Contact.campaign_id)
+            .join(Call, Call.id == Contact.last_call_id)
+            .outerjoin(CallResult, CallResult.call_id == Call.id)
+            .where(Contact.status == ContactStatus.DONE, Contact.next_action == "", Call.analyzed_at.is_not(None))
+            .limit(limit)
+            .with_for_update(skip_locked=True, of=Contact)
+        )
+    ).all()
+    now = utcnow()
+    for contact, campaign, call, result in rows:
+        outcome = result.outcome if result else ""
+        action = NEXT_ACTIONS.get(outcome, "review")
+        callback_at = result.callback_at if result else None
+        if action == "call_back":
+            open_campaign = campaign.status not in (CampaignStatus.COMPLETED, CampaignStatus.CANCELLED)
+            if open_campaign and contact.callbacks < MAX_CALLBACKS:
+                contact.callbacks += 1
+                contact.status = ContactStatus.PENDING
+                contact.next_attempt_at = (
+                    aware(callback_at) if callback_at and aware(callback_at) > now else now + CALLBACK_DEFAULT_DELAY
+                )
+        elif action == "do_not_call":
+            listed = await session.scalar(
+                select(DndEntry.id).where(DndEntry.org_id == contact.org_id, DndEntry.phone == contact.phone)
+            )
+            if listed is None:
+                session.add(DndEntry(org_id=contact.org_id, phone=contact.phone, reason=f"asked on call {call.id}"))
+        contact.next_action = action
+        await webhooks.enqueue(
+            session,
+            org_id=contact.org_id,
+            event="lead.next_action",
+            call_id=call.id,
+            data={
+                "campaign_id": str(campaign.id),
+                "contact_id": str(contact.id),
+                "phone": contact.phone,
+                "name": contact.name,
+                "variables": contact.variables,
+                "next_action": action,
+                "callback_at": contact.next_attempt_at.isoformat()
+                if contact.status == ContactStatus.PENDING and contact.next_attempt_at
+                else None,
+                "call_id": str(call.id),
+                "outcome": outcome,
+                "summary": result.summary if result else "",
+                "extracted": result.extracted if result else {},
+            },
+        )
+    await session.commit()
+    return len(rows)
+
+
 async def complete_finished(session: AsyncSession) -> int:
     """RUNNING campaigns with nobody left to call are COMPLETED."""
     running = list(await session.scalars(select(Campaign).where(Campaign.status == CampaignStatus.RUNNING)))
@@ -447,7 +533,9 @@ async def complete_finished(session: AsyncSession) -> int:
             .select_from(Contact)
             .where(
                 Contact.campaign_id == campaign.id,
-                Contact.status.in_((ContactStatus.PENDING, ContactStatus.CALLING)),
+                Contact.status.in_((ContactStatus.PENDING, ContactStatus.CALLING))
+                # answered, but its follow-up (maybe a callback) is not decided yet
+                | ((Contact.status == ContactStatus.DONE) & (Contact.next_action == "")),
             )
         )
         if not open_contacts:
@@ -460,6 +548,7 @@ async def complete_finished(session: AsyncSession) -> int:
 async def tick(session: AsyncSession) -> int:
     """One dialer pass. Returns how many calls were placed."""
     await reconcile(session)
+    await follow_up(session)
     now = utcnow()
     placed = 0
     running = list(await session.scalars(select(Campaign).where(Campaign.status == CampaignStatus.RUNNING)))

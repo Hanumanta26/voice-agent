@@ -110,6 +110,8 @@ class CallResult(IdMixin, TimestampMixin, Base):
     summary: Mapped[str] = mapped_column(Text, default="")
     extracted: Mapped[dict[str, Any]] = mapped_column(JSON, default=dict)
     outcome: Mapped[str] = mapped_column(String(80), default="")
+    # When the person asked to be called back (outcome callback_requested), if they named a time.
+    callback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class CallMetrics(IdMixin, TimestampMixin, Base):

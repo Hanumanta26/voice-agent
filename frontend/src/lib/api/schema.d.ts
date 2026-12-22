@@ -3101,6 +3101,21 @@ export interface components {
              * @default 0
              */
             skipped: number;
+            /**
+             * Hand To Sales
+             * @default 0
+             */
+            hand_to_sales: number;
+            /**
+             * Call Back
+             * @default 0
+             */
+            call_back: number;
+            /**
+             * Do Not Call
+             * @default 0
+             */
+            do_not_call: number;
         };
         /**
          * CampaignStatus
@@ -3181,6 +3196,17 @@ export interface components {
             last_call_id: string | null;
             /** Last Result */
             last_result: string;
+            /**
+             * Next Action
+             * @description After an answered call: call_back, hand_to_sales, do_not_call, closed or review. Empty until the call has been analysed, or if the person was never reached.
+             * @default
+             */
+            next_action: string;
+            /**
+             * Callbacks
+             * @default 0
+             */
+            callbacks: number;
         };
         /**
          * ContactStatus
@@ -5167,7 +5193,7 @@ export interface components {
              *       "call.completed"
              *     ]
              */
-            events: "call.completed"[];
+            events: ("call.completed" | "lead.next_action")[];
         };
         /** WebhookOut */
         WebhookOut: {

@@ -68,6 +68,10 @@ class CampaignProgress(BaseModel):
     exhausted: int = 0
     dnd: int = 0
     skipped: int = 0
+    # Next actions of answered contacts
+    hand_to_sales: int = 0
+    call_back: int = 0
+    do_not_call: int = 0
 
 
 class CampaignOut(ORM):
@@ -121,6 +125,12 @@ class ContactOut(ORM):
     next_attempt_at: datetime | None
     last_call_id: uuid.UUID | None
     last_result: str
+    next_action: str = Field(
+        default="",
+        description="After an answered call: call_back, hand_to_sales, do_not_call, closed or review. Empty until "
+        "the call has been analysed, or if the person was never reached.",
+    )
+    callbacks: int = 0
 
 
 class DndIn(BaseModel):
